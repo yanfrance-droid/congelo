@@ -15,36 +15,32 @@ Gestion du congélateur familial, au pouce. Ajouter en 2 touches, sortir en 1 ge
 - Optimisée pour smartphone (Android, iPhone), au pouce ; toutes les fonctions aussi sur PC, en mise en page large.
 - Base SQLite très simple : `categories`, `congelateur` (ce qu'il y a dedans), `archives` (tout ce qui est sorti, conservé pour les KPI). Vues prêtes à lire : `vue_congelateur`, `vue_archives`, `kpi_sorties_par_mois`.
 
-## Installation (serveur Docker)
+## Installation (serveur Docker) — une seule commande
 
-1. Récupérer le code sur le serveur dans **`/opt/congelo`**. Le dépôt GitHub étant privé, on utilise une **clé de déploiement en lecture seule** (une seule fois) :
+1. Copier `scripts/install.sh` et `scripts/update.sh` dans ton dossier docker sur le serveur (WinSCP, scp…).
+2. Depuis ce dossier :
    ```bash
-   sudo ssh-keygen -t ed25519 -f /root/.ssh/congelo_deploy -N "" -C "congelo-serveur"
-   sudo cat /root/.ssh/congelo_deploy.pub
-   # → GitHub : dépôt congelo → Settings → Deploy keys → Add deploy key (coller la clé, ne PAS cocher « Allow write access »)
-   printf 'Host github-congelo\n  HostName github.com\n  User git\n  IdentityFile /root/.ssh/congelo_deploy\n  IdentitiesOnly yes\n' | sudo tee -a /root/.ssh/config
-   sudo git clone github-congelo:yanfrance-droid/congelo.git /opt/congelo
+   sudo bash install.sh
    ```
-2. Lancer :
-   ```bash
-   cd /opt/congelo
-   sudo ./scripts/install.sh
-   ```
-3. Le script vérifie Docker et le port 3002, construit l'image, démarre l'appli, vérifie qu'elle répond et affiche les adresses (maison et Tailscale).
-4. Sur chaque téléphone : ouvrir l'adresse puis « Ajouter à l'écran d'accueil ».
+3. La première fois, le script affiche une **clé** et l'adresse GitHub où la coller (dépôt → Settings → Deploy keys, **sans** « Allow write access »). Tu la colles, tu appuies sur Entrée.
+4. Le script fait tout le reste : récupère le code dans **`/opt/congelo`**, vérifie Docker et le port 3002, génère la clé secrète `.env`, construit l'image, démarre l'appli, vérifie qu'elle répond et affiche les adresses (maison et Tailscale).
+5. Sur chaque téléphone : ouvrir l'adresse puis « Ajouter à l'écran d'accueil ».
 
-L'appli tourne dans `/opt/congelo`. Elle n'apparaît pas dans Dockge, qui ne lit que son propre dossier de piles : elle se pilote avec les scripts (et reste visible avec `docker ps`).
+Congélo tourne dans `/opt/congelo` (code, `data/`, `backups/`, `.env`). Elle n'apparaît pas dans Dockge (qui ne lit que son dossier de piles) mais reste visible avec `docker ps`.
+
+Si le script refuse de démarrer avec une erreur `$'\r'`, il a été enregistré au format Windows : `sed -i 's/\r$//' install.sh update.sh`.
 
 ## Mise à jour
 
+Depuis ton dossier docker (ou n'importe où) :
 ```bash
-cd /opt/congelo
-sudo ./scripts/update.sh          # mise à jour + nettoyage des images de Congélo
-sudo ./scripts/update.sh --all    # idem + suppression de toutes les images Docker non utilisées
+sudo bash update.sh          # mise à jour + nettoyage des images de Congélo
+sudo bash update.sh --all    # idem + suppression de toutes les images Docker non utilisées
 ```
+Le script agit toujours sur `/opt/congelo` et utilise automatiquement sa dernière version.
 
 Le script :
-1. récupère le nouveau code (`git pull` si c'est un dépôt git, sinon utilise les fichiers copiés) ;
+1. récupère le nouveau code depuis GitHub (`git pull`) ;
 2. met l'image actuelle de côté et construit la nouvelle, pendant que l'appli tourne ;
 3. arrête l'appli quelques secondes et sauvegarde la base dans `backups/` (10 dernières conservées) ;
 4. redémarre et vérifie que l'appli répond ; **en cas d'échec, revient automatiquement à la version précédente** ;

@@ -1,37 +1,95 @@
 #!/usr/bin/env bash
-# Congélo — installation sur le serveur Docker
-# Usage : sudo ./scripts/install.sh
-# À lancer depuis le dossier du projet : /opt/congelo
+# Congélo — installation sur le serveur Docker, en une commande.
+#
+# Usage : copier ce fichier dans n'importe quel dossier du serveur (ex. ton dossier docker), puis :
+#           sudo bash install.sh
+#         Le script récupère lui-même le code depuis GitHub dans /opt/congelo, puis installe l'appli.
+#         (Il peut aussi être lancé directement depuis /opt/congelo/scripts/install.sh.)
 
 set -euo pipefail
 
 PORT=3002
 APP=congelo
-DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-cd "$DIR"
+TARGET=/opt/congelo
+REPO_HOST=github-congelo
+REPO="${REPO_HOST}:yanfrance-droid/congelo.git"
+KEY=/root/.ssh/congelo_deploy
 
 ok()   { echo -e "\e[32m✔\e[0m $*"; }
 info() { echo -e "\e[34m›\e[0m $*"; }
 warn() { echo -e "\e[33m!\e[0m $*"; }
 fail() { echo -e "\e[31m✘\e[0m $*" >&2; exit 1; }
 
+[[ $EUID -eq 0 ]] || fail "Lance ce script avec sudo : sudo bash install.sh"
+
+SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# ---------------------------------------------------------------------------
+# Étape A — le script est lancé hors de /opt/congelo : on récupère le code.
+# ---------------------------------------------------------------------------
+if [[ "$(dirname "$SELF_DIR")" != "$TARGET" ]]; then
+  echo "=== Congélo : récupération du code dans $TARGET ==="
+  command -v git >/dev/null || fail "git n'est pas installé : apt install -y git"
+  command -v ssh-keygen >/dev/null || fail "ssh n'est pas installé : apt install -y openssh-client"
+
+  # Clé de déploiement GitHub (lecture seule), créée une seule fois.
+  mkdir -p /root/.ssh && chmod 700 /root/.ssh
+  if [[ ! -f "$KEY" ]]; then
+    ssh-keygen -q -t ed25519 -f "$KEY" -N "" -C "congelo-$(hostname)"
+    ok "Clé de déploiement créée."
+  fi
+  if ! grep -q "^Host ${REPO_HOST}\$" /root/.ssh/config 2>/dev/null; then
+    printf 'Host %s\n  HostName github.com\n  User git\n  IdentityFile %s\n  IdentitiesOnly yes\n' "$REPO_HOST" "$KEY" >> /root/.ssh/config
+    chmod 600 /root/.ssh/config
+  fi
+  grep -q "^github.com " /root/.ssh/known_hosts 2>/dev/null || ssh-keyscan -t ed25519 github.com >> /root/.ssh/known_hosts 2>/dev/null
+
+  # Accès au dépôt privé : on guide l'ajout de la clé si besoin.
+  tries=0
+  until git ls-remote "$REPO" >/dev/null 2>&1; do
+    tries=$((tries + 1))
+    [[ $tries -gt 3 ]] && fail "Accès GitHub toujours refusé. Vérifie la clé dans Settings → Deploy keys du dépôt congelo."
+    echo
+    warn "Le serveur n'a pas encore accès au dépôt GitHub privé. À faire une seule fois :"
+    echo "   1. Ouvre https://github.com/yanfrance-droid/congelo/settings/keys/new"
+    echo "   2. Titre : congelo-$(hostname)   —   NE PAS cocher « Allow write access »"
+    echo "   3. Colle cette clé :"
+    echo
+    cat "${KEY}.pub"
+    echo
+    read -r -p "   Appuie sur Entrée une fois la clé ajoutée sur GitHub… " _
+  done
+  ok "Accès au dépôt GitHub OK."
+
+  if [[ -d "$TARGET/.git" ]]; then
+    info "Le code est déjà présent dans $TARGET : mise à jour."
+    git -C "$TARGET" pull --ff-only
+  elif [[ -e "$TARGET" ]] && [[ -n "$(ls -A "$TARGET" 2>/dev/null)" ]]; then
+    fail "$TARGET existe déjà et n'est pas vide (sans dépôt git). Vérifie son contenu avant de continuer."
+  else
+    git clone "$REPO" "$TARGET"
+  fi
+  ok "Code récupéré dans $TARGET."
+  echo
+  exec bash "$TARGET/scripts/install.sh" "$@"
+fi
+
+# ---------------------------------------------------------------------------
+# Étape B — installation depuis /opt/congelo.
+# ---------------------------------------------------------------------------
+DIR="$TARGET"
+cd "$DIR"
+
 echo "=== Installation de Congélo ==="
 
 # 1. Vérifications
-[[ $EUID -eq 0 ]] || fail "Lance ce script avec sudo (ou en root)."
 command -v docker >/dev/null || fail "Docker n'est pas installé."
 docker compose version >/dev/null 2>&1 || fail "Docker Compose (plugin 'docker compose') est introuvable."
 [[ -f compose.yaml && -f Dockerfile ]] || fail "compose.yaml ou Dockerfile introuvable dans $DIR."
 ok "Docker et les fichiers du projet sont présents."
 
-if [[ "$DIR" == "/opt/congelo" ]]; then
-  ok "Installation dans /opt/congelo."
-else
-  warn "Le projet est dans $DIR au lieu de /opt/congelo (dossier prévu). L'installation continue quand même."
-fi
-
 if docker ps -a --format '{{.Names}}' | grep -qx "$APP"; then
-  fail "Un conteneur '$APP' existe déjà. Pour mettre à jour, lance plutôt ./scripts/update.sh"
+  fail "Congélo est déjà installé. Pour mettre à jour : sudo bash update.sh"
 fi
 
 if ss -tln | awk '{print $4}' | grep -qE "[:.]${PORT}\$"; then
@@ -85,4 +143,4 @@ if command -v tailscale >/dev/null && TS_IP=$(tailscale ip -4 2>/dev/null); then
 fi
 echo "  Données     : $DIR/data/congelo.db"
 echo "  Sauvegardes : $DIR/backups/ (réglages : appli → Réglages → Sauvegardes)"
-echo "  Mise à jour : sudo ./scripts/update.sh"
+echo "  Mise à jour : sudo bash update.sh   (depuis ton dossier, ou /opt/congelo/scripts/update.sh)"

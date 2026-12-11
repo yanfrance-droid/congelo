@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Congélo — mise à jour sur le serveur Docker
-# Usage : sudo ./scripts/update.sh          (nettoie les images de Congélo et les images orphelines)
-#         sudo ./scripts/update.sh --all    (nettoie aussi toutes les images Docker non utilisées du serveur)
+# Usage : sudo bash update.sh          (depuis n'importe quel dossier : agit toujours sur /opt/congelo)
+#         sudo bash update.sh --all    (nettoie aussi toutes les images Docker non utilisées du serveur)
 #
 # Étapes : sauvegarde de la base → récupération du nouveau code → construction → redémarrage
 #          → vérification → retour à l'ancienne version si échec → nettoyage (prune).
@@ -14,8 +14,8 @@ KEEP_BACKUPS=10
 PRUNE_ALL=false
 [[ "${1:-}" == "--all" ]] && PRUNE_ALL=true
 
-DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-cd "$DIR"
+TARGET=/opt/congelo
+DIR="$TARGET"
 
 ok()   { echo -e "\e[32m✔\e[0m $*"; }
 info() { echo -e "\e[34m›\e[0m $*"; }
@@ -32,18 +32,22 @@ health() {
 
 echo "=== Mise à jour de Congélo ==="
 
-[[ $EUID -eq 0 ]] || fail "Lance ce script avec sudo (ou en root)."
-docker ps -a --format '{{.Names}}' | grep -qx "$APP" || fail "Congélo n'est pas installé. Lance d'abord ./scripts/install.sh"
-[[ -f .env ]] || fail "Fichier .env introuvable (clé secrète). Restaure-le ou relance l'installation."
+[[ $EUID -eq 0 ]] || fail "Lance ce script avec sudo : sudo bash update.sh"
+[[ -d "$TARGET/.git" ]] || fail "Congélo n'est pas installé dans $TARGET. Lance d'abord : sudo bash install.sh"
+cd "$DIR"
 
-# 1. Récupération du nouveau code
-if [[ -d .git ]]; then
+# Toujours utiliser la dernière version de ce script : on récupère le code, puis on relance
+# /opt/congelo/scripts/update.sh (utile si tu lances une ancienne copie depuis ton dossier).
+if [[ -z "${CONGELO_UPDATE_REEXEC:-}" ]]; then
   info "Récupération du code (git pull)…"
   git pull --ff-only
-  ok "Code à jour : $(git log -1 --format='%h %s')"
-else
-  info "Pas de dépôt git : le code présent dans $DIR est utilisé tel quel."
+  CONGELO_UPDATE_REEXEC=1 exec bash "$TARGET/scripts/update.sh" "$@"
 fi
+docker ps -a --format '{{.Names}}' | grep -qx "$APP" || fail "Congélo n'est pas installé. Lance d'abord : sudo bash install.sh"
+[[ -f .env ]] || fail "Fichier .env introuvable (clé secrète). Restaure-le ou relance l'installation."
+
+# 1. Code récupéré juste avant (git pull)
+ok "Code à jour : $(git log -1 --format='%h %s')"
 
 # 2. Garder l'image actuelle pour pouvoir revenir en arrière
 if docker image inspect "${APP}:latest" >/dev/null 2>&1; then

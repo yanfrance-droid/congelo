@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # Congélo — installation sur le serveur Docker, en une commande.
 #
-# Usage : copier ce fichier dans n'importe quel dossier du serveur (ex. ton dossier docker), puis :
-#           sudo bash install.sh
-#         Le script récupère lui-même le code depuis GitHub dans /opt/congelo, puis installe l'appli.
-#         (Il peut aussi être lancé directement depuis /opt/congelo/scripts/install.sh.)
+# Usage (une seule ligne, depuis n'importe quel dossier, dépôt GitHub public) :
+#   curl -fsSL https://raw.githubusercontent.com/yanfrance-droid/congelo/main/scripts/install.sh | sudo bash
+# ou, avec le fichier copié sur le serveur :
+#   sudo bash install.sh
+# Le script récupère lui-même le code depuis GitHub dans /opt/congelo, puis installe l'appli.
+# Dépôt public : téléchargement direct. Dépôt privé : une clé de déploiement est créée et le script guide son ajout.
 
 set -euo pipefail
 
@@ -13,6 +15,7 @@ APP=congelo
 TARGET=/opt/congelo
 REPO_HOST=github-congelo
 REPO="${REPO_HOST}:yanfrance-droid/congelo.git"
+REPO_HTTPS="https://github.com/yanfrance-droid/congelo.git"
 KEY=/root/.ssh/congelo_deploy
 
 ok()   { echo -e "\e[32m✔\e[0m $*"; }
@@ -22,7 +25,7 @@ fail() { echo -e "\e[31m✘\e[0m $*" >&2; exit 1; }
 
 [[ $EUID -eq 0 ]] || fail "Lance ce script avec sudo : sudo bash install.sh"
 
-SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-.}")" && pwd)"
 
 # ---------------------------------------------------------------------------
 # Étape A — le script est lancé hors de /opt/congelo : on récupère le code.
@@ -30,36 +33,42 @@ SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [[ "$(dirname "$SELF_DIR")" != "$TARGET" ]]; then
   echo "=== Congélo : récupération du code dans $TARGET ==="
   command -v git >/dev/null || fail "git n'est pas installé : apt install -y git"
-  command -v ssh-keygen >/dev/null || fail "ssh n'est pas installé : apt install -y openssh-client"
+  if GIT_TERMINAL_PROMPT=0 git ls-remote "$REPO_HTTPS" >/dev/null 2>&1; then
+    REPO="$REPO_HTTPS"
+    ok "Dépôt GitHub public : téléchargement direct."
+  else
+    info "Dépôt GitHub privé : utilisation d'une clé de déploiement."
+    command -v ssh-keygen >/dev/null || fail "ssh n'est pas installé : apt install -y openssh-client"
 
-  # Clé de déploiement GitHub (lecture seule), créée une seule fois.
-  mkdir -p /root/.ssh && chmod 700 /root/.ssh
-  if [[ ! -f "$KEY" ]]; then
-    ssh-keygen -q -t ed25519 -f "$KEY" -N "" -C "congelo-$(hostname)"
-    ok "Clé de déploiement créée."
-  fi
-  if ! grep -q "^Host ${REPO_HOST}\$" /root/.ssh/config 2>/dev/null; then
-    printf 'Host %s\n  HostName github.com\n  User git\n  IdentityFile %s\n  IdentitiesOnly yes\n' "$REPO_HOST" "$KEY" >> /root/.ssh/config
-    chmod 600 /root/.ssh/config
-  fi
-  grep -q "^github.com " /root/.ssh/known_hosts 2>/dev/null || ssh-keyscan -t ed25519 github.com >> /root/.ssh/known_hosts 2>/dev/null
+    # Clé de déploiement GitHub (lecture seule), créée une seule fois.
+    mkdir -p /root/.ssh && chmod 700 /root/.ssh
+    if [[ ! -f "$KEY" ]]; then
+      ssh-keygen -q -t ed25519 -f "$KEY" -N "" -C "congelo-$(hostname)"
+      ok "Clé de déploiement créée."
+    fi
+    if ! grep -q "^Host ${REPO_HOST}\$" /root/.ssh/config 2>/dev/null; then
+      printf 'Host %s\n  HostName github.com\n  User git\n  IdentityFile %s\n  IdentitiesOnly yes\n' "$REPO_HOST" "$KEY" >> /root/.ssh/config
+      chmod 600 /root/.ssh/config
+    fi
+    grep -q "^github.com " /root/.ssh/known_hosts 2>/dev/null || ssh-keyscan -t ed25519 github.com >> /root/.ssh/known_hosts 2>/dev/null
 
-  # Accès au dépôt privé : on guide l'ajout de la clé si besoin.
-  tries=0
-  until git ls-remote "$REPO" >/dev/null 2>&1; do
-    tries=$((tries + 1))
-    [[ $tries -gt 3 ]] && fail "Accès GitHub toujours refusé. Vérifie la clé dans Settings → Deploy keys du dépôt congelo."
-    echo
-    warn "Le serveur n'a pas encore accès au dépôt GitHub privé. À faire une seule fois :"
-    echo "   1. Ouvre https://github.com/yanfrance-droid/congelo/settings/keys/new"
-    echo "   2. Titre : congelo-$(hostname)   —   NE PAS cocher « Allow write access »"
-    echo "   3. Colle cette clé :"
-    echo
-    cat "${KEY}.pub"
-    echo
-    read -r -p "   Appuie sur Entrée une fois la clé ajoutée sur GitHub… " _
-  done
-  ok "Accès au dépôt GitHub OK."
+    # Accès au dépôt privé : on guide l'ajout de la clé si besoin.
+    tries=0
+    until git ls-remote "$REPO" >/dev/null 2>&1; do
+      tries=$((tries + 1))
+      [[ $tries -gt 3 ]] && fail "Accès GitHub toujours refusé. Vérifie la clé dans Settings → Deploy keys du dépôt congelo."
+      echo
+      warn "Le serveur n'a pas encore accès au dépôt GitHub privé. À faire une seule fois :"
+      echo "   1. Ouvre https://github.com/yanfrance-droid/congelo/settings/keys/new"
+      echo "   2. Titre : congelo-$(hostname)   —   NE PAS cocher « Allow write access »"
+      echo "   3. Colle cette clé :"
+      echo
+      cat "${KEY}.pub"
+      echo
+      read -r -p "   Appuie sur Entrée une fois la clé ajoutée sur GitHub… " _ < /dev/tty
+    done
+    ok "Accès au dépôt GitHub OK."
+  fi
 
   if [[ -d "$TARGET/.git" ]]; then
     info "Le code est déjà présent dans $TARGET : mise à jour."

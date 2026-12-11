@@ -15,16 +15,17 @@ Gestion du congélateur familial, au pouce. Ajouter en 2 touches, sortir en 1 ge
 - Optimisée pour smartphone (Android, iPhone), au pouce ; toutes les fonctions aussi sur PC, en mise en page large.
 - Base SQLite très simple : `categories`, `congelateur` (ce qu'il y a dedans), `archives` (tout ce qui est sorti, conservé pour les KPI). Vues prêtes à lire : `vue_congelateur`, `vue_archives`, `kpi_sorties_par_mois`.
 
-## Installation (serveur Docker) — une seule commande
+## Installation (serveur Docker) — une seule ligne
 
-1. Copier `scripts/install.sh` et `scripts/update.sh` dans ton dossier docker sur le serveur (WinSCP, scp…).
-2. Depuis ce dossier :
-   ```bash
-   sudo bash install.sh
-   ```
-3. La première fois, le script affiche une **clé** et l'adresse GitHub où la coller (dépôt → Settings → Deploy keys, **sans** « Allow write access »). Tu la colles, tu appuies sur Entrée.
-4. Le script fait tout le reste : récupère le code dans **`/opt/congelo`**, vérifie Docker et le port 3002, génère la clé secrète `.env`, construit l'image, démarre l'appli, vérifie qu'elle répond et affiche les adresses (maison et Tailscale).
-5. Sur chaque téléphone : ouvrir l'adresse puis « Ajouter à l'écran d'accueil ».
+Dans PuTTY, connecté au serveur, depuis n'importe quel dossier :
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/yanfrance-droid/congelo/main/scripts/install.sh | sudo bash
+```
+
+Le script fait tout : récupère le code dans **`/opt/congelo`**, vérifie Docker et le port 3002, génère la clé secrète `.env`, construit l'image, démarre l'appli, vérifie qu'elle répond et affiche les adresses (maison et Tailscale). Ensuite, sur chaque téléphone : ouvrir l'adresse puis « Ajouter à l'écran d'accueil ».
+
+Cette ligne suppose un dépôt GitHub **public** (il ne contient aucune donnée ni aucun secret : `data/`, `backups/` et `.env` restent sur le serveur). Avec un dépôt privé : copier `scripts/install.sh` sur le serveur, lancer `sudo bash install.sh`, puis suivre les indications pour ajouter la clé de déploiement affichée.
 
 Congélo tourne dans `/opt/congelo` (code, `data/`, `backups/`, `.env`). Elle n'apparaît pas dans Dockge (qui ne lit que son dossier de piles) mais reste visible avec `docker ps`.
 

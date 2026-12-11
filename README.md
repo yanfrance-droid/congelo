@@ -17,28 +17,28 @@ Gestion du congélateur familial, au pouce. Ajouter en 2 touches, sortir en 1 ge
 
 ## Installation (serveur Docker)
 
-1. Récupérer le code sur le serveur dans `/opt/stacks/congelo` (dossier des piles Dockge par défaut). Le dépôt GitHub étant privé, on utilise une **clé de déploiement en lecture seule** (une seule fois) :
+1. Récupérer le code sur le serveur dans **`/opt/congelo`**. Le dépôt GitHub étant privé, on utilise une **clé de déploiement en lecture seule** (une seule fois) :
    ```bash
    sudo ssh-keygen -t ed25519 -f /root/.ssh/congelo_deploy -N "" -C "congelo-serveur"
    sudo cat /root/.ssh/congelo_deploy.pub
    # → GitHub : dépôt congelo → Settings → Deploy keys → Add deploy key (coller la clé, ne PAS cocher « Allow write access »)
    printf 'Host github-congelo\n  HostName github.com\n  User git\n  IdentityFile /root/.ssh/congelo_deploy\n  IdentitiesOnly yes\n' | sudo tee -a /root/.ssh/config
-   sudo git clone github-congelo:yanfrance-droid/congelo.git /opt/stacks/congelo
+   sudo git clone github-congelo:yanfrance-droid/congelo.git /opt/congelo
    ```
 2. Lancer :
    ```bash
-   cd /opt/stacks/congelo
+   cd /opt/congelo
    sudo ./scripts/install.sh
    ```
 3. Le script vérifie Docker et le port 3002, construit l'image, démarre l'appli, vérifie qu'elle répond et affiche les adresses (maison et Tailscale).
 4. Sur chaque téléphone : ouvrir l'adresse puis « Ajouter à l'écran d'accueil ».
 
-La pile `congelo` apparaît ensuite dans Dockge.
+L'appli tourne dans `/opt/congelo`. Elle n'apparaît pas dans Dockge, qui ne lit que son propre dossier de piles : elle se pilote avec les scripts (et reste visible avec `docker ps`).
 
 ## Mise à jour
 
 ```bash
-cd /opt/stacks/congelo
+cd /opt/congelo
 sudo ./scripts/update.sh          # mise à jour + nettoyage des images de Congélo
 sudo ./scripts/update.sh --all    # idem + suppression de toutes les images Docker non utilisées
 ```

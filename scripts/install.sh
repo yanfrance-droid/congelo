@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Congélo — installation sur le serveur Docker
 # Usage : sudo ./scripts/install.sh
-# À lancer depuis le dossier du projet, idéalement /opt/stacks/congelo (visible dans Dockge).
+# À lancer depuis le dossier du projet : /opt/congelo
 
 set -euo pipefail
 
@@ -24,10 +24,11 @@ docker compose version >/dev/null 2>&1 || fail "Docker Compose (plugin 'docker c
 [[ -f compose.yaml && -f Dockerfile ]] || fail "compose.yaml ou Dockerfile introuvable dans $DIR."
 ok "Docker et les fichiers du projet sont présents."
 
-case "$DIR" in
-  /opt/stacks/*) ok "Dossier $DIR : Dockge verra la pile." ;;
-  *) warn "Le projet est dans $DIR, pas dans /opt/stacks/ : Dockge ne l'affichera pas (l'appli fonctionnera quand même)." ;;
-esac
+if [[ "$DIR" == "/opt/congelo" ]]; then
+  ok "Installation dans /opt/congelo."
+else
+  warn "Le projet est dans $DIR au lieu de /opt/congelo (dossier prévu). L'installation continue quand même."
+fi
 
 if docker ps -a --format '{{.Names}}' | grep -qx "$APP"; then
   fail "Un conteneur '$APP' existe déjà. Pour mettre à jour, lance plutôt ./scripts/update.sh"

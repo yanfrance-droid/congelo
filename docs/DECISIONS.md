@@ -6,6 +6,12 @@ Statuts : Proposée · Acceptée · Remplacée.
 
 ---
 
+## D-015 — Installation dans /opt/congelo
+- **Date** : 2026-12-12 · **Statut** : Acceptée · **Précise** : D-012
+- **Contexte** : le propriétaire veut les applis installées directement dans `/opt`.
+- **Décision** : dossier d'installation `/opt/congelo` (code, `data/`, `backups/`, `.env`).
+- **Conséquences** : la pile n'apparaît pas dans Dockge (qui ne lit que `/opt/stacks`) ; gestion par `install.sh`, `update.sh` et `docker compose`.
+
 ## D-014 — Inventaire complet guidé
 - **Date** : 2026-12-12 · **Statut** : Acceptée
 - **Contexte** : l'appli doit refléter exactement le congélateur réel, sans saisie fastidieuse.
@@ -21,7 +27,7 @@ Statuts : Proposée · Acceptée · Remplacée.
 ## D-012 — Scripts d'installation et de mise à jour
 - **Date** : 2026-12-12 · **Statut** : Acceptée
 - **Contexte** : l'appli est installée et mise à jour sur le serveur Docker, sans manipulation manuelle.
-- **Décision** : `install.sh` (vérifications, construction, démarrage, test de santé) et `update.sh` (git pull, sauvegarde de la base, construction, redémarrage, retour arrière automatique si l'appli ne répond pas, puis prune des images). Projet placé dans `/opt/stacks/congelo` pour apparaître dans Dockge. Node.js 24 LTS (Node 20 n'est plus maintenu).
+- **Décision** : `install.sh` (vérifications, construction, démarrage, test de santé) et `update.sh` (git pull, sauvegarde de la base, construction, redémarrage, retour arrière automatique si l'appli ne répond pas, puis prune des images). Projet installé dans `/opt/congelo` (voir D-015). Node.js 24 LTS (Node 20 n'est plus maintenu).
 - **Conséquences** : l'API doit exposer `GET /api/health`.
 
 ## D-011 — HTTP simple, accès extérieur via Tailscale

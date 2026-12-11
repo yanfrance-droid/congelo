@@ -7,6 +7,9 @@ Rubriques : Ajouté · Modifié · Déprécié · Supprimé · Corrigé · Sécu
 
 ## [Non publié]
 
+### Modifié
+- Dossier d'installation sur le serveur : `/opt/congelo`.
+
 ## [0.1.0] — 2026-12-12 (première version utilisable)
 
 ### Ajouté

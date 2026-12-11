@@ -1,0 +1,731 @@
+// Congélo — interface (smartphone d'abord, PC ensuite). Aucune dépendance.
+import { texteRestant, todayParis, addMonths } from './logic.js';
+
+// ---------- Utilitaires ----------
+const $ = (sel, root = document) => root.querySelector(sel);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const isDesk = () => matchMedia('(min-width: 1024px)').matches;
+const fmtDate = (iso) => (iso ? new Date(iso.slice(0, 10) + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
+const fmtDateTime = (iso) => (iso ? new Date(iso).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
+const vibrate = (ms = 15) => { try { navigator.vibrate?.(ms); } catch { /* non pris en charge */ } };
+
+function deviceId() {
+  const gen = () => 'd-' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+  try {
+    let id = localStorage.getItem('congelo.device');
+    if (!id) { id = gen(); localStorage.setItem('congelo.device', id); }
+    return id;
+  } catch {
+    window.__dev ??= gen();
+    return window.__dev;
+  }
+}
+const DEVICE = deviceId();
+
+// ---------- État ----------
+let S = null; // état renvoyé par /api/state
+const ui = {
+  view: 'stock',
+  tile: null, // depasse | bientot | ok
+  cat: null,
+  search: '',
+  sort: { col: 'date_limite', dir: 1 },
+  histCat: null,
+  histMotif: null,
+  invCat: null,
+  addDate: null, // date choisie (mode inventaire) ; null = aujourd'hui
+};
+
+const VIEWS = [
+  { id: 'stock', label: 'Stock', ico: '🧊' },
+  { id: 'historique', label: 'Historique', ico: '🕘' },
+  { id: 'inventaire', label: 'Inventaire', ico: '📋' },
+  { id: 'reglages', label: 'Réglages', ico: '⚙️' },
+];
+
+// ---------- API ----------
+async function api(method, url, body) {
+  let res;
+  try {
+    res = await fetch(url, {
+      method,
+      headers: { 'X-Device-Id': DEVICE, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    setOnline(false);
+    throw new Error('Pas de connexion au serveur. Vérifiez le Wi-Fi ou Tailscale, puis réessayez.');
+  }
+  setOnline(true);
+  const data = res.headers.get('content-type')?.includes('json') ? await res.json() : await res.text();
+  if (!res.ok) throw new Error(data?.error || `Erreur ${res.status}`);
+  return data;
+}
+
+function setOnline(ok) {
+  $('#net-status').hidden = ok;
+}
+
+async function refresh() {
+  try {
+    S = await api('GET', '/api/state');
+    render();
+  } catch (e) {
+    if (!S) $('#view').innerHTML = `<div class="empty"><div class="big">📡</div><p>${esc(e.message)}</p><button class="btn primary" data-action="retry">Réessayer</button></div>`;
+  }
+}
+
+/** Exécute une action, rafraîchit, affiche le bandeau avec « Annuler ». */
+async function act(method, url, body, message, { undo = true } = {}) {
+  try {
+    const r = await api(method, url, body);
+    vibrate();
+    await refresh();
+    if (message) toast(message, undo ? { label: 'Annuler', fn: doUndo } : null);
+    return r;
+  } catch (e) {
+    toast(e.message, null, true);
+    throw e;
+  }
+}
+
+async function doUndo() {
+  try {
+    const r = await api('POST', '/api/undo');
+    await refresh();
+    toast(`Annulé : ${r.libelle}`, { label: 'Rétablir', fn: doRedo });
+  } catch (e) { toast(e.message, null, true); }
+}
+async function doRedo() {
+  try {
+    const r = await api('POST', '/api/redo');
+    await refresh();
+    toast(`Rétabli : ${r.libelle}`, { label: 'Annuler', fn: doUndo });
+  } catch (e) { toast(e.message, null, true); }
+}
+
+// ---------- Bandeau (toast) ----------
+let toastTimer;
+function toast(text, action = null, error = false) {
+  const t = $('#toast');
+  t.className = error ? 'error' : '';
+  t.innerHTML = `<span>${esc(text)}</span>${action ? `<button type="button">${esc(action.label)}</button>` : ''}`;
+  t.hidden = false;
+  if (action) t.querySelector('button').onclick = () => { t.hidden = true; action.fn(); };
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.hidden = true; }, error ? 6000 : 5000);
+}
+
+// ---------- Panneaux ----------
+function openSheet(html, { onClose } = {}) {
+  closeSheet();
+  const root = $('#sheet-root');
+  document.body.classList.add('sheet-open');
+  root.innerHTML = `<div class="scrim"></div><div class="sheet" role="dialog" aria-modal="true"><div class="grab"></div>${html}</div>`;
+  const sheet = $('.sheet', root);
+  $('.scrim', root).onclick = closeSheet;
+  root._onClose = onClose;
+  // Glisser vers le bas pour fermer.
+  let y0 = null;
+  sheet.addEventListener('touchstart', (e) => { if (sheet.scrollTop <= 0) y0 = e.touches[0].clientY; }, { passive: true });
+  sheet.addEventListener('touchend', (e) => { if (y0 !== null && e.changedTouches[0].clientY - y0 > 90) closeSheet(); y0 = null; });
+  return sheet;
+}
+function closeSheet() {
+  const root = $('#sheet-root');
+  const cb = root._onClose;
+  root._onClose = null;
+  root.innerHTML = '';
+  document.body.classList.remove('sheet-open');
+  cb?.();
+}
+
+function confirmDialog(text, okLabel) {
+  return new Promise((resolve) => {
+    const d = document.createElement('dialog');
+    d.className = 'confirm';
+    d.innerHTML = `<p>${esc(text)}</p><div class="btn-row"><button class="btn" value="no">Annuler</button><button class="btn danger" value="yes">${esc(okLabel)}</button></div>`;
+    document.body.append(d);
+    d.querySelectorAll('button').forEach((b) => (b.onclick = () => { d.close(); d.remove(); resolve(b.value === 'yes'); }));
+    d.showModal();
+  });
+}
+
+// ---------- Rendu général ----------
+function catById(id) { return S.categories.find((c) => c.id === id); }
+
+function render() {
+  if (!S) return;
+  const title = VIEWS.find((v) => v.id === ui.view).label;
+  $('#view-title').textContent = ui.view === 'stock' ? 'Mon congélateur' : title;
+  document.title = `Congélo — ${title}`;
+
+  const nav = (btn) => VIEWS.map((v) => btn(v)).join('');
+  $('.side-nav').innerHTML = nav((v) => `<button data-view="${v.id}" ${ui.view === v.id ? 'aria-current="page"' : ''}><span aria-hidden="true">${v.ico}</span>${v.label}</button>`);
+  const mob = VIEWS.map((v) => `<button data-view="${v.id}" ${ui.view === v.id ? 'aria-current="page"' : ''}><span class="ico" aria-hidden="true">${v.ico}</span>${v.label}</button>`);
+  mob.splice(2, 0, '<span class="spacer"></span>');
+  $('.bottom-nav').innerHTML = mob.join('');
+
+  document.querySelectorAll('[data-action="undo"]').forEach((b) => { b.disabled = !S.undo.canUndo; b.title = S.undo.undoLabel ? `Annuler : ${S.undo.undoLabel}` : 'Rien à annuler'; });
+  document.querySelectorAll('[data-action="redo"]').forEach((b) => { b.disabled = !S.undo.canRedo; b.title = S.undo.redoLabel ? `Rétablir : ${S.undo.redoLabel}` : 'Rien à rétablir'; });
+  // Sur smartphone, les boutons ↶ ↷ n'apparaissent que s'ils servent.
+  document.querySelectorAll('.undo-dock .round').forEach((b) => { b.hidden = b.disabled; });
+
+  renderBanners();
+  ({ stock: viewStock, historique: viewHistorique, inventaire: viewInventaire, reglages: viewReglages })[ui.view]();
+}
+
+function renderBanners() {
+  const b = [];
+  if (S.sauvegarde.alerte) b.push(`<div class="banner err"><span>⚠️ ${esc(S.sauvegarde.message)}</span><button data-view="reglages">Voir</button></div>`);
+  if (S.inventaire.enCours && ui.view !== 'inventaire') {
+    const p = S.inventaire.progression;
+    b.push(`<div class="banner info"><span>📋 Inventaire en cours : ${p.faits} / ${p.total}</span><button data-view="inventaire">Reprendre</button></div>`);
+  } else if (S.inventaire.rappel && ui.view === 'stock') {
+    b.push(`<div class="banner info"><span>📋 Pas d'inventaire depuis un moment</span><button data-action="inv-start">Le faire</button></div>`);
+  }
+  $('#banners').innerHTML = b.join('');
+}
+
+// ---------- Vue Stock ----------
+function filteredStock() {
+  let items = S.stock;
+  if (ui.tile) items = items.filter((i) => i.statut === ui.tile);
+  if (ui.cat) items = items.filter((i) => i.categorie_id === ui.cat);
+  if (ui.search) {
+    const q = ui.search.toLowerCase();
+    items = items.filter((i) => i.produit.toLowerCase().includes(q));
+  }
+  return items;
+}
+
+function tilesHtml() {
+  const t = S.tuiles;
+  const tile = (k, label) => `<button class="tile ${k}" data-tile="${k}" aria-pressed="${ui.tile === k}"><span class="n">${t[k]}</span><span class="l">${label}</span></button>`;
+  return `<div class="tiles">
+    ${t.depasse ? tile('depasse', 'Dépassé') : '<div class="tile ok" style="opacity:.6"><span class="n">0</span><span class="l">Dépassé</span></div>'}
+    ${tile('bientot', 'Bientôt')}
+    ${tile('ok', 'OK')}
+  </div>`;
+}
+
+function catChips(current, attr) {
+  return `<div class="chips" role="group" aria-label="Catégories">
+    <button class="chip" data-${attr}="" aria-pressed="${!current}">Tout</button>
+    ${S.categories.map((c) => `<button class="chip" data-${attr}="${c.id}" aria-pressed="${current === c.id}">${c.icone} ${esc(c.nom)}</button>`).join('')}
+  </div>`;
+}
+
+function rowHtml(i) {
+  const c = catById(i.categorie_id);
+  return `<li class="row-wrap"><div class="swipe-hint">Sortir 1 →</div>
+    <button class="row" data-item="${i.id}">
+      <span class="cat" aria-hidden="true">${c.icone}</span>
+      <span class="main"><span class="name">${esc(i.produit)}${i.prolongation_mois ? ' ⏳' : ''}</span>
+        <span class="sub">congelé le ${fmtDate(i.congele_le)}</span></span>
+      <span class="rest ${i.statut}">${texteRestant(i.jours_restants)}</span>
+      <span class="qty" aria-label="quantité">${i.quantite}</span>
+    </button></li>`;
+}
+
+function viewStock() {
+  const items = filteredStock();
+  const v = $('#view');
+  if (isDesk()) return viewStockDesk(items);
+  let list;
+  if (!S.stock.length) {
+    list = `<div class="empty"><div class="big">🧊</div><p>Le congélateur est vide.<br>Touchez <b>＋</b> pour ajouter un produit.</p></div>`;
+  } else if (!items.length) {
+    list = `<div class="empty"><p>Aucun produit pour ce filtre.</p></div>`;
+  } else {
+    list = `<ul class="list">${items.map(rowHtml).join('')}</ul>
+      <p class="muted small" style="text-align:center">Glissez une ligne vers la gauche pour sortir 1 portion · touchez-la pour plus d'options</p>`;
+  }
+  v.innerHTML = tilesHtml() + catChips(ui.cat, 'cat') + list;
+  bindSwipes(v);
+}
+
+function viewStockDesk(items) {
+  const { col, dir } = ui.sort;
+  const sorted = [...items].sort((a, b) => {
+    const va = col === 'categorie' ? catById(a.categorie_id).nom : a[col];
+    const vb = col === 'categorie' ? catById(b.categorie_id).nom : b[col];
+    return (typeof va === 'number' ? va - vb : String(va).localeCompare(String(vb), 'fr')) * dir;
+  });
+  const th = (c, l) => `<th><button data-sort="${c}">${l}${col === c ? (dir > 0 ? ' ▲' : ' ▼') : ''}</button></th>`;
+  $('#view').innerHTML = tilesHtml() + `
+    <div class="toolbar-row">
+      <input type="text" id="search" placeholder="Rechercher un produit…" value="${esc(ui.search)}" aria-label="Rechercher">
+      ${catChips(ui.cat, 'cat').replace('class="chips"', 'class="chips" style="padding:0"')}
+      <span style="flex:1"></span>
+      <a class="btn" href="/api/export/stock.csv">Export CSV</a>
+    </div>
+    ${sorted.length ? `<table class="data"><thead><tr>${th('categorie', 'Catégorie')}${th('produit', 'Produit')}${th('quantite', 'Qté')}${th('congele_le', 'Congelé le')}${th('date_limite', 'À consommer avant')}<th>État</th><th></th></tr></thead><tbody>
+    ${sorted.map((i) => {
+      const c = catById(i.categorie_id);
+      return `<tr data-row="${i.id}">
+        <td>${c.icone} ${esc(c.nom)}</td>
+        <td><input type="text" value="${esc(i.produit)}" data-edit="produit" aria-label="Produit" style="width:100%"></td>
+        <td><input type="number" min="1" max="99" value="${i.quantite}" data-edit="quantite" aria-label="Quantité" style="width:70px"></td>
+        <td><input type="date" value="${i.congele_le}" max="${S.today}" data-edit="congele_le" aria-label="Congelé le"></td>
+        <td>${fmtDate(i.date_limite)}${i.prolongation_mois ? ` <span class="muted small">(+${i.prolongation_mois} mois)</span>` : ''}</td>
+        <td><span class="rest ${i.statut}" style="font-size:.8rem;font-weight:700;padding:3px 8px;border-radius:999px">${texteRestant(i.jours_restants)}</span></td>
+        <td class="actions">
+          <button class="btn good" data-out="${i.id}" title="Sortir 1">Sortir 1</button>
+          <button class="btn" data-item="${i.id}" title="Plus d'actions">…</button>
+        </td></tr>`;
+    }).join('')}</tbody></table>` : `<div class="empty"><p>${S.stock.length ? 'Aucun produit pour ce filtre.' : 'Le congélateur est vide. Cliquez sur « Ajouter ».'}</p></div>`}`;
+  const s = $('#search');
+  s.oninput = () => { ui.search = s.value; const pos = s.selectionStart; viewStock(); const n = $('#search'); n.focus(); n.setSelectionRange(pos, pos); };
+}
+
+// Balayage vers la gauche = sortir 1 unité.
+function bindSwipes(root) {
+  root.querySelectorAll('.row[data-item]').forEach((row) => {
+    let x0 = null;
+    let y0 = null;
+    let dx = 0;
+    let moved = false;
+    row.addEventListener('pointerdown', (e) => { x0 = e.clientX; y0 = e.clientY; dx = 0; moved = false; });
+    row.addEventListener('pointermove', (e) => {
+      if (x0 === null) return;
+      const ddx = e.clientX - x0;
+      if (!moved && Math.abs(ddx) > 10 && Math.abs(ddx) > Math.abs(e.clientY - y0)) { moved = true; row.setPointerCapture(e.pointerId); }
+      if (moved) { dx = Math.min(0, ddx); row.style.transition = 'none'; row.style.transform = `translateX(${dx}px)`; }
+    });
+    const end = () => {
+      if (x0 === null) return;
+      row.style.transition = '';
+      const id = Number(row.dataset.item);
+      if (moved && dx < -90) {
+        row.style.transform = 'translateX(-100%)';
+        const item = S.stock.find((i) => i.id === id);
+        act('POST', `/api/items/${id}/sortie`, {}, `Sorti : 1 × ${item.produit}`).catch(() => { row.style.transform = ''; });
+      } else {
+        row.style.transform = '';
+      }
+      if (moved) row.dataset.justSwiped = '1';
+      x0 = null;
+    };
+    row.addEventListener('pointerup', end);
+    row.addEventListener('pointercancel', end);
+  });
+}
+
+// ---------- Panneau d'ajout ----------
+function openAdd({ inventaire = false } = {}) {
+  let cat = ui.cat || S.categories[0].id;
+  const counts = {};
+  let closeTimer;
+
+  const dateLabel = () => (ui.addDate ? `📅 Congelé le ${fmtDate(ui.addDate)} · changer` : "📅 Congelé aujourd'hui · changer");
+  const html = () => `
+    <h2>${inventaire ? 'Ajouter un produit oublié' : 'Ajouter au congélateur'}</h2>
+    <button class="date-pill ${ui.addDate ? 'other' : ''}" data-a="date">${dateLabel()}</button>
+    <div class="cat-tabs">${S.categories.map((c) => `<button class="cat-tab" data-c="${c.id}" aria-pressed="${c.id === cat}"><span class="e">${c.icone}</span>${esc(c.nom)}</button>`).join('')}</div>
+    <div class="prod-grid">${(S.habituels[cat] || []).map((p) => `<button class="prod" data-p="${esc(p)}">${esc(p)}${counts[cat + p] ? `<span class="count">×${counts[cat + p]}</span>` : ''}</button>`).join('')}</div>
+    <form class="other-form" data-a="other"><input type="text" name="nom" placeholder="Autre produit…" maxlength="60" autocomplete="off" aria-label="Autre produit"><button class="btn primary" type="submit">Ajouter</button></form>
+    <div class="btn-row" style="margin-top:12px"><button class="btn wide" data-a="close">Terminé</button></div>`;
+
+  const sheet = openSheet(html());
+  const redraw = () => { sheet.innerHTML = '<div class="grab"></div>' + html(); };
+  const scheduleClose = () => { clearTimeout(closeTimer); if (!inventaire && !isDesk()) closeTimer = setTimeout(closeSheet, 3500); };
+  const add = async (produit) => {
+    clearTimeout(closeTimer);
+    try {
+      await act('POST', '/api/items', { produit, categorie_id: cat, congele_le: ui.addDate || undefined, inventaire }, `Ajouté : ${produit}`);
+      const key = cat + produit.charAt(0).toUpperCase() + produit.slice(1);
+      counts[key] = (counts[key] || 0) + 1;
+      if ($('#sheet-root .sheet')) { redraw(); scheduleClose(); }
+    } catch { /* message déjà affiché, la saisie reste */ }
+  };
+
+  sheet.addEventListener('click', (e) => {
+    const t = e.target.closest('button');
+    if (!t) return;
+    if (t.dataset.c) { cat = Number(t.dataset.c); clearTimeout(closeTimer); redraw(); }
+    else if (t.dataset.p) add(t.dataset.p);
+    else if (t.dataset.a === 'close') closeSheet();
+    else if (t.dataset.a === 'date') openDatePicker(() => openAdd({ inventaire }));
+  });
+  sheet.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const nom = e.target.nom.value.trim();
+    if (nom) { add(nom); }
+  });
+}
+
+function openDatePicker(back) {
+  const today = todayParis();
+  const opts = [["Aujourd'hui", null], ['Il y a 1 mois', addMonths(today, -1)], ['Il y a 3 mois', addMonths(today, -3)], ['Il y a 6 mois', addMonths(today, -6)]];
+  const sheet = openSheet(`
+    <h2>Date de congélation</h2>
+    <p class="muted small">Pour saisir ce qui est déjà dans le congélateur. La date reste choisie pour les ajouts suivants, puis revient à aujourd'hui à la fermeture de l'appli.</p>
+    <div class="btn-row" style="flex-direction:column">${opts.map(([l, d], k) => `<button class="btn ${(ui.addDate || null) === d ? 'primary' : ''}" data-k="${k}">${l}</button>`).join('')}</div>
+    <div class="field" style="margin-top:12px"><label for="month">Choisir un mois</label><input type="month" id="month" max="${today.slice(0, 7)}"></div>
+    <div class="field"><label for="day">ou une date précise</label><input type="date" id="day" max="${today}"></div>`);
+  sheet.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-k]');
+    if (b) { ui.addDate = opts[b.dataset.k][1]; back(); }
+  });
+  $('#month', sheet).onchange = (e) => { if (e.target.value) { ui.addDate = `${e.target.value}-01`; back(); } };
+  $('#day', sheet).onchange = (e) => { if (e.target.value) { ui.addDate = e.target.value; back(); } };
+}
+
+// ---------- Panneau d'un produit ----------
+function openItem(id) {
+  const i = S.stock.find((x) => x.id === id);
+  if (!i) return;
+  const c = catById(i.categorie_id);
+  const sheet = openSheet(`
+    <h2>${c.icone} ${esc(i.produit)}</h2>
+    <p class="muted small" style="margin-top:-6px">Congelé le ${fmtDate(i.congele_le)} · à consommer avant le ${fmtDate(i.date_limite)} <span class="rest ${i.statut}" style="font-weight:700;padding:2px 8px;border-radius:999px">${texteRestant(i.jours_restants)}</span></p>
+    <div class="field"><span class="label">Quantité</span>
+      <div class="stepper"><button data-a="minus" aria-label="Moins">−</button><span class="v">${i.quantite}</span><button data-a="plus" aria-label="Plus">＋</button></div></div>
+    <div class="btn-row">
+      <button class="btn good" data-a="out1">✔ Sortir 1</button>
+      <button class="btn good" data-a="outall">✔ Tout sortir</button>
+    </div>
+    <div class="btn-row" style="margin-top:8px">
+      <button class="btn danger" data-a="jete">🗑 Jeté</button>
+      <button class="btn warn" data-a="prolonger">⏳ +1 mois</button>
+    </div>
+    <h3>Corriger</h3>
+    <div class="field"><label for="ed-nom">Nom</label><input type="text" id="ed-nom" value="${esc(i.produit)}" maxlength="60"></div>
+    <div class="field"><label for="ed-cat">Catégorie</label><select id="ed-cat">${S.categories.map((x) => `<option value="${x.id}" ${x.id === i.categorie_id ? 'selected' : ''}>${x.icone} ${esc(x.nom)}</option>`).join('')}</select></div>
+    <div class="field"><label for="ed-date">Date de congélation</label><input type="date" id="ed-date" value="${i.congele_le}" max="${S.today}"></div>
+    <button class="btn primary wide" data-a="save">Enregistrer la correction</button>`);
+  sheet.addEventListener('click', async (e) => {
+    const a = e.target.closest('button')?.dataset.a;
+    if (!a) return;
+    try {
+      if (a === 'plus') { await act('PATCH', `/api/items/${id}`, { quantite: i.quantite + 1 }, `${i.produit} : ${i.quantite + 1}`); return openItem(id); }
+      if (a === 'minus' || a === 'out1') { await act('POST', `/api/items/${id}/sortie`, {}, `Sorti : 1 × ${i.produit}`); return S.stock.some((x) => x.id === id) ? openItem(id) : closeSheet(); }
+      if (a === 'outall') { await act('POST', `/api/items/${id}/sortie`, { quantite: 'tout' }, `Sorti : ${i.produit}`); return closeSheet(); }
+      if (a === 'jete') { await act('POST', `/api/items/${id}/sortie`, { quantite: 'tout', motif: 'jeté' }, `Jeté : ${i.produit}`); return closeSheet(); }
+      if (a === 'prolonger') { await act('POST', `/api/items/${id}/prolonger`, {}, `${i.produit} : +1 mois`); return openItem(id); }
+      if (a === 'save') {
+        await act('PATCH', `/api/items/${id}`, { produit: $('#ed-nom').value, categorie_id: Number($('#ed-cat').value), congele_le: $('#ed-date').value }, 'Correction enregistrée');
+        closeSheet();
+      }
+    } catch { /* message affiché */ }
+  });
+}
+
+// ---------- Liste d'alerte (depuis une tuile) ----------
+function openAlert(kind) {
+  const items = S.stock.filter((i) => i.statut === kind);
+  if (!items.length) { closeSheet(); return; }
+  const titre = kind === 'depasse' ? '🔴 Date dépassée' : kind === 'bientot' ? '🟠 À consommer bientôt' : '🟢 OK';
+  const sheet = openSheet(`
+    <h2>${titre} · ${items.length}</h2>
+    <div class="list">${items.map((i) => {
+      const c = catById(i.categorie_id);
+      return `<div class="alert-item"><div class="top"><span><b>${c.icone} ${esc(i.produit)}</b> × ${i.quantite}${i.prolongation_mois ? ' ⏳' : ''}<br><span class="muted small">congelé le ${fmtDate(i.congele_le)}</span></span>
+        <span class="rest ${i.statut}" style="align-self:flex-start;font-size:.78rem;font-weight:700;padding:3px 8px;border-radius:999px">${texteRestant(i.jours_restants)}</span></div>
+        <div class="btn-row"><button class="btn good" data-a="conso" data-id="${i.id}">✔ Consommé</button><button class="btn danger" data-a="jete" data-id="${i.id}">🗑 Jeté</button><button class="btn warn" data-a="plus1" data-id="${i.id}">⏳ +1 mois</button></div></div>`;
+    }).join('')}</div>
+    ${kind === 'depasse' && items.length > 1 ? `<h3>Tout traiter (${items.length})</h3><div class="btn-row"><button class="btn good" data-a="all-conso">✔ Tout consommé</button><button class="btn danger" data-a="all-jete">🗑 Tout jeté</button></div>` : ''}`);
+  sheet.addEventListener('click', async (e) => {
+    const b = e.target.closest('button[data-a]');
+    if (!b) return;
+    const id = Number(b.dataset.id);
+    const item = S.stock.find((x) => x.id === id);
+    try {
+      if (b.dataset.a === 'conso') await act('POST', `/api/items/${id}/sortie`, { quantite: 'tout' }, `Consommé : ${item.produit}`);
+      if (b.dataset.a === 'jete') await act('POST', `/api/items/${id}/sortie`, { quantite: 'tout', motif: 'jeté' }, `Jeté : ${item.produit}`);
+      if (b.dataset.a === 'plus1') await act('POST', `/api/items/${id}/prolonger`, {}, `${item.produit} : +1 mois`);
+      if (b.dataset.a === 'all-conso') await act('POST', '/api/sorties', { ids: items.map((x) => x.id), motif: 'consommé' }, `${items.length} produits consommés`);
+      if (b.dataset.a === 'all-jete') await act('POST', '/api/sorties', { ids: items.map((x) => x.id), motif: 'jeté' }, `${items.length} produits jetés`);
+      openAlert(kind);
+    } catch { /* message affiché */ }
+  });
+}
+
+// ---------- Vue Historique ----------
+async function viewHistorique() {
+  const v = $('#view');
+  const q = new URLSearchParams({ limit: 300 });
+  if (ui.histCat) q.set('categorie_id', ui.histCat);
+  if (ui.histMotif) q.set('motif', ui.histMotif);
+  if (ui.histDepuis) q.set('depuis', ui.histDepuis);
+  let rows;
+  try { rows = await api('GET', `/api/archives?${q}`); } catch (e) { v.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+  if (ui.view !== 'historique') return;
+  const motifs = `<div class="chips">${[['', 'Tous'], ['consommé', 'Consommés'], ['jeté', 'Jetés'], ['écart inventaire', "Écarts d'inventaire"]].map(([k, l]) => `<button class="chip" data-hmotif="${k}" aria-pressed="${(ui.histMotif || '') === k}">${l}</button>`).join('')}</div>`;
+  if (isDesk()) {
+    v.innerHTML = `<div class="toolbar-row">${catChips(ui.histCat, 'hcat').replace('class="chips"', 'class="chips" style="padding:0"')}
+      <label class="small muted">Depuis <input type="date" id="h-depuis" value="${ui.histDepuis || ''}" style="width:auto;min-height:40px"></label>
+      <span style="flex:1"></span><a class="btn" href="/api/export/archives.csv">Export CSV</a></div>${motifs}
+      ${rows.length ? `<table class="data"><thead><tr><th>Sorti le</th><th>Catégorie</th><th>Produit</th><th>Qté</th><th>Motif</th><th>Congelé le</th><th>Jours</th><th></th></tr></thead><tbody>
+      ${rows.map((a) => `<tr><td>${fmtDateTime(a.sorti_le)}</td><td>${a.icone} ${esc(a.categorie)}</td><td>${esc(a.produit)}</td><td>${a.quantite}</td><td>${esc(a.motif)}</td><td>${fmtDate(a.congele_le)}</td><td>${a.jours_au_congelateur}</td>
+        <td class="actions"><button class="btn" data-restore="${a.id}">Restaurer</button></td></tr>`).join('')}</tbody></table>` : '<div class="empty">Aucune sortie pour ce filtre.</div>'}`;
+    $('#h-depuis').onchange = (e) => { ui.histDepuis = e.target.value || null; viewHistorique(); };
+    return;
+  }
+  const byDay = {};
+  for (const a of rows) (byDay[a.sorti_le.slice(0, 10)] ??= []).push(a);
+  v.innerHTML = catChips(ui.histCat, 'hcat') + motifs + (rows.length ? Object.entries(byDay).map(([d, list]) => `
+    <div class="group-title">${fmtDate(d)}</div>
+    <ul class="list">${list.map((a) => `<li class="row" style="cursor:default">
+      <span class="cat" aria-hidden="true">${a.icone}</span>
+      <span class="main"><span class="name">${esc(a.produit)} × ${a.quantite}</span>
+      <span class="sub">${esc(a.motif)} · congelé le ${fmtDate(a.congele_le)} · ${a.jours_au_congelateur} j</span></span>
+      <button class="btn" style="min-height:44px" data-restore="${a.id}" aria-label="Restaurer ${esc(a.produit)}">↩︎</button></li>`).join('')}</ul>`).join('')
+    : '<div class="empty"><div class="big">🕘</div><p>Rien n\'est encore sorti du congélateur.</p></div>');
+}
+
+// ---------- Vue Inventaire ----------
+function viewInventaire() {
+  const v = $('#view');
+  const inv = S.inventaire;
+  if (!inv.enCours) {
+    const per = S.categories.map((c) => {
+      const items = S.stock.filter((i) => i.categorie_id === c.id);
+      return { c, n: items.length, q: items.reduce((s, i) => s + i.quantite, 0), alert: items.filter((i) => i.statut !== 'ok').length };
+    });
+    v.innerHTML = `
+      <div class="card"><h2>Faire l'inventaire</h2>
+        <p class="muted small">Vérifiez le congélateur catégorie par catégorie, une touche par produit. ${inv.dernier ? `Dernier inventaire : ${fmtDateTime(inv.dernier)}.` : 'Aucun inventaire fait pour l\'instant.'}</p>
+        <button class="btn primary wide" data-action="inv-start">📋 Commencer l'inventaire</button></div>
+      <div class="card"><h2>Contenu par catégorie</h2>
+        ${per.map((p) => `<div class="cat-summary"><span class="e">${p.c.icone}</span><span class="main"><b>${esc(p.c.nom)}</b><br><span class="muted small">${p.n} produit${p.n > 1 ? 's' : ''} · ${p.q} portion${p.q > 1 ? 's' : ''}</span></span>${p.alert ? `<span class="rest bientot" style="font-size:.78rem;font-weight:700;padding:3px 8px;border-radius:999px">${p.alert} en alerte</span>` : ''}</div>`).join('')}
+        <p class="small" style="margin-bottom:0"><b>Total : ${S.stock.length} produits, ${S.stock.reduce((s, i) => s + i.quantite, 0)} portions</b></p></div>
+      <div class="desk-only btn-row"><button class="btn" data-action="print">🖨 Imprimer la feuille d'inventaire</button><a class="btn" href="/api/export/stock.csv">Export CSV</a></div>`;
+    return;
+  }
+  const debut = inv.enCours.debut;
+  const cat = ui.invCat || S.categories[0].id;
+  const items = S.stock.filter((i) => i.categorie_id === cat)
+    .map((i) => ({ ...i, done: !!i.verifie_le && i.verifie_le >= debut }))
+    .sort((a, b) => a.done - b.done || a.produit.localeCompare(b.produit, 'fr'));
+  const p = inv.progression;
+  const pct = p.total ? Math.round((p.faits / p.total) * 100) : 100;
+  v.innerHTML = `
+    <div class="card"><b>Inventaire en cours</b> <span class="muted small">depuis ${fmtDateTime(debut)}</span>
+      <div class="progress" aria-label="Progression"><div style="width:${pct}%"></div></div>
+      <span class="small">${p.faits} / ${p.total} vérifiés</span></div>
+    <div class="cat-tabs">${S.categories.map((c) => {
+      const all = S.stock.filter((i) => i.categorie_id === c.id);
+      const ok = all.filter((i) => i.verifie_le && i.verifie_le >= debut).length;
+      return `<button class="cat-tab" data-invcat="${c.id}" aria-pressed="${c.id === cat}"><span class="e">${c.icone}</span>${ok}/${all.length}</button>`;
+    }).join('')}</div>
+    <p class="muted small">Pour chaque produit : <b>✔</b> présent · <b>− / ＋</b> corriger la quantité · <b>✗</b> absent.</p>
+    <div class="list">${items.map((i) => `<div class="inv-item ${i.done ? 'done' : ''}">
+      <span class="main"><b>${esc(i.produit)}</b> × ${i.quantite}<span class="sub muted small">${fmtDate(i.congele_le)}</span></span>
+      ${i.done ? '<span aria-label="vérifié">✔</span>' : `<span class="inv-actions">
+        <button class="btn good" data-inv="present" data-id="${i.id}" aria-label="Présent">✔</button>
+        <button class="btn" data-inv="moins" data-id="${i.id}" aria-label="Une de moins">−</button>
+        <button class="btn" data-inv="plus" data-id="${i.id}" aria-label="Une de plus">＋</button>
+        <button class="btn danger" data-inv="absent" data-id="${i.id}" aria-label="Absent">✗</button></span>`}
+    </div>`).join('') || '<div class="empty small">Aucun produit dans cette catégorie.</div>'}</div>
+    <div class="btn-row" style="margin-top:12px">
+      <button class="btn good" data-action="inv-catok" ${items.some((i) => !i.done) ? '' : 'disabled'}>✔ Tout est bon</button>
+      <button class="btn" data-action="inv-oublie">＋ Oublié</button>
+    </div>
+    <button class="btn primary wide" style="margin-top:8px" data-action="inv-finish">Terminer l'inventaire</button>`;
+}
+
+async function invVerifier(id, kind) {
+  const i = S.stock.find((x) => x.id === id);
+  const body = { item_id: id, action: kind === 'present' || kind === 'absent' ? kind : 'quantite' };
+  if (kind === 'moins') body.quantite = i.quantite - 1;
+  if (kind === 'plus') body.quantite = i.quantite + 1;
+  const msg = { present: `Présent : ${i.produit}`, absent: `Absent : ${i.produit}`, moins: `${i.produit} : ${i.quantite - 1}`, plus: `${i.produit} : ${i.quantite + 1}` }[kind];
+  await act('POST', '/api/inventaire/verifier', body, msg).catch(() => {});
+}
+
+async function invFinish() {
+  try {
+    const r = await api('POST', '/api/inventaire/terminer');
+    await refresh();
+    const s = r.resume;
+    const depasses = S.stock.filter((i) => i.statut === 'depasse');
+    openSheet(`<h2>Inventaire terminé ✔</h2>
+      <div class="stats"><div><b>${s.verifies}</b>vérifiés</div><div><b>${s.corriges}</b>corrigés</div><div><b>${s.absents}</b>absents</div><div><b>${s.ajoutes}</b>ajoutés</div></div>
+      ${r.ecarts.length ? `<h3>Écarts</h3><ul class="small">${r.ecarts.map((e) => `<li>${esc(e.produit)} × ${e.quantite}</li>`).join('')}</ul><p class="muted small">Chaque écart reste annulable depuis l'historique.</p>` : ''}
+      ${r.nonVerifies ? `<p class="small">${r.nonVerifies} produit(s) non vérifié(s) ont été laissés tels quels.</p>` : ''}
+      ${depasses.length ? `<button class="btn danger wide" data-a="dep">🔴 ${depasses.length} produit(s) dépassé(s) à traiter</button>` : ''}
+      <button class="btn primary wide" style="margin-top:8px" data-a="ok">Fermer</button>`)
+      .addEventListener('click', (e) => {
+        const a = e.target.closest('button')?.dataset.a;
+        if (a === 'ok') closeSheet();
+        if (a === 'dep') openAlert('depasse');
+      });
+  } catch (e) { toast(e.message, null, true); }
+}
+
+function printSheet() {
+  let el = $('#print-area');
+  if (!el) { el = document.createElement('div'); el.id = 'print-area'; el.className = 'print-only'; document.body.append(el); }
+  el.innerHTML = `<h1>Inventaire du congélateur — ${fmtDate(S.today)}</h1>` + S.categories.map((c) => {
+    const items = S.stock.filter((i) => i.categorie_id === c.id);
+    return `<h2>${c.icone} ${esc(c.nom)} (${items.length})</h2><table><thead><tr><th>✔</th><th>Produit</th><th>Qté</th><th>Qté réelle</th><th>Congelé le</th><th>À consommer avant</th></tr></thead><tbody>
+      ${items.map((i) => `<tr><td><span class="box"></span></td><td>${esc(i.produit)}</td><td>${i.quantite}</td><td></td><td>${fmtDate(i.congele_le)}</td><td>${fmtDate(i.date_limite)}</td></tr>`).join('') || '<tr><td colspan="6">—</td></tr>'}</tbody></table>`;
+  }).join('') + '<h2>Produits trouvés en plus</h2><table><tbody>' + '<tr><td style="height:24px"></td><td></td><td></td></tr>'.repeat(6) + '</tbody></table>';
+  window.print();
+}
+
+// ---------- Vue Réglages ----------
+async function viewReglages() {
+  const v = $('#view');
+  let r;
+  let b;
+  try { [r, b] = await Promise.all([api('GET', '/api/reglages'), api('GET', '/api/sauvegardes')]); } catch (e) { v.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+  if (ui.view !== 'reglages') return;
+  const sw = (key, on, label) => `<div class="field-row"><span>${label}</span><label class="switch"><input type="checkbox" data-sw="${key}" ${on ? 'checked' : ''} aria-label="${esc(label)}"><span></span></label></div>`;
+  const last = b.journal.find((j) => j.resultat === 'ok');
+  const jours = ['', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
+  v.innerHTML = `
+    <div class="card"><h2>Alertes</h2>
+      <div class="field"><label for="seuil">Alerte orange quand il reste moins de (jours)</label><input type="number" id="seuil" min="1" max="180" value="${r.seuil_alerte_jours}"></div>
+      <div class="field"><label for="rappel">Proposer un inventaire tous les (mois, 0 = jamais)</label><input type="number" id="rappel" min="0" max="12" value="${r.inventaire_rappel_mois}"></div>
+      <span class="label muted small" style="font-weight:600">Durée de conservation par catégorie (mois)</span>
+      ${r.categories.map((c) => `<div class="field-row"><span>${c.icone} ${esc(c.nom)}</span><input type="number" min="1" max="36" value="${c.duree_mois}" data-duree="${c.id}" style="width:90px" aria-label="Durée ${esc(c.nom)}"></div>`).join('')}
+      <button class="btn primary wide" data-action="save-alertes" style="margin-top:10px">Enregistrer</button></div>
+
+    <div class="card"><h2>Sauvegardes</h2>
+      <p class="small ${S.sauvegarde.alerte ? '' : 'muted'}" style="margin-top:0">${last ? `Dernière sauvegarde réussie : <b>${fmtDateTime(last.le)}</b> (${last.destination === 'nextcloud' ? 'Nextcloud' : 'locale'})` : 'Aucune sauvegarde pour l\'instant.'}
+      ${b.prochaine ? `<br>Prochaine : ${fmtDateTime(b.prochaine)}` : ''}</p>
+      ${sw('sauvegarde_auto', r.sauvegarde_auto === '1', 'Sauvegarde automatique')}
+      <div class="field-row"><span>Fréquence</span><select id="freq" style="width:auto">${[['jour', 'Tous les jours'], ['semaine', 'Chaque semaine']].map(([k, l]) => `<option value="${k}" ${r.sauvegarde_frequence === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+      <div class="field-row" ${r.sauvegarde_frequence === 'semaine' ? '' : 'hidden'} id="row-jour"><span>Jour</span><select id="jour" style="width:auto">${jours.slice(1).map((j, k) => `<option value="${k + 1}" ${Number(r.sauvegarde_jour) === k + 1 ? 'selected' : ''}>${j}</option>`).join('')}</select></div>
+      <div class="field-row"><span>Heure</span><input type="time" id="heure" value="${r.sauvegarde_heure}" style="width:auto"></div>
+      ${sw('local_actif', r.local_actif === '1', 'Sauvegarde locale (serveur)')}
+      <div class="field-row"><span>Sauvegardes locales conservées</span><input type="number" id="lkeep" min="3" max="90" value="${r.local_conservation}" style="width:90px"></div>
+      ${sw('nextcloud_actif', r.nextcloud_actif === '1', 'Sauvegarde Nextcloud')}
+      <div id="nc" ${r.nextcloud_actif === '1' ? '' : 'hidden'}>
+        <div class="field"><label for="nc-url">Adresse Nextcloud</label><input type="url" id="nc-url" value="${esc(r.nextcloud_url)}" placeholder="http://192.168.0.59:8080"></div>
+        <div class="field"><label for="nc-user">Utilisateur</label><input type="text" id="nc-user" value="${esc(r.nextcloud_utilisateur)}" autocomplete="off"></div>
+        <div class="field"><label for="nc-pass">Mot de passe d'application</label><input type="password" id="nc-pass" placeholder="${r.nextcloud_mdp_enregistre ? '••••••• enregistré (laisser vide pour garder)' : 'Nextcloud → Paramètres → Sécurité'}" autocomplete="new-password"></div>
+        <div class="field"><label for="nc-dir">Dossier</label><input type="text" id="nc-dir" value="${esc(r.nextcloud_dossier)}"></div>
+        <div class="field"><label for="nc-keep">Sauvegardes Nextcloud conservées</label><input type="number" id="nc-keep" min="3" max="365" value="${r.nextcloud_conservation}"></div>
+      </div>
+      <div class="btn-row" style="margin-top:10px"><button class="btn primary" data-action="save-backup">Enregistrer</button></div>
+      <div class="btn-row" style="margin-top:8px">
+        <button class="btn" data-action="backup-now">💾 Sauvegarder maintenant</button>
+        ${r.nextcloud_actif === '1' ? '<button class="btn" data-action="nc-test">🔌 Tester Nextcloud</button>' : ''}
+      </div></div>
+
+    <div class="card"><h2>Sauvegardes disponibles</h2>
+      ${b.nextcloudErreur ? `<p class="small" style="color:var(--red)">Nextcloud : ${esc(b.nextcloudErreur)}</p>` : ''}
+      ${[...b.local.map((x) => ({ ...x, source: 'local' })), ...b.nextcloud.map((x) => ({ ...x, source: 'nextcloud' }))].slice(0, 30).map((x) => `
+        <div class="field-row"><span class="small"><b>${esc(x.fichier.slice(8, 24).replace('_', ' ').replace(/-(\d\d)$/, ':$1'))}</b> · ${x.source === 'local' ? 'local' : 'Nextcloud'} · ${Math.max(1, Math.round(x.taille_octets / 1024))} Ko
+        ${x.meta ? `<br><span class="muted">${x.meta.produits_au_congelateur} produits, ${x.meta.archives} archives</span>` : ''}</span>
+        <button class="btn" data-restore-backup="${esc(x.fichier)}" data-source="${x.source}">Restaurer</button></div>`).join('') || '<p class="muted small">Aucune sauvegarde.</p>'}
+      ${b.journal.length ? `<details><summary class="small">Journal des sauvegardes</summary><ul class="small">${b.journal.map((j) => `<li>${fmtDateTime(j.le)} · ${esc(j.destination)} · ${j.resultat === 'ok' ? '✔' : '✗ ' + esc(j.message || '')}</li>`).join('')}</ul></details>` : ''}
+    </div>
+
+    <div class="card desk-block"><h2>Exports</h2><div class="btn-row"><a class="btn" href="/api/export/stock.csv">Stock (CSV)</a><a class="btn" href="/api/export/archives.csv">Archives (CSV)</a></div></div>
+    <p class="muted small" style="text-align:center">Congélo v${esc(S.version)}</p>`;
+
+  $('#freq').onchange = (e) => { $('#row-jour').hidden = e.target.value !== 'semaine'; };
+  v.querySelector('[data-sw="nextcloud_actif"]').onchange = (e) => { $('#nc').hidden = !e.target.checked; };
+}
+
+async function saveAlertes() {
+  const durees = {};
+  document.querySelectorAll('[data-duree]').forEach((i) => { durees[i.dataset.duree] = Number(i.value); });
+  await act('PUT', '/api/reglages', { seuil_alerte_jours: Number($('#seuil').value), inventaire_rappel_mois: Number($('#rappel').value), durees }, 'Réglages enregistrés').catch(() => {});
+}
+
+async function saveBackup() {
+  const val = (k) => document.querySelector(`[data-sw="${k}"]`).checked;
+  const s = {
+    sauvegarde_auto: val('sauvegarde_auto'), local_actif: val('local_actif'), nextcloud_actif: val('nextcloud_actif'),
+    sauvegarde_frequence: $('#freq').value, sauvegarde_jour: Number($('#jour').value), sauvegarde_heure: $('#heure').value,
+    local_conservation: Number($('#lkeep').value),
+    nextcloud_url: $('#nc-url').value, nextcloud_utilisateur: $('#nc-user').value, nextcloud_dossier: $('#nc-dir').value,
+    nextcloud_conservation: Number($('#nc-keep').value),
+  };
+  if ($('#nc-pass').value) s.nextcloud_mdp = $('#nc-pass').value;
+  try {
+    const r = await api('PUT', '/api/reglages', { sauvegarde: s });
+    await refresh();
+    toast(r.prochaine ? `Enregistré. Prochaine sauvegarde : ${fmtDateTime(r.prochaine)}` : 'Enregistré. Sauvegarde automatique désactivée.');
+  } catch (e) { toast(e.message, null, true); }
+}
+
+// ---------- Événements ----------
+document.addEventListener('click', async (e) => {
+  const t = e.target.closest('button, a');
+  if (!t) return;
+  const d = t.dataset;
+  if (d.view) { ui.view = d.view; ui.search = ''; window.scrollTo(0, 0); render(); return; }
+  if (d.tile) {
+    if (isDesk()) { ui.tile = ui.tile === d.tile ? null : d.tile; viewStock(); } else openAlert(d.tile);
+    return;
+  }
+  if (d.cat !== undefined && !t.closest('.sheet')) { ui.cat = d.cat ? Number(d.cat) : null; viewStock(); return; }
+  if (d.hcat !== undefined) { ui.histCat = d.hcat ? Number(d.hcat) : null; viewHistorique(); return; }
+  if (d.hmotif !== undefined) { ui.histMotif = d.hmotif || null; viewHistorique(); return; }
+  if (d.invcat) { ui.invCat = Number(d.invcat); viewInventaire(); return; }
+  if (d.sort) { ui.sort = { col: d.sort, dir: ui.sort.col === d.sort ? -ui.sort.dir : 1 }; viewStock(); return; }
+  if (d.item && !t.closest('.sheet')) {
+    if (t.dataset.justSwiped) { delete t.dataset.justSwiped; return; }
+    openItem(Number(d.item));
+    return;
+  }
+  if (d.out) { const i = S.stock.find((x) => x.id === Number(d.out)); act('POST', `/api/items/${d.out}/sortie`, {}, `Sorti : 1 × ${i.produit}`).catch(() => {}); return; }
+  if (d.inv) { invVerifier(Number(d.id), d.inv); return; }
+  if (d.restore) {
+    act('POST', `/api/archives/${d.restore}/restaurer`, {}, 'Remis au congélateur avec sa date d\'origine').then(() => viewHistorique()).catch(() => {});
+    return;
+  }
+  if (d.restoreBackup) {
+    const ok = await confirmDialog(`Restaurer la sauvegarde ${d.restoreBackup} ? Toute la base sera remplacée. L'état actuel sera d'abord sauvegardé, vous pourrez donc revenir en arrière.`, 'Restaurer');
+    if (!ok) return;
+    try { const r = await api('POST', '/api/sauvegardes/restaurer', { source: d.source, fichier: d.restoreBackup }); await refresh(); toast(r.message); } catch (err) { toast(err.message, null, true); }
+    return;
+  }
+  switch (d.action) {
+    case 'add': openAdd(); break;
+    case 'undo': doUndo(); break;
+    case 'redo': doRedo(); break;
+    case 'retry': refresh(); break;
+    case 'inv-start':
+      await act('POST', '/api/inventaire/demarrer', {}, 'Inventaire commencé', { undo: false }).catch(() => {});
+      ui.view = 'inventaire'; ui.invCat = S.categories[0].id; render(); break;
+    case 'inv-catok': act('POST', '/api/inventaire/categorie-ok', { categorie_id: ui.invCat || S.categories[0].id }, 'Catégorie vérifiée').catch(() => {}); break;
+    case 'inv-oublie': ui.addDate = ui.addDate || null; openAdd({ inventaire: true }); break;
+    case 'inv-finish': invFinish(); break;
+    case 'print': printSheet(); break;
+    case 'save-alertes': saveAlertes(); break;
+    case 'save-backup': saveBackup(); break;
+    case 'backup-now':
+      t.disabled = true;
+      try { const r = await api('POST', '/api/sauvegardes/maintenant'); await refresh(); toast(`Sauvegarde : local ${r.local ?? '—'}${r.nextcloud ? ` · Nextcloud ${r.nextcloud}` : ''}`, null, r.local !== 'ok' && r.local !== null); } catch (err) { toast(err.message, null, true); }
+      if (ui.view === 'reglages') viewReglages();
+      break;
+    case 'nc-test':
+      try { const r = await api('POST', '/api/sauvegardes/tester-nextcloud'); toast(r.message); } catch (err) { toast(err.message, null, true); }
+      break;
+    default:
+  }
+});
+
+// Modification directe dans le tableau (PC).
+document.addEventListener('change', (e) => {
+  const inp = e.target.closest('[data-edit]');
+  if (!inp) return;
+  const id = Number(inp.closest('tr').dataset.row);
+  const field = inp.dataset.edit;
+  const value = field === 'quantite' ? Number(inp.value) : inp.value;
+  act('PATCH', `/api/items/${id}`, { [field]: value }, 'Modifié').catch(() => refresh());
+});
+
+// Raccourcis clavier PC.
+document.addEventListener('keydown', (e) => {
+  if (e.target.matches('input, select, textarea')) return;
+  const mod = e.ctrlKey || e.metaKey;
+  if (mod && e.key.toLowerCase() === 'z' && !e.shiftKey) { e.preventDefault(); doUndo(); }
+  if (mod && (e.key.toLowerCase() === 'y' || (e.key.toLowerCase() === 'z' && e.shiftKey))) { e.preventDefault(); doRedo(); }
+  if (e.key === 'Escape') closeSheet();
+});
+
+// Rafraîchissement : retour sur l'appli, et toutes les 30 s.
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('#sheet-root .sheet')) refresh(); });
+setInterval(() => { if (!document.hidden && !$('#sheet-root .sheet') && !document.activeElement?.matches('input, select')) refresh(); }, 30000);
+matchMedia('(min-width: 1024px)').addEventListener('change', render);
+
+refresh();

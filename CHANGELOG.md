@@ -7,10 +7,7 @@ Rubriques : Ajouté · Modifié · Déprécié · Supprimé · Corrigé · Sécu
 
 ## [Non publié]
 
-### Ajouté
-- Cahier des charges initial et documentation projet (AGENTS.md, base de connaissances, journal des décisions).
-
-## [0.1.0] — à venir (première version utilisable)
+## [0.1.0] — 2026-12-12 (première version utilisable)
 
 ### Ajouté
 - Ajout en 2 touches : bouton « + » puis produit habituel, quantité 1, date du jour.
@@ -34,4 +31,6 @@ Rubriques : Ajouté · Modifié · Déprécié · Supprimé · Corrigé · Sécu
 - Script d'installation `scripts/install.sh` (génère la clé secrète `.env`).
 - Script de mise à jour `scripts/update.sh` : sauvegarde de la base, retour arrière automatique, nettoyage des images (prune).
 - Interface optimisée smartphone (Android, iPhone), installable sur l'écran d'accueil.
+- Cahier des charges, base de connaissances, journal des décisions, contrat d'API (`docs/API.md`).
+- Migrations de base automatiques (avec sauvegarde préalable), version affichée dans les réglages, 12 tests automatiques.
 - Interface PC avec toutes les fonctions : tableau du stock modifiable, historique filtrable, export CSV, impression.

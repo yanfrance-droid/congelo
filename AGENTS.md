@@ -58,7 +58,7 @@ Si une demande contredit une de ces règles, signale-le avant de coder.
 | Déploiement | Docker Compose via Dockge, port hôte **3002** |
 | Planification | `croner` (tâches à heure fixe, fuseau Europe/Paris) |
 | Nextcloud | WebDAV avec `fetch` natif (PROPFIND, MKCOL, PUT, DELETE), sans bibliothèque |
-| Tests | Vitest (unitaires) + Playwright (parcours mobile 390×844) |
+| Tests | `node:test` intégré (`npm test` : logique, API, sauvegardes) + Playwright pour les captures mobile / PC |
 
 ## 4. Arborescence attendue
 
@@ -91,7 +91,6 @@ congelo/
 npm install          # dépendances
 npm run dev          # serveur + front en local, http://localhost:3002
 npm test             # tests unitaires
-npm run test:e2e     # parcours mobiles Playwright
 docker compose up -d --build   # production locale
 sudo ./scripts/install.sh      # première installation sur le serveur
 sudo ./scripts/update.sh       # mise à jour sur le serveur

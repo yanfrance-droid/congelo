@@ -40,6 +40,7 @@ ok "Port $PORT libre."
 
 # 2. Dossiers de données
 mkdir -p data backups
+chown -R 1000:1000 data backups   # l'appli tourne avec l'utilisateur « node » (uid 1000)
 chmod +x scripts/*.sh
 ok "Dossiers data/ et backups/ prêts."
 

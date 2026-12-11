@@ -17,7 +17,14 @@ Gestion du congélateur familial, au pouce. Ajouter en 2 touches, sortir en 1 ge
 
 ## Installation (serveur Docker)
 
-1. Copier le dossier du projet sur le serveur dans `/opt/stacks/congelo` (dossier des piles Dockge par défaut), par `git clone` ou par copie depuis le PC.
+1. Récupérer le code sur le serveur dans `/opt/stacks/congelo` (dossier des piles Dockge par défaut). Le dépôt GitHub étant privé, on utilise une **clé de déploiement en lecture seule** (une seule fois) :
+   ```bash
+   sudo ssh-keygen -t ed25519 -f /root/.ssh/congelo_deploy -N "" -C "congelo-serveur"
+   sudo cat /root/.ssh/congelo_deploy.pub
+   # → GitHub : dépôt congelo → Settings → Deploy keys → Add deploy key (coller la clé, ne PAS cocher « Allow write access »)
+   printf 'Host github-congelo\n  HostName github.com\n  User git\n  IdentityFile /root/.ssh/congelo_deploy\n  IdentitiesOnly yes\n' | sudo tee -a /root/.ssh/config
+   sudo git clone github-congelo:yanfrance-droid/congelo.git /opt/stacks/congelo
+   ```
 2. Lancer :
    ```bash
    cd /opt/stacks/congelo
@@ -42,6 +49,14 @@ Le script :
 3. arrête l'appli quelques secondes et sauvegarde la base dans `backups/` (10 dernières conservées) ;
 4. redémarre et vérifie que l'appli répond ; **en cas d'échec, revient automatiquement à la version précédente** ;
 5. fait le ménage : ancienne image, images orphelines et cache de construction (`prune`).
+
+## Développement
+
+```bash
+npm install
+npm run dev      # http://localhost:3002, base dans ./data
+npm test         # 12 tests : logique, API, annuler/rétablir, inventaire, sauvegardes
+```
 
 ## Sauvegarde
 

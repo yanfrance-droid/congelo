@@ -75,6 +75,7 @@ fi
 done
 
 # 5. Redémarrage sur la nouvelle version
+chown -R 1000:1000 data backups
 docker compose up -d
 info "Vérification que l'appli répond…"
 if health; then

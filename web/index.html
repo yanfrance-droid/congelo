@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b5cab" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0f1720" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Congélo">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <title>Congélo</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app">
+    <aside class="sidebar" aria-label="Navigation">
+      <div class="brand"><span class="brand-icon" aria-hidden="true">🧊</span> Congélo</div>
+      <nav class="side-nav"></nav>
+      <div class="side-actions">
+        <button class="btn primary wide" data-action="add">＋ Ajouter</button>
+      </div>
+    </aside>
+
+    <header class="topbar">
+      <h1 id="view-title">Congélo</h1>
+      <div class="topbar-right">
+        <span id="net-status" class="net" hidden>Hors ligne</span>
+        <div class="desk-only toolbar">
+          <button class="icon-btn" data-action="undo" title="Annuler (Ctrl+Z)" aria-label="Annuler">↶</button>
+          <button class="icon-btn" data-action="redo" title="Rétablir (Ctrl+Y)" aria-label="Rétablir">↷</button>
+        </div>
+      </div>
+    </header>
+
+    <div id="banners"></div>
+    <main id="view" tabindex="-1"></main>
+
+    <div class="undo-dock mobile-only">
+      <button class="round" data-action="undo" aria-label="Annuler la dernière action">↶</button>
+      <button class="round" data-action="redo" aria-label="Rétablir">↷</button>
+    </div>
+
+    <nav class="bottom-nav mobile-only" aria-label="Navigation"></nav>
+    <button class="fab mobile-only" data-action="add" aria-label="Ajouter un produit">＋</button>
+  </div>
+
+  <div id="sheet-root"></div>
+  <div id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

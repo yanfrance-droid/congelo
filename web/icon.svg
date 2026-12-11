@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#0b5cab"/>
+  <g stroke="#ffffff" stroke-width="30" stroke-linecap="round" fill="none">
+    <line x1="256" y1="96" x2="256" y2="416"/>
+    <line x1="117" y1="176" x2="395" y2="336"/>
+    <line x1="117" y1="336" x2="395" y2="176"/>
+    <polyline points="216,126 256,166 296,126"/>
+    <polyline points="216,386 256,346 296,386"/>
+    <polyline points="132,226 187,208 168,152"/>
+    <polyline points="380,286 325,304 344,360"/>
+    <polyline points="132,286 187,304 168,360"/>
+    <polyline points="380,226 325,208 344,152"/>
+  </g>
+</svg>

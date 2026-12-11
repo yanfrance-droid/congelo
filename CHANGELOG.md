@@ -8,6 +8,7 @@ Rubriques : Ajouté · Modifié · Déprécié · Supprimé · Corrigé · Sécu
 ## [Non publié]
 
 ### Modifié
+- Smartphone : zone pouce fixe en bas de l'écran (tuiles, filtres, inventaire, annuler) ; bouton « + » intégré à la barre du bas ; actions principales en bas des panneaux.
 - Dossier d'installation sur le serveur : `/opt/congelo`.
 
 ## [0.1.0] — 2026-12-12 (première version utilisable)

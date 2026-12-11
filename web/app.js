@@ -151,6 +151,14 @@ function confirmDialog(text, okLabel) {
   });
 }
 
+// ---------- Zone pouce (smartphone) ----------
+function setDock(html) {
+  const d = $('#dock');
+  d.innerHTML = isDesk() ? '' : html;
+  document.documentElement.style.setProperty('--dock-h', `${d.innerHTML ? d.offsetHeight : 0}px`);
+}
+const undoChip = () => (S.undo.canUndo ? `<button class="undo-chip" data-action="undo" aria-label="Annuler : ${esc(S.undo.undoLabel || '')}">↶</button>` : '');
+
 // ---------- Rendu général ----------
 function catById(id) { return S.categories.find((c) => c.id === id); }
 
@@ -168,10 +176,9 @@ function render() {
 
   document.querySelectorAll('[data-action="undo"]').forEach((b) => { b.disabled = !S.undo.canUndo; b.title = S.undo.undoLabel ? `Annuler : ${S.undo.undoLabel}` : 'Rien à annuler'; });
   document.querySelectorAll('[data-action="redo"]').forEach((b) => { b.disabled = !S.undo.canRedo; b.title = S.undo.redoLabel ? `Rétablir : ${S.undo.redoLabel}` : 'Rien à rétablir'; });
-  // Sur smartphone, les boutons ↶ ↷ n'apparaissent que s'ils servent.
-  document.querySelectorAll('.undo-dock .round').forEach((b) => { b.hidden = b.disabled; });
 
   renderBanners();
+  setDock('');
   ({ stock: viewStock, historique: viewHistorique, inventaire: viewInventaire, reglages: viewReglages })[ui.view]();
 }
 
@@ -238,10 +245,11 @@ function viewStock() {
   } else if (!items.length) {
     list = `<div class="empty"><p>Aucun produit pour ce filtre.</p></div>`;
   } else {
-    list = `<ul class="list">${items.map(rowHtml).join('')}</ul>
-      <p class="muted small" style="text-align:center">Glissez une ligne vers la gauche pour sortir 1 portion · touchez-la pour plus d'options</p>`;
+    list = `<p class="muted small" style="text-align:center;margin:0 0 8px">Glissez une ligne vers la gauche pour sortir 1 portion · touchez-la pour plus d'options</p>
+      <ul class="list">${items.map(rowHtml).join('')}</ul>`;
   }
-  v.innerHTML = tilesHtml() + catChips(ui.cat, 'cat') + list;
+  v.innerHTML = `<div class="list-bottom">${list}</div>`;
+  setDock(tilesHtml() + catChips(ui.cat, 'cat').replace('<button class="chip"', `${undoChip()}<button class="chip"`));
   bindSwipes(v);
 }
 
@@ -322,10 +330,10 @@ function openAdd({ inventaire = false } = {}) {
   const html = () => `
     <h2>${inventaire ? 'Ajouter un produit oublié' : 'Ajouter au congélateur'}</h2>
     <button class="date-pill ${ui.addDate ? 'other' : ''}" data-a="date">${dateLabel()}</button>
-    <div class="cat-tabs">${S.categories.map((c) => `<button class="cat-tab" data-c="${c.id}" aria-pressed="${c.id === cat}"><span class="e">${c.icone}</span>${esc(c.nom)}</button>`).join('')}</div>
+    <form class="other-form" data-a="other" style="margin:0 0 12px"><input type="text" name="nom" placeholder="Autre produit (${esc(catById(cat).nom.toLowerCase())})…" maxlength="60" autocomplete="off" aria-label="Autre produit"><button class="btn primary" type="submit">Ajouter</button></form>
     <div class="prod-grid">${(S.habituels[cat] || []).map((p) => `<button class="prod" data-p="${esc(p)}">${esc(p)}${counts[cat + p] ? `<span class="count">×${counts[cat + p]}</span>` : ''}</button>`).join('')}</div>
-    <form class="other-form" data-a="other"><input type="text" name="nom" placeholder="Autre produit…" maxlength="60" autocomplete="off" aria-label="Autre produit"><button class="btn primary" type="submit">Ajouter</button></form>
-    <div class="btn-row" style="margin-top:12px"><button class="btn wide" data-a="close">Terminé</button></div>`;
+    <div class="cat-tabs" style="margin:10px 0 0">${S.categories.map((c) => `<button class="cat-tab" data-c="${c.id}" aria-pressed="${c.id === cat}"><span class="e">${c.icone}</span>${esc(c.nom)}</button>`).join('')}</div>
+    <div class="btn-row" style="margin-top:8px"><button class="btn wide" data-a="close">Terminé</button></div>`;
 
   const sheet = openSheet(html());
   const redraw = () => { sheet.innerHTML = '<div class="grab"></div>' + html(); };
@@ -380,21 +388,21 @@ function openItem(id) {
   const sheet = openSheet(`
     <h2>${c.icone} ${esc(i.produit)}</h2>
     <p class="muted small" style="margin-top:-6px">Congelé le ${fmtDate(i.congele_le)} · à consommer avant le ${fmtDate(i.date_limite)} <span class="rest ${i.statut}" style="font-weight:700;padding:2px 8px;border-radius:999px">${texteRestant(i.jours_restants)}</span></p>
-    <div class="field"><span class="label">Quantité</span>
+    <details class="field"><summary class="small" style="min-height:44px;display:flex;align-items:center">✏️ Corriger le nom, la catégorie ou la date</summary>
+      <div class="field"><label for="ed-nom">Nom</label><input type="text" id="ed-nom" value="${esc(i.produit)}" maxlength="60"></div>
+      <div class="field"><label for="ed-cat">Catégorie</label><select id="ed-cat">${S.categories.map((x) => `<option value="${x.id}" ${x.id === i.categorie_id ? 'selected' : ''}>${x.icone} ${esc(x.nom)}</option>`).join('')}</select></div>
+      <div class="field"><label for="ed-date">Date de congélation</label><input type="date" id="ed-date" value="${i.congele_le}" max="${S.today}"></div>
+      <button class="btn primary wide" data-a="save">Enregistrer la correction</button></details>
+    <div class="field" style="display:flex;align-items:center;justify-content:space-between"><span class="label" style="margin:0">Quantité</span>
       <div class="stepper"><button data-a="minus" aria-label="Moins">−</button><span class="v">${i.quantite}</span><button data-a="plus" aria-label="Plus">＋</button></div></div>
     <div class="btn-row">
-      <button class="btn good" data-a="out1">✔ Sortir 1</button>
-      <button class="btn good" data-a="outall">✔ Tout sortir</button>
-    </div>
-    <div class="btn-row" style="margin-top:8px">
       <button class="btn danger" data-a="jete">🗑 Jeté</button>
       <button class="btn warn" data-a="prolonger">⏳ +1 mois</button>
     </div>
-    <h3>Corriger</h3>
-    <div class="field"><label for="ed-nom">Nom</label><input type="text" id="ed-nom" value="${esc(i.produit)}" maxlength="60"></div>
-    <div class="field"><label for="ed-cat">Catégorie</label><select id="ed-cat">${S.categories.map((x) => `<option value="${x.id}" ${x.id === i.categorie_id ? 'selected' : ''}>${x.icone} ${esc(x.nom)}</option>`).join('')}</select></div>
-    <div class="field"><label for="ed-date">Date de congélation</label><input type="date" id="ed-date" value="${i.congele_le}" max="${S.today}"></div>
-    <button class="btn primary wide" data-a="save">Enregistrer la correction</button>`);
+    <div class="btn-row" style="margin-top:8px">
+      <button class="btn good" data-a="out1">✔ Sortir 1</button>
+      <button class="btn good" data-a="outall">✔ Tout sortir</button>
+    </div>`);
   sheet.addEventListener('click', async (e) => {
     const a = e.target.closest('button')?.dataset.a;
     if (!a) return;
@@ -465,7 +473,8 @@ async function viewHistorique() {
   }
   const byDay = {};
   for (const a of rows) (byDay[a.sorti_le.slice(0, 10)] ??= []).push(a);
-  v.innerHTML = catChips(ui.histCat, 'hcat') + motifs + (rows.length ? Object.entries(byDay).map(([d, list]) => `
+  setDock(catChips(ui.histCat, 'hcat') + motifs.replace('class="chips"', 'class="chips" style="padding:0"'));
+  v.innerHTML = (rows.length ? Object.entries(byDay).map(([d, list]) => `
     <div class="group-title">${fmtDate(d)}</div>
     <ul class="list">${list.map((a) => `<li class="row" style="cursor:default">
       <span class="cat" aria-hidden="true">${a.icone}</span>
@@ -487,11 +496,12 @@ function viewInventaire() {
     v.innerHTML = `
       <div class="card"><h2>Faire l'inventaire</h2>
         <p class="muted small">Vérifiez le congélateur catégorie par catégorie, une touche par produit. ${inv.dernier ? `Dernier inventaire : ${fmtDateTime(inv.dernier)}.` : 'Aucun inventaire fait pour l\'instant.'}</p>
-        <button class="btn primary wide" data-action="inv-start">📋 Commencer l'inventaire</button></div>
+        <button class="btn primary wide desk-block" data-action="inv-start">📋 Commencer l'inventaire</button></div>
       <div class="card"><h2>Contenu par catégorie</h2>
         ${per.map((p) => `<div class="cat-summary"><span class="e">${p.c.icone}</span><span class="main"><b>${esc(p.c.nom)}</b><br><span class="muted small">${p.n} produit${p.n > 1 ? 's' : ''} · ${p.q} portion${p.q > 1 ? 's' : ''}</span></span>${p.alert ? `<span class="rest bientot" style="font-size:.78rem;font-weight:700;padding:3px 8px;border-radius:999px">${p.alert} en alerte</span>` : ''}</div>`).join('')}
         <p class="small" style="margin-bottom:0"><b>Total : ${S.stock.length} produits, ${S.stock.reduce((s, i) => s + i.quantite, 0)} portions</b></p></div>
       <div class="desk-only btn-row"><button class="btn" data-action="print">🖨 Imprimer la feuille d'inventaire</button><a class="btn" href="/api/export/stock.csv">Export CSV</a></div>`;
+    setDock(`<button class="btn primary wide" data-action="inv-start">📋 Commencer l'inventaire</button>`);
     return;
   }
   const debut = inv.enCours.debut;
@@ -501,29 +511,34 @@ function viewInventaire() {
     .sort((a, b) => a.done - b.done || a.produit.localeCompare(b.produit, 'fr'));
   const p = inv.progression;
   const pct = p.total ? Math.round((p.faits / p.total) * 100) : 100;
-  v.innerHTML = `
-    <div class="card"><b>Inventaire en cours</b> <span class="muted small">depuis ${fmtDateTime(debut)}</span>
-      <div class="progress" aria-label="Progression"><div style="width:${pct}%"></div></div>
-      <span class="small">${p.faits} / ${p.total} vérifiés</span></div>
-    <div class="cat-tabs">${S.categories.map((c) => {
+  const tabsHtml = `<div class="cat-tabs">${S.categories.map((c) => {
       const all = S.stock.filter((i) => i.categorie_id === c.id);
       const ok = all.filter((i) => i.verifie_le && i.verifie_le >= debut).length;
       return `<button class="cat-tab" data-invcat="${c.id}" aria-pressed="${c.id === cat}"><span class="e">${c.icone}</span>${ok}/${all.length}</button>`;
-    }).join('')}</div>
-    <p class="muted small">Pour chaque produit : <b>✔</b> présent · <b>− / ＋</b> corriger la quantité · <b>✗</b> absent.</p>
-    <div class="list">${items.map((i) => `<div class="inv-item ${i.done ? 'done' : ''}">
+    }).join('')}</div>`;
+  const itemsHtml = items.map((i) => `<div class="inv-item ${i.done ? 'done' : ''}">
       <span class="main"><b>${esc(i.produit)}</b> × ${i.quantite}<span class="sub muted small">${fmtDate(i.congele_le)}</span></span>
       ${i.done ? '<span aria-label="vérifié">✔</span>' : `<span class="inv-actions">
         <button class="btn good" data-inv="present" data-id="${i.id}" aria-label="Présent">✔</button>
         <button class="btn" data-inv="moins" data-id="${i.id}" aria-label="Une de moins">−</button>
         <button class="btn" data-inv="plus" data-id="${i.id}" aria-label="Une de plus">＋</button>
         <button class="btn danger" data-inv="absent" data-id="${i.id}" aria-label="Absent">✗</button></span>`}
-    </div>`).join('') || '<div class="empty small">Aucun produit dans cette catégorie.</div>'}</div>
-    <div class="btn-row" style="margin-top:12px">
-      <button class="btn good" data-action="inv-catok" ${items.some((i) => !i.done) ? '' : 'disabled'}>✔ Tout est bon</button>
+    </div>`).join('') || '<div class="empty small">Aucun produit dans cette catégorie.</div>';
+  const actionsHtml = `<div class="btn-row">
+      <button class="btn good" data-action="inv-catok" ${items.some((i) => !i.done) ? '' : 'disabled'}>✔ Tout bon</button>
       <button class="btn" data-action="inv-oublie">＋ Oublié</button>
-    </div>
-    <button class="btn primary wide" style="margin-top:8px" data-action="inv-finish">Terminer l'inventaire</button>`;
+      <button class="btn primary" data-action="inv-finish">Terminer</button>
+    </div>`;
+  v.innerHTML = `
+    <div class="card"><b>Inventaire en cours</b> <span class="muted small">depuis ${fmtDateTime(debut)}</span>
+      <div class="progress" aria-label="Progression"><div style="width:${pct}%"></div></div>
+      <span class="small">${p.faits} / ${p.total} vérifiés</span></div>
+    <div class="list-bottom">
+    <p class="muted small">Pour chaque produit : <b>✔</b> présent · <b>− / ＋</b> corriger la quantité · <b>✗</b> absent.</p>
+    <div class="list">${itemsHtml}</div></div>
+    <div class="desk-block">${tabsHtml}${actionsHtml}</div>`;
+  setDock(tabsHtml + actionsHtml);
+  return;
 }
 
 async function invVerifier(id, kind) {

@@ -17,6 +17,7 @@
   --radius: 14px;
   --safe-b: env(safe-area-inset-bottom, 0px);
   --nav-h: 64px;
+  --dock-h: 0px;
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
@@ -62,13 +63,31 @@ button { cursor: pointer; }
   padding: calc(env(safe-area-inset-top, 0px) + 10px) 16px 10px;
   background: var(--bg);
 }
-.topbar h1 { font-size: 1.35rem; margin: 0; }
+.topbar h1 { font-size: 1.15rem; margin: 0; }
 .net { background: var(--red-bg); color: var(--red); padding: 4px 10px; border-radius: 999px; font-size: .85rem; font-weight: 600; }
-#view { padding: 0 12px calc(var(--nav-h) + var(--safe-b) + 96px); outline: none; }
+#view { padding: 0 12px calc(var(--nav-h) + var(--safe-b) + var(--dock-h) + 24px); outline: none; }
+
+/* Zone pouce : toutes les commandes de l'écran, fixées juste au-dessus de la barre du bas. */
+.dock {
+  position: fixed; left: 0; right: 0; z-index: 9; bottom: calc(var(--nav-h) + var(--safe-b));
+  background: var(--bg); border-top: 1px solid var(--line); padding: 8px 12px 6px;
+  box-shadow: 0 -6px 16px rgba(16, 24, 40, .06);
+}
+.dock:empty { display: none; }
+.dock .tiles { margin: 0 0 6px; gap: 6px; }
+.dock .tile { min-height: 50px; flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; padding: 6px 10px; }
+.dock .tile .n { font-size: 1.4rem; }
+.dock .chips { padding: 0 0 2px; }
+.dock .cat-tabs { margin-bottom: 6px; }
+.dock .cat-tab { min-height: 50px; }
+.dock .btn-row .btn { min-height: 48px; }
+.dock .progress { margin: 0 0 6px; height: 6px; }
+.dock .undo-chip { flex: none; width: 44px; border: 1px solid var(--line); background: var(--surface); border-radius: 999px; font-size: 1.15rem; min-height: 40px; }
+.list-bottom { min-height: calc(100dvh - 200px - var(--dock-h)); display: flex; flex-direction: column; justify-content: flex-end; }
 
 .bottom-nav {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
-  display: grid; grid-template-columns: repeat(2, 1fr) 76px repeat(2, 1fr);
+  display: grid; grid-template-columns: repeat(2, 1fr) 72px repeat(2, 1fr);
   height: calc(var(--nav-h) + var(--safe-b)); padding-bottom: var(--safe-b);
   background: var(--surface); border-top: 1px solid var(--line);
 }
@@ -82,21 +101,13 @@ button { cursor: pointer; }
 
 .fab {
   position: fixed; z-index: 11; left: 50%; transform: translateX(-50%);
-  bottom: calc(var(--safe-b) + 22px);
-  width: 66px; height: 66px; border-radius: 50%; border: 4px solid var(--bg);
-  background: var(--brand); color: var(--brand-ink); font-size: 2.1rem; line-height: 1;
+  bottom: calc(var(--safe-b) + 4px);
+  width: 56px; height: 56px; border-radius: 50%; border: 0;
+  background: var(--brand); color: var(--brand-ink); font-size: 2rem; line-height: 1;
   box-shadow: 0 6px 16px rgba(11, 92, 171, .35);
 }
 .fab:active { transform: translateX(-50%) scale(.95); }
 
-.undo-dock {
-  position: fixed; z-index: 9; left: 12px; bottom: calc(var(--nav-h) + var(--safe-b) + 12px);
-  display: flex; gap: 8px;
-}
-.round {
-  width: 48px; height: 48px; border-radius: 50%; border: 1px solid var(--line);
-  background: var(--surface); box-shadow: var(--shadow); font-size: 1.3rem;
-}
 .round:disabled, .icon-btn:disabled { opacity: .35; cursor: default; }
 
 /* ---------- Bandeaux ---------- */
@@ -254,7 +265,7 @@ input[type=text], input[type=number], input[type=time], input[type=date], input[
 .cat-summary .main { flex: 1; }
 
 #toast {
-  position: fixed; z-index: 60; left: 12px; right: 12px; bottom: calc(var(--nav-h) + var(--safe-b) + 70px);
+  position: fixed; z-index: 60; left: 12px; right: 12px; bottom: calc(var(--nav-h) + var(--safe-b) + var(--dock-h) + 8px);
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
   background: #1d2733; color: #fff; padding: 8px 8px 8px 16px; border-radius: 14px; box-shadow: 0 8px 24px rgba(0, 0, 0, .25);
   animation: up .15s;

@@ -19,6 +19,9 @@ Référence des règles métier. En cas de doute, ce fichier fait foi ; s'il est
 
 ## 1 bis. Plateformes
 
+**Zone pouce (smartphone)** : toutes les commandes d'un écran sont regroupées dans une zone fixe juste au-dessus de la barre du bas (tuiles d'alerte, filtres, onglets et boutons d'inventaire, annuler). Le haut de l'écran ne sert qu'à lire. Dans les panneaux, les actions principales sont en bas, les corrections repliées en haut.
+
+
 - **Smartphone (Android, iPhone)** : plateforme prioritaire, conçue et optimisée pour le pouce.
 - **PC bureau** : toutes les fonctions aussi (ajout, sortie, modification, restauration, réglages), dans une mise en page large : tableau du stock modifiable, historique filtrable, raccourcis Ctrl+Z / Ctrl+Y, impression et export CSV.
 - À la maison : `http://192.168.0.59:3002` ; à l'extérieur : via Tailscale, même port. Pas de HTTPS. L'interface s'adapte à l'appareil ; les deux restent synchronisés.

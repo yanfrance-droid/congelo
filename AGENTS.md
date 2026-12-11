@@ -1,0 +1,143 @@
+# AGENTS.md — Congélo
+
+Instructions pour tout agent IA (ou développeur) qui travaille sur ce dépôt.
+À lire en entier avant la première modification.
+
+## 1. Le produit en une phrase
+
+Congélo gère le contenu d'un congélateur familial depuis le téléphone, **d'une seule main, au pouce** :
+ajouter en 2 touches, sortir en 1 geste, voir d'un coup d'œil quoi consommer en premier.
+
+La cible réelle : un foyer où personne ne prendra le temps de remplir un formulaire.
+**Chaque touche en plus est un bug.**
+
+## 2. Règles d'or (non négociables)
+
+1. **Pouce d'abord** : tout élément interactif est dans la moitié basse de l'écran. Cibles ≥ 48 px.
+2. **2 touches pour ajouter** un produit habituel (« + » puis le produit). Ne jamais ajouter d'étape obligatoire.
+3. **1 geste pour sortir** (balayage). Pas de boîte de confirmation : on propose « Annuler » à la place.
+4. **Date du jour par défaut** pour la congélation. Le mode inventaire permet une autre date (voir docs/CONNAISSANCES.md §4).
+   L'inventaire complet (§4 bis) se fait en une touche par produit, catégorie par catégorie.
+5. **Droit à l'erreur** : toute action est réversible — annuler / rétablir (undo / redo), et restauration depuis l'historique avec la date d'origine.
+6. **Pas de photo, pas de compte, pas de saisie de date limite.** La date limite est toujours calculée.
+7. **Stock partagé** : une seule base sur le serveur, tous les téléphones du foyer voient la même chose.
+8. **HTTP simple, accès via Tailscale** : pas de HTTPS, pas de port ouvert sur Internet. L'appli demande une connexion au serveur (Wi-Fi maison ou Tailscale). Pas de service worker ni de mode hors connexion (impossibles sans HTTPS) : en cas de perte réseau, afficher un message clair et ne rien perdre de la saisie en cours.
+9. **Smartphone d'abord** : l'appli est conçue et optimisée pour Android et iPhone, au pouce. Le PC a accès à **toutes les fonctions** (ajout, sortie, modification, restauration, réglages), avec une mise en page adaptée à la souris et au clavier.
+10. **Rien ne disparaît** : tout ce qui sort du congélateur est archivé pour toujours dans `archives`, base des futurs KPI.
+11. **Base très simple et lisible** : 3 tables en français (`categories`, `congelateur`, `archives`), voir docs/CONNAISSANCES.md §7.
+12. **Sauvegardes à la pro** : locale + Nextcloud, planifiées et réglables dans l'appli (voir docs/CONNAISSANCES.md §8). Une sauvegarde ne bloque jamais l'appli ; un échec s'affiche sur l'écran principal.
+
+## 2 bis. Deux mises en page, mêmes fonctions
+
+| | Smartphone (Android, iPhone) — prioritaire | PC bureau |
+|---|---|---|
+| Détection | Écran < 768 px ou appareil tactile | Écran ≥ 1024 px |
+| Ajout, sortie, modification, inventaire, réglages | Oui, au pouce | Oui, souris et clavier |
+| Tuiles d'alerte | En haut | En grand, en haut |
+| Stock | Une colonne, triée par urgence | Tableau : recherche, tri par colonne, regroupement par catégorie, modification directe dans les cellules |
+| Historique des sorties | Onglet « Historique » | Tableau complet avec filtres par date et catégorie |
+| Annuler / Rétablir | Boutons ↶ ↷ dans la barre du bas | Boutons ↶ ↷ + Ctrl+Z / Ctrl+Y |
+| Impression, export CSV | Non | Oui |
+| Synchronisation | Immédiate | Immédiate (rafraîchissement auto toutes les 30 s en plus) |
+
+- Une seule base de code et une seule URL (`http://192.168.0.59:3002`) ; l'interface s'adapte à l'appareil.
+- Toute fonctionnalité est d'abord conçue et validée sur smartphone, puis déclinée sur PC.
+- Tester la vue mobile sur 360×800 (Android) et 390×844 (iPhone), Safari iOS et Chrome Android.
+- Tester la vue bureau sur 1440×900, Chrome et Edge.
+- Côté iPhone : installation via Safari → Partager → « Sur l'écran d'accueil » ; respecter les zones sûres (`env(safe-area-inset-bottom)`) pour que le « + » ne soit pas sous la barre d'accueil.
+
+Si une demande contredit une de ces règles, signale-le avant de coder.
+
+## 3. Stack (proposée, voir docs/DECISIONS.md)
+
+| Couche | Choix |
+|---|---|
+| Front | Page web mobile, raccourci sur l'écran d'accueil, HTML/CSS/JS sans framework lourd (Preact ou vanilla) |
+| Back | Node.js 24 LTS avec Fastify, API REST JSON |
+| Base | SQLite (fichier unique dans un volume Docker) |
+| Déploiement | Docker Compose via Dockge, port hôte **3002** |
+| Planification | `croner` (tâches à heure fixe, fuseau Europe/Paris) |
+| Nextcloud | WebDAV avec `fetch` natif (PROPFIND, MKCOL, PUT, DELETE), sans bibliothèque |
+| Tests | Vitest (unitaires) + Playwright (parcours mobile 390×844) |
+
+## 4. Arborescence attendue
+
+```
+congelo/
+├── AGENTS.md
+├── README.md
+├── CHANGELOG.md
+├── compose.yaml
+├── Dockerfile
+├── scripts/
+│   ├── install.sh         # installation sur le serveur Docker
+│   └── update.sh          # mise à jour, sauvegarde, retour arrière, prune
+├── docs/
+│   ├── CONNAISSANCES.md   # règles métier, modèle de données, glossaire
+│   └── DECISIONS.md       # journal des décisions (ADR)
+├── server/                # API Fastify + SQLite
+│   ├── src/
+│   └── test/
+└── web/                   # interface web (mobile + PC)
+    ├── index.html
+    ├── app.js
+    ├── styles.css
+    └── manifest.webmanifest   # icône et nom pour l'écran d'accueil
+```
+
+## 5. Commandes
+
+```bash
+npm install          # dépendances
+npm run dev          # serveur + front en local, http://localhost:3002
+npm test             # tests unitaires
+npm run test:e2e     # parcours mobiles Playwright
+docker compose up -d --build   # production locale
+sudo ./scripts/install.sh      # première installation sur le serveur
+sudo ./scripts/update.sh       # mise à jour sur le serveur
+```
+
+**Obligatoire** : le serveur expose `GET /api/health` (réponse 200 quand la base est accessible). Les scripts et le healthcheck Docker s'en servent pour valider une mise à jour ou revenir en arrière.
+Variables d'environnement : `PORT`, `DB_PATH`, `BACKUP_DIR` (`/backups`), `CONGELO_SECRET` (fichier `.env`, généré par install.sh, jamais dans git).
+Le point d'entrée est `server/src/index.js` ; la base est au chemin `DB_PATH` (`/data/congelo.db` dans le conteneur), le port dans `PORT` (3002).
+
+## 6. Conventions
+
+- **Langue** : interface et docs en français. Code (variables, fonctions) en anglais.
+- **Dates** : stockées en ISO `YYYY-MM-DD` (date locale Europe/Paris, sans heure pour la congélation).
+- **Calculs métier** (date limite, statut d'alerte) : une seule fonction pure, côté serveur ET partagée avec le front, testée unitairement. Jamais dupliquée.
+- **Commits** : Conventional Commits (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `chore:`).
+- **Versions** : SemVer. Toute modification visible par l'utilisateur ajoute une ligne dans `CHANGELOG.md` sous `[Non publié]`.
+- **Décision structurante** (techno, modèle de données, règle métier) : une entrée dans `docs/DECISIONS.md`.
+- **Règle métier modifiée** : mettre à jour `docs/CONNAISSANCES.md` dans le même commit.
+
+## 6 bis. Exigences « pro » transverses
+
+- **Migrations de base** : schéma versionné (`PRAGMA user_version`), migrations SQL numérotées dans `server/migrations/`, appliquées au démarrage, après une sauvegarde automatique. Jamais de perte de données à la mise à jour.
+- **Contrat d'API d'abord** : écrire `docs/API.md` (routes, entrées, sorties, erreurs) avant de coder les routes.
+- **Version visible** : numéro de version (SemVer, issu de `package.json`) affiché dans Réglages et renvoyé par `/api/health`.
+- **Export** : CSV du stock et des archives depuis le PC (séparateur `;`, UTF-8 avec BOM pour Excel).
+- **Journaux** : journaux structurés en JSON sur la sortie standard (`docker compose logs`), sans aucun secret.
+- **Accessibilité** : contrastes AA, libellés sur les boutons-icônes, taille de texte du téléphone respectée.
+- **Thème** : clair / sombre selon le réglage du téléphone.
+
+## 7. Définition de « terminé »
+
+Une fonctionnalité est terminée quand :
+
+- [ ] elle respecte les règles d'or du §2 ;
+- [ ] elle est testée (unitaire pour la logique, e2e pour le parcours) ;
+- [ ] elle fonctionne sur un écran de 360 px de large, d'une main ;
+- [ ] le CHANGELOG est à jour ;
+- [ ] la base de connaissances est à jour si une règle métier a bougé.
+
+## 8. À ne pas faire
+
+- Ajouter un champ obligatoire dans le parcours d'ajout.
+- Ajouter une fenêtre de confirmation (utiliser « Annuler »).
+- Mettre un bouton d'action en haut de l'écran.
+- Supprimer une ligne de `archives` : une sortie est archivée pour toujours (futurs KPI). Une erreur corrigée passe en `statut = 'restauré'`.
+- Modifier la base sans passer par l'API (sinon l'action échappe à l'historique et à l'annulation).
+- Exposer l'appli sur Internet sans authentification (voir README, section sécurité).
+- Renvoyer le mot de passe Nextcloud par l'API, l'écrire dans les journaux ou le stocker en clair.
+- Copier le fichier de base « à la main » pendant que l'appli tourne : utiliser `db.backup()`.

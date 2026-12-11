@@ -1,0 +1,23 @@
+services:
+  congelo:
+    build: .
+    image: congelo:latest
+    container_name: congelo
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "3002:3002"
+    environment:
+      - TZ=Europe/Paris
+      - PORT=3002
+      - DB_PATH=/data/congelo.db
+      - BACKUP_DIR=/backups
+    volumes:
+      - ./data:/data
+      - ./backups:/backups
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3002/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s

@@ -1,0 +1,357 @@
+# Base de connaissances — Congélo
+
+Référence des règles métier. En cas de doute, ce fichier fait foi ; s'il est faux, on le corrige ici d'abord.
+
+## 1. Glossaire
+
+| Terme | Définition |
+|---|---|
+| Denrée | Un produit présent (ou sorti) du congélateur, avec une quantité et une date de congélation. |
+| Produit habituel | Un nom déjà utilisé, proposé en raccourci dans le panneau d'ajout. |
+| Date de congélation | Jour de mise au congélateur. Par défaut : aujourd'hui. |
+| Durée préconisée | Temps de conservation conseillé pour une catégorie. |
+| Date limite | Date de congélation + durée préconisée (+ prolongations éventuelles). Toujours calculée, jamais saisie. |
+| Sortie | Retrait d'une denrée (totale ou partielle). Toujours restaurable depuis l'historique. |
+| Mode inventaire (date) | Saisie de denrées déjà congelées avec une date choisie, conservée pour les ajouts suivants. |
+| Inventaire complet | Vérification du congélateur réel, catégorie par catégorie, pour corriger l'appli (§4 bis). |
+| Archive | Une sortie enregistrée dans la table `archives`. Jamais supprimée : sert à l'historique et aux futurs KPI. |
+| Annuler / Rétablir | Undo / redo : défait ou refait les dernières actions de l'appareil. |
+
+## 1 bis. Plateformes
+
+- **Smartphone (Android, iPhone)** : plateforme prioritaire, conçue et optimisée pour le pouce.
+- **PC bureau** : toutes les fonctions aussi (ajout, sortie, modification, restauration, réglages), dans une mise en page large : tableau du stock modifiable, historique filtrable, raccourcis Ctrl+Z / Ctrl+Y, impression et export CSV.
+- À la maison : `http://192.168.0.59:3002` ; à l'extérieur : via Tailscale, même port. Pas de HTTPS. L'interface s'adapte à l'appareil ; les deux restent synchronisés.
+
+## 2. Catégories et durées préconisées
+
+| Code | Catégorie | Icône | Durée par défaut | Fourchette indicative |
+|---|---|---|---|---|
+| `legumes` | Légumes | 🥦 | 10 mois | 8 à 12 mois |
+| `plats` | Plats préparés | 🍲 | 3 mois | 2 à 3 mois |
+| `viandes` | Viandes | 🥩 | 6 mois | 4 à 12 mois |
+| `poisson` | Poisson | 🐟 | 4 mois | 3 à 6 mois |
+
+Les durées sont modifiables dans les réglages. Une modification **recalcule** la date limite de toutes les denrées en stock.
+Les fourchettes sont indicatives et à revérifier auprès de sources officielles (ANSES, fabricants).
+
+## 3. Statut d'alerte (tuiles du tableau de bord)
+
+Calcul : `joursRestants = dateLimite - aujourdhui` (en jours).
+
+| Statut | Couleur | Condition |
+|---|---|---|
+| `depasse` | Rouge | `joursRestants < 0` |
+| `bientot` | Orange | `0 ≤ joursRestants ≤ seuil` (seuil par défaut : 30 jours) |
+| `ok` | Vert | `joursRestants > seuil` |
+
+- Trois tuiles en haut de l'écran : Dépassé, Bientôt, OK, avec le nombre de denrées.
+- La tuile Dépassé est masquée quand elle vaut 0.
+- Une touche sur une tuile filtre la liste ; une seconde touche retire le filtre.
+- Chaque ligne affiche « reste N j » ou « dépassé de N j ».
+- Liste triée par date limite croissante (le plus urgent en haut).
+
+### Actions au terme du délai (tuiles Dépassé et Bientôt)
+
+Une touche sur la tuile Dépassé ou Bientôt ouvre la liste filtrée. Chaque ligne propose **3 gros boutons, une seule touche, aucune saisie** :
+
+| Bouton | Effet | Archivé comme |
+|---|---|---|
+| ✔ Consommé | Sort le produit (toute la quantité restante) | `motif = 'consommé'` |
+| 🗑 Jeté | Sort le produit (toute la quantité restante) | `motif = 'jeté'` (KPI gaspillage) |
+| ⏳ +1 mois | Repousse la date limite d'un mois ; un 2e appui ajoute un mois de plus | rien : le produit reste au congélateur |
+
+- **Tout traiter** (tuile Dépassé uniquement) : un bouton en bas de la liste applique « Consommé » ou « Jeté » à tous les produits affichés, en une touche.
+- Toutes ces actions passent par le bandeau « Annuler » et l'historique, comme les autres.
+- Le balayage habituel reste disponible partout (= Consommé, une unité).
+- « Jeté » n'est proposé **que** dans ces listes d'alerte : ailleurs, une sortie est toujours « consommé », sans question.
+- Un produit prolongé affiche un petit ⏳ sur sa ligne, pour ne pas oublier qu'il a déjà été repoussé.
+
+**Pourquoi « +1 mois » est légitime** : à −18 °C, un aliment reste sain ; la durée préconisée concerne surtout la qualité (goût, texture, brûlures de congélation). La décision reste au foyer.
+
+## 4. Dates de congélation
+
+- **Usage courant** : date du jour, sans rien demander.
+- **Correction** : modifiable après coup en touchant la ligne.
+- **Mode inventaire** :
+  1. Pastille « Date : aujourd'hui » au-dessus des catégories dans le panneau d'ajout.
+  2. Choix rapides : Aujourd'hui · Il y a 1 mois · Il y a 3 mois · Il y a 6 mois · Choisir un mois (jour fixé au 1er).
+  3. La date choisie reste active pour les ajouts suivants ; la pastille passe en orange.
+  4. Retour automatique à aujourd'hui à la fermeture de l'appli ou via « Revenir à aujourd'hui ».
+- Une date de congélation ne peut pas être dans le futur.
+
+## 4 bis. Inventaire complet
+
+But : que l'appli corresponde **exactement** au contenu réel du congélateur, en quelques minutes, en touchant le moins possible.
+
+### Lancer un inventaire
+- Bouton **« Faire l'inventaire »** dans le menu (smartphone et PC).
+- La date du dernier inventaire est affichée ; un bandeau discret le propose si le dernier date de plus de 3 mois (réglable : 1, 3, 6 mois ou jamais).
+- Un inventaire commencé **peut être interrompu et repris** plus tard : la progression est conservée.
+
+### Déroulement, catégorie par catégorie
+L'écran suit l'ordre du congélateur : une catégorie à la fois (🥦 → 🍲 → 🥩 → 🐟), avec une barre de progression « 12 / 31 vérifiés ».
+
+Pour chaque produit attendu, **une seule touche** :
+
+| Bouton | Signification | Effet |
+|---|---|---|
+| ✔ Présent | La quantité est juste | Marqué vérifié |
+| − / + | La quantité a changé | Quantité corrigée, puis vérifié |
+| ✗ Absent | Le produit n'est plus là | Sorti et archivé avec `motif = 'écart inventaire'` |
+
+- **« Tout est bon »** en bas de chaque catégorie : marque tous les produits restants de la catégorie comme présents, en une touche.
+- **« + Oublié »** : ajoute un produit trouvé dans le congélateur mais absent de l'appli. Le panneau d'ajout habituel s'ouvre, avec la pastille de date (§4) pour indiquer quand il a été congelé.
+- Les produits vérifiés passent en bas de la liste, grisés : on voit tout de suite ce qu'il reste à contrôler.
+
+### Fin de l'inventaire
+Résumé en une carte :
+- nombre de produits vérifiés, corrigés, absents et ajoutés ;
+- liste des écarts, chacun annulable ;
+- produits dépassés repérés pendant l'inventaire, avec les boutons Consommé / Jeté / +1 mois (§3).
+
+Bouton **« Terminer »** : l'inventaire est daté et enregistré. Les produits non vérifiés restent tels quels (aucune suppression automatique).
+
+### Vue « Inventaire » (consultation organisée)
+- Stock **regroupé par catégorie**, avec pour chacune : nombre de produits, quantité totale, nombre en alerte.
+- Dans chaque catégorie, produits triés par date limite.
+- Sur PC : **feuille d'inventaire imprimable** (une page, cases à cocher, colonnes produit · quantité · congelé le · à consommer avant), pratique devant le congélateur, et export CSV.
+
+### Données
+```sql
+CREATE TABLE inventaires (
+  id          INTEGER PRIMARY KEY,
+  debut       TEXT NOT NULL,          -- date et heure de début
+  fin         TEXT,                   -- NULL = inventaire en cours
+  verifies    INTEGER NOT NULL DEFAULT 0,
+  corriges    INTEGER NOT NULL DEFAULT 0,
+  absents     INTEGER NOT NULL DEFAULT 0,
+  ajoutes     INTEGER NOT NULL DEFAULT 0
+);
+-- Dans la table congelateur : colonne verifie_le (date du dernier contrôle d'inventaire).
+-- Un produit est « vérifié » pour l'inventaire en cours si verifie_le >= inventaires.debut.
+-- Les absents sont archivés avec motif = 'écart inventaire' : exclus des KPI consommation et gaspillage, suivis à part.
+```
+
+## 5. Ajout
+
+- Parcours : « + » → touche sur un produit habituel = ajout immédiat (quantité 1, date active).
+- Toucher plusieurs fois le même produit dans le panneau incrémente la quantité de la même saisie.
+- « Autre… » : un seul champ texte, le produit devient ensuite un produit habituel de sa catégorie.
+- Les produits habituels sont triés par fréquence d'utilisation.
+- Retour visuel : vibration courte + bandeau « Ajouté · Annuler » (5 s).
+
+## 6. Sortie, historique et droit à l'erreur
+
+### Sortie
+- Smartphone : balayage d'une ligne = sortie d'une unité. PC : bouton « Sortir » sur la ligne.
+- Si la quantité tombe à 0, la denrée quitte la table `congelateur` ; chaque sortie est archivée dans `archives`, pour toujours.
+- Pas de confirmation : l'annulation est toujours possible.
+
+### Historique des sorties
+- Chaque sortie est archivée **pour toujours** : date et heure, produit, catégorie, quantité, date de congélation d'origine, motif (consommé par défaut, jeté en option).
+- Smartphone : onglet « Historique », le plus récent en haut, filtres par catégorie.
+- PC : tableau complet, filtres par période et catégorie, recherche, export CSV.
+
+### Annuler / Rétablir (undo / redo)
+- Boutons ↶ Annuler et ↷ Rétablir dans la barre du bas (smartphone) et la barre d'outils (PC), plus Ctrl+Z / Ctrl+Y sur PC.
+- Concerne **toutes** les actions : ajout, sortie, modification de date ou de quantité, restauration, réglages.
+- Pile de 50 actions **par appareil** : on n'annule jamais par accident l'action de quelqu'un d'autre du foyer.
+- Une nouvelle action après une annulation vide la pile « Rétablir » (comportement classique).
+- Le bandeau « Ajouté · Annuler » / « Sorti · Annuler » (5 s) est un raccourci vers le même mécanisme.
+- Si la denrée a été modifiée depuis par un autre appareil, l'annulation est refusée avec un message clair ; on passe alors par l'historique.
+
+### Restaurer depuis l'historique
+- Sur n'importe quelle sortie de l'historique, sans limite de durée : « Restaurer ».
+- La denrée revient avec sa **date de congélation d'origine** et la quantité sortie.
+- L'archive n'est pas supprimée : elle passe en statut « restauré » (exclue des KPI). La restauration peut elle-même être annulée.
+
+**Sécurité alimentaire** : « Remettre » corrige une erreur de saisie. Un aliment réellement décongelé ne se recongèle pas tel quel ; s'il est cuisiné ensuite, il s'ajoute comme une nouvelle denrée, à la date du jour.
+
+## 7. Base de données (SQLite) — simple et lisible
+
+**Principe** : 3 tables à lire, en français, une ligne = une chose concrète.
+
+| Table | Contient | Une ligne = |
+|---|---|---|
+| `categories` | Les 4 catégories et leur durée | une catégorie |
+| `congelateur` | **Ce qu'il y a dans le congélateur maintenant** | un produit présent |
+| `archives` | **Tout ce qui est sorti, pour toujours** (base des futurs KPI) | une sortie |
+
+Plus des tables techniques : `journal` (annuler / rétablir), `reglages` et `journal_sauvegardes` (§8).
+
+```sql
+CREATE TABLE categories (
+  id          INTEGER PRIMARY KEY,
+  nom         TEXT NOT NULL UNIQUE,      -- Légumes, Plats préparés, Viandes, Poisson
+  icone       TEXT NOT NULL,
+  duree_mois  INTEGER NOT NULL           -- durée de conservation préconisée
+);
+
+CREATE TABLE congelateur (               -- ce qu'il y a dedans, maintenant
+  id            INTEGER PRIMARY KEY,
+  produit       TEXT NOT NULL,           -- « Steak haché »
+  categorie_id  INTEGER NOT NULL REFERENCES categories(id),
+  quantite      INTEGER NOT NULL CHECK (quantite > 0),
+  congele_le    TEXT NOT NULL,           -- AAAA-MM-JJ
+  prolongation_mois INTEGER NOT NULL DEFAULT 0,  -- ajouté par « +1 mois »
+  verifie_le    TEXT,                    -- dernier contrôle d'inventaire
+  ajoute_le     TEXT NOT NULL            -- date et heure de saisie
+);
+
+CREATE TABLE archives (                  -- ce qui est sorti : jamais supprimé
+  id            INTEGER PRIMARY KEY,
+  produit       TEXT NOT NULL,
+  categorie_id  INTEGER NOT NULL REFERENCES categories(id),
+  quantite      INTEGER NOT NULL,        -- quantité sortie
+  congele_le    TEXT NOT NULL,           -- date de congélation d'origine
+  sorti_le      TEXT NOT NULL,           -- date et heure de sortie
+  motif         TEXT NOT NULL DEFAULT 'consommé',  -- consommé | jeté | écart inventaire
+  statut        TEXT NOT NULL DEFAULT 'sorti'      -- sorti | restauré (erreur corrigée)
+);
+
+CREATE TABLE journal (                   -- technique : annuler / rétablir
+  id        INTEGER PRIMARY KEY,
+  le        TEXT NOT NULL,
+  appareil  TEXT NOT NULL,               -- identifiant aléatoire de l'appareil
+  action    TEXT NOT NULL,               -- ajout | sortie | modification | restauration | reglage
+  avant     TEXT,                        -- état avant (JSON)
+  apres     TEXT,                        -- état après (JSON)
+  annule    INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE reglages (
+  cle     TEXT PRIMARY KEY,              -- seuil_alerte_jours
+  valeur  TEXT NOT NULL
+);
+
+INSERT INTO categories (nom, icone, duree_mois) VALUES
+  ('Légumes', '🥦', 10), ('Plats préparés', '🍲', 3), ('Viandes', '🥩', 6), ('Poisson', '🐟', 4);
+INSERT INTO reglages VALUES ('seuil_alerte_jours', '30');
+```
+
+### Règles
+- **Sortie** : la quantité baisse dans `congelateur` et une ligne est ajoutée dans `archives`. À 0, la ligne quitte `congelateur` ; l'archive, elle, reste pour toujours.
+- **Restauration** (erreur) : la ligne d'archive passe en `statut = 'restauré'` — elle n'est **pas supprimée** — et le produit revient dans `congelateur` avec sa date d'origine. Les KPI ignorent les lignes restaurées.
+- **Motif** : « consommé » par défaut (aucune touche en plus). « Jeté » se choisit dans les listes d'alerte (§3), pour mesurer le gaspillage.
+- La date limite et le statut d'alerte ne sont pas stockés : ils se calculent.
+- Les raccourcis « produits habituels » viennent des noms les plus fréquents de `congelateur` + `archives` : pas de table en plus.
+- Toute modification passe par l'API (sinon elle échappe au journal et à l'annulation).
+
+### Vues prêtes à lire
+
+```sql
+-- Ce qu'il y a dans le congélateur, par catégorie, le plus urgent en haut
+CREATE VIEW vue_congelateur AS
+SELECT c.icone || ' ' || c.nom AS categorie, g.produit, g.quantite, g.congele_le,
+       date(g.congele_le, '+' || (c.duree_mois + g.prolongation_mois) || ' months') AS a_consommer_avant,
+       CAST(julianday(date(g.congele_le, '+' || (c.duree_mois + g.prolongation_mois) || ' months')) - julianday('now','localtime') AS INTEGER) AS jours_restants,
+       CASE WHEN g.prolongation_mois > 0 THEN 'prolongé de ' || g.prolongation_mois || ' mois' ELSE '' END AS prolongation
+FROM congelateur g JOIN categories c ON c.id = g.categorie_id
+ORDER BY c.nom, a_consommer_avant;
+
+-- Tout ce qui est sorti (hors erreurs corrigées), le plus récent en haut
+CREATE VIEW vue_archives AS
+SELECT a.sorti_le, c.icone || ' ' || c.nom AS categorie, a.produit, a.quantite, a.motif,
+       a.congele_le,
+       CAST(julianday(a.sorti_le) - julianday(a.congele_le) AS INTEGER) AS jours_au_congelateur
+FROM archives a JOIN categories c ON c.id = a.categorie_id
+WHERE a.statut = 'sorti'
+ORDER BY a.sorti_le DESC;
+
+-- Exemple de KPI : sorties par mois et par catégorie
+CREATE VIEW kpi_sorties_par_mois AS
+SELECT strftime('%Y-%m', a.sorti_le) AS mois, c.nom AS categorie,
+       SUM(CASE WHEN a.motif = 'consommé' THEN a.quantite ELSE 0 END) AS consommes,
+       SUM(CASE WHEN a.motif = 'jeté' THEN a.quantite ELSE 0 END) AS jetes
+FROM archives a JOIN categories c ON c.id = a.categorie_id
+WHERE a.statut = 'sorti'
+GROUP BY mois, categorie
+ORDER BY mois DESC, categorie;
+```
+
+### KPI futurs rendus possibles par `archives`
+- Quantités consommées par mois et par catégorie.
+- Taux de gaspillage (jeté / total sorti).
+- Fiabilité de l'appli : écarts constatés à chaque inventaire.
+- Durée moyenne passée au congélateur, par produit ou catégorie.
+- Produits sortis après leur date limite.
+- Produits les plus consommés (pour les courses).
+
+## 8. Sauvegardes
+
+Deux destinations, réglables dans **Réglages → Sauvegardes** (smartphone et PC) : le serveur lui-même (local) et Nextcloud. Une sauvegarde automatique par jour par défaut, à 03:00.
+
+### Réglages proposés
+
+| Réglage | Valeur par défaut | Choix |
+|---|---|---|
+| Sauvegarde automatique | Activée | Activée / désactivée |
+| Fréquence | Tous les jours | Tous les jours · Chaque semaine (jour au choix) |
+| Heure | 03:00 | Heure et minutes, fuseau Europe/Paris |
+| Sauvegarde locale | Activée | Activée / désactivée |
+| Conservation locale | 14 sauvegardes | 3 à 90 |
+| Sauvegarde Nextcloud | Désactivée | Activée / désactivée |
+| Adresse Nextcloud | `http://192.168.0.59:8080` | URL du serveur Nextcloud |
+| Utilisateur | — | Identifiant Nextcloud |
+| Mot de passe d'application | — | Créé dans Nextcloud → Paramètres → Sécurité → « Mots de passe d'application » |
+| Dossier Nextcloud | `Congelo/Sauvegardes` | Créé automatiquement s'il n'existe pas |
+| Conservation Nextcloud | 30 sauvegardes | 3 à 365 |
+
+Boutons : **Tester la connexion** (Nextcloud) · **Sauvegarder maintenant** · **Voir les sauvegardes**.
+
+### Déroulement d'une sauvegarde
+1. Copie à chaud de la base avec l'API de sauvegarde SQLite (`db.backup()`) : l'appli reste utilisable, la copie est cohérente.
+2. Contrôle d'intégrité de la copie (`PRAGMA integrity_check`) ; si elle échoue, la sauvegarde est rejetée.
+3. Compression : `congelo_AAAA-MM-JJ_HH-MM.db.gz`, accompagnée d'un `.json` (version de l'appli, date, nombre de produits au congélateur et d'archives, empreinte SHA-256).
+4. Écriture locale dans `/backups` (dossier `backups/` du serveur).
+5. Envoi vers Nextcloud par WebDAV (`/remote.php/dav/files/<utilisateur>/<dossier>/`), puis vérification de la taille reçue.
+6. Suppression des sauvegardes les plus anciennes au-delà de la conservation choisie, de chaque côté.
+7. Résultat inscrit dans le journal des sauvegardes.
+
+En cas d'échec Nextcloud (serveur arrêté, mot de passe changé), la sauvegarde locale est quand même faite, et l'appli réessaie 3 fois à 10 minutes d'intervalle.
+
+### Suivi
+- Carte d'état dans les réglages : « Dernière sauvegarde : aujourd'hui 03:00 · Local ✔ · Nextcloud ✔ », et l'heure de la prochaine.
+- **Bandeau d'alerte sur l'écran principal** si la dernière sauvegarde a échoué ou date de plus de 48 h. C'est la seule alerte de sauvegarde visible au quotidien.
+- Table lisible `journal_sauvegardes` : date, déclenchement (automatique / manuel / avant restauration), destination, fichier, taille, résultat, message d'erreur.
+
+### Restauration
+- Depuis **Réglages → Sauvegardes → Voir les sauvegardes** : liste des sauvegardes locales et Nextcloud, avec date, taille et contenu (nombre de produits et d'archives).
+- « Restaurer » demande une confirmation (seule confirmation de l'appli, car l'action remplace toute la base).
+- Avant de restaurer, l'appli fait **automatiquement une sauvegarde de l'état actuel** : une restauration se défait donc elle aussi.
+- Vérification de l'empreinte SHA-256 et de l'intégrité avant de remplacer la base.
+
+### Sécurité
+- Le mot de passe d'application Nextcloud est chiffré en base (AES-256-GCM) avec la clé `CONGELO_SECRET` du fichier `.env`, générée à l'installation.
+- L'API ne renvoie jamais le mot de passe : le champ affiche « ••••••• enregistré » et ne peut être que remplacé.
+- Utiliser un **mot de passe d'application** Nextcloud, jamais le mot de passe principal : il se révoque sans rien casser.
+- Les sauvegardes faites par `scripts/update.sh` avant une mise à jour sont rangées dans le même dossier `backups/`, avec le préfixe `avant-maj_`.
+
+### Modèle de données
+```sql
+-- Réglages de sauvegarde (dans la table reglages existante)
+-- sauvegarde_auto (1/0), sauvegarde_frequence (jour|semaine), sauvegarde_jour (1-7), sauvegarde_heure (HH:MM),
+-- local_actif (1/0), local_conservation, nextcloud_actif (1/0), nextcloud_url, nextcloud_utilisateur,
+-- nextcloud_mdp_chiffre, nextcloud_dossier, nextcloud_conservation
+
+CREATE TABLE journal_sauvegardes (
+  id            INTEGER PRIMARY KEY,
+  le            TEXT NOT NULL,          -- date et heure
+  declenchement TEXT NOT NULL,          -- automatique | manuel | avant_restauration | restauration
+  destination   TEXT NOT NULL,          -- local | nextcloud
+  fichier       TEXT,
+  taille_octets INTEGER,
+  resultat      TEXT NOT NULL,          -- ok | echec
+  message       TEXT
+);
+```
+
+## 9. Hors périmètre (volontairement)
+
+Photos, comptes utilisateurs, unités (g, kg), emplacements/tiroirs, écrans de statistiques (les données sont archivées dès la v0.1, les écrans KPI viendront plus tard), code-barres, saisie de date limite.
+Ces sujets peuvent revenir plus tard via une entrée dans `DECISIONS.md`.
+
+## 10. Questions ouvertes
+
+- Liste de départ des produits habituels par catégorie : à fixer avec le foyer.

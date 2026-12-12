@@ -35,6 +35,7 @@ Rubriques : Ajouté · Modifié · Déprécié · Supprimé · Corrigé · Sécu
 - L'appli affiche « Le serveur ne répond pas » au bout de 15 s au lieu d'attendre indéfiniment (3 min pour les sauvegardes).
 
 ### Corrigé
+- Réglages : la section Sauvegardes ne se referme plus toute seule et une saisie en cours n'est plus effacée par le rafraîchissement automatique.
 - L'export CSV de l'historique s'arrêtait à 5 000 lignes sans prévenir : il contient maintenant tout l'historique.
 - Smartphone : les boutons réservés au PC (« Imprimer la feuille d'inventaire », « Export CSV ») apparaissaient dans l'écran Inventaire.
 - Smartphone : choisir un mois ou une date précise de congélation était impossible (le panneau se fermait dès l'ouverture du calendrier, surtout sur iPhone). Le choix se valide maintenant avec « Utiliser : <date> ».

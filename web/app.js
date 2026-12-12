@@ -25,6 +25,7 @@ const DEVICE = deviceId();
 // ---------- État ----------
 let S = null; // état renvoyé par /api/state
 const ui = {
+  ouverts: new Set(), // sections <details data-keep> ouvertes : restent ouvertes après un rafraîchissement
   view: 'stock',
   tile: null, // depasse | bientot | ok
   cat: null,
@@ -732,6 +733,8 @@ async function viewReglages() {
   let b;
   try { [r, b] = await Promise.all([api('GET', '/api/reglages'), api('GET', '/api/sauvegardes', undefined, { timeout: TIMEOUT_LONG_MS })]); } catch (e) { v.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
   if (ui.view !== 'reglages') return;
+  const y = window.scrollY;
+  const keep = (k, force = false) => `data-keep="${k}" ${force || ui.ouverts.has(k) ? 'open' : ''}`;
   const sw = (key, on, label) => `<div class="field-row"><span>${label}</span><label class="switch"><input type="checkbox" data-sw="${key}" ${on ? 'checked' : ''} aria-label="${esc(label)}"><span></span></label></div>`;
   const last = b.journal.find((j) => j.resultat === 'ok');
   const jours = ['', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
@@ -743,7 +746,7 @@ async function viewReglages() {
       <div class="field-row"><span>Rappeler de vérifier le congélateur tous les <span class="muted small">(0 = jamais)</span></span><span class="unit"><input type="number" id="rappel" min="0" max="12" value="${r.inventaire_rappel_mois}" style="width:80px" aria-label="Rappel de vérification en mois"> mois</span></div>
       <button class="btn primary wide" data-action="save-alertes" style="margin-top:10px">Enregistrer</button></div>
 
-    <details class="card advanced" ${S.sauvegarde.alerte ? 'open' : ''}>
+    <details class="card advanced" ${keep('sauvegardes', S.sauvegarde.alerte)}>
       <summary><span><b>Sauvegardes</b> <span class="muted small">· avancé</span><br><span class="small ${S.sauvegarde.alerte ? 'when depasse' : 'muted'}">${S.sauvegarde.alerte ? `⚠️ ${esc(S.sauvegarde.message)}` : last ? `✔ Dernière : ${fmtDateTime(last.le)}` : 'Aucune sauvegarde pour l\'instant'}</span></span></summary>
       <p class="small ${S.sauvegarde.alerte ? '' : 'muted'}">${last ? `Dernière sauvegarde réussie : <b>${fmtDateTime(last.le)}</b> (${last.destination === 'nextcloud' ? 'Nextcloud' : 'locale'})` : 'Aucune sauvegarde pour l\'instant.'}
       ${b.prochaine ? `<br>Prochaine : ${fmtDateTime(b.prochaine)}` : ''}</p>
@@ -779,12 +782,13 @@ async function viewReglages() {
       <p class="small muted">Vide le congélateur et tout l'historique (par exemple après des essais). Les réglages sont gardés. Une sauvegarde est faite juste avant.</p>
       <button class="btn danger wide" data-raz="1">Remettre l'appli à zéro…</button>
 
-      ${b.journal.length ? `<details><summary class="small" style="min-height:48px;display:flex;align-items:center">Journal des sauvegardes</summary><ul class="small">${b.journal.map((j) => `<li>${fmtDateTime(j.le)} · ${esc(j.destination)} · ${j.resultat === 'ok' ? '✔' : '✗ ' + esc(j.message || '')}</li>`).join('')}</ul></details>` : ''}
+      ${b.journal.length ? `<details ${keep('journal')}><summary class="small" style="min-height:48px;display:flex;align-items:center">Journal des sauvegardes</summary><ul class="small">${b.journal.map((j) => `<li>${fmtDateTime(j.le)} · ${esc(j.destination)} · ${j.resultat === 'ok' ? '✔' : '✗ ' + esc(j.message || '')}</li>`).join('')}</ul></details>` : ''}
     </details>
 
     <div class="card desk-block"><h2>Exports</h2><div class="btn-row"><a class="btn" href="/api/export/stock.csv">Stock (CSV)</a><a class="btn" href="/api/export/archives.csv">Archives (CSV)</a></div></div>
     <p class="muted small" style="text-align:center">Congélo v${esc(S.version)}</p>`;
 
+  window.scrollTo(0, y); // le rafraîchissement ne fait pas remonter la page
   $('#freq').onchange = (e) => { $('#row-jour').hidden = e.target.value !== 'semaine'; };
   v.querySelector('[data-sw="nextcloud_actif"]').onchange = (e) => { $('#nc').hidden = !e.target.checked; };
 }
@@ -905,7 +909,13 @@ document.addEventListener('keydown', (e) => {
 
 // Rafraîchissement : retour sur l'appli, et toutes les 30 s.
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('#sheet-root .sheet')) refresh(); });
-setInterval(() => { if (!document.hidden && !$('#sheet-root .sheet') && !document.activeElement?.matches('input, select')) refresh(); }, 30000);
+// Mémorise les sections ouvertes (l'événement toggle ne remonte pas : capture).
+document.addEventListener('toggle', (e) => {
+  const k = e.target.dataset?.keep;
+  if (k) (e.target.open ? ui.ouverts.add(k) : ui.ouverts.delete(k));
+}, true);
+// Rafraîchissement auto : pas dans Réglages, pour ne pas effacer une saisie en cours.
+setInterval(() => { if (!document.hidden && ui.view !== 'reglages' && !$('#sheet-root .sheet') && !document.activeElement?.matches('input, select')) refresh(); }, 30000);
 matchMedia('(min-width: 1024px)').addEventListener('change', render);
 
 refresh();

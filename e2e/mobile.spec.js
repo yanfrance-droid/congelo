@@ -317,6 +317,24 @@ test('remise à zéro : demande une confirmation, « Annuler » n\'efface rien',
   await expect(row(page, name)).toHaveCount(1);
 });
 
+test('réglages : la section Sauvegardes reste ouverte, la saisie n\'est pas effacée', async ({ page }) => {
+  await page.clock.install();
+  await page.goto('/');
+  await page.locator('.bottom-nav').getByRole('button', { name: 'Réglages' }).click();
+  const sauv = page.locator('details.advanced');
+  await sauv.locator('> summary').click();
+  await expect(sauv).toHaveAttribute('open', '');
+  await page.locator('#lkeep').fill('42');
+  await page.locator('#lkeep').blur();
+  await page.clock.runFor(65_000); // deux rafraîchissements automatiques
+  await expect(sauv).toHaveAttribute('open', '');
+  await expect(page.locator('#lkeep')).toHaveValue('42');
+  // Un rafraîchissement réel (retour dans l'appli) garde aussi la section ouverte.
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(page.locator('[data-info="base"]')).toBeVisible();
+  await expect(page.locator('details.advanced')).toHaveAttribute('open', '');
+});
+
 test('vérifier le congélateur : l\'écran explique à quoi ça sert', async ({ page }) => {
   await page.locator('.bottom-nav').getByRole('button', { name: 'Vérifier' }).click();
   await expect(page.getByRole('heading', { name: 'Vérifier le congélateur' })).toBeVisible();

@@ -12,13 +12,13 @@ Rubriques : Ajouté · Modifié · Déprécié · Supprimé · Corrigé · Sécu
 - Réglages : « Remettre l'appli à zéro » vide le congélateur et l'historique, après confirmation et une sauvegarde automatique juste avant (restaurable). Les réglages sont gardés.
 - Entretien automatique de la base, une fois par semaine après une sauvegarde réussie : nettoie les journaux techniques (annuler / rétablir, suivi des sauvegardes) et optimise la base. L'historique des sorties n'est jamais touché.
 - Réglages → Sauvegardes : taille de la base, nombre de sorties archivées et date du dernier entretien.
-- Tests de bout en bout Playwright (`npm run e2e`) : ajout en 2 touches, balayage et « Annuler », zone pouce, cibles de 48 px, bandeaux, perte de réseau, inventaire (Android, iPhone) ; tableau modifiable, Ctrl+Z / Ctrl+Y, historique et restauration, export CSV (PC).
+- Tests de bout en bout Playwright (`npm run e2e`) : ajout (choisir puis valider), balayage et « Annuler », zone pouce, cibles de 48 px, bandeaux, perte de réseau, inventaire (Android, iPhone) ; tableau modifiable, Ctrl+Z / Ctrl+Y, historique et restauration, export CSV (PC).
 - `npm run dev` fonctionne aussi sous Windows (réglages dans `.env.dev`).
 
 ### Modifié
 - Ajout : toucher un produit le choisit seulement (il passe en bleu) ; le gros bouton « Ajouter … » confirme. Plus d'ajout involontaire.
 - Refonte de lisibilité (smartphone) : l'accueil commence par un résumé (« 3 produits à manger vite ») et range le stock en sections « À manger vite / Bientôt / Tranquille » ; chaque ligne affiche le nombre de portions et le délai en clair (« encore 12 jours », « 5 jours de retard ») avec un bouton « Sortir 1 » visible. Les tuiles du bas disparaissent.
-- Ajout : la catégorie s'affiche en premier, et un compteur permet d'ajouter plusieurs portions d'un coup (1 par défaut, toujours 2 touches).
+- Ajout : la catégorie s'affiche en premier, et un compteur permet d'ajouter plusieurs portions d'un coup (1 par défaut).
 - Fiche produit : actions sans doublon (« Sortir 1 portion », « Tout sortir », « Garder 1 mois de plus », « Tout jeter ») ; la quantité se corrige dans « Corriger une erreur ».
 - Mots plus simples partout : « Garder 1 mois de plus » au lieu de « +1 mois », « Remettre » dans l'historique, « Absent à l'inventaire », boutons d'inventaire « Il y est / −1 / +1 / Absent ».
 - Réglages : « Conservation » (durées par catégorie, en mois) en premier ; les sauvegardes sont repliées dans une partie « avancé », qui s'ouvre d'elle-même en cas d'échec.

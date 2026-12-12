@@ -596,3 +596,37 @@ test('migration 004 : une base existante garde tout, rangé dans Cuisine', async
   assert.equal(old.prepare('SELECT congelateur FROM vue_archives').get().congelateur, 'Cuisine');
   old.close();
 });
+
+test('sortir une partie : 200 g d\'un sachet de 500 g, il en reste 300 g', async () => {
+  // Un seul sachet : il est entamé sur place.
+  const a = await call('POST', '/api/items', { produit: 'Frites partie', categorie_id: 1, poids_g: 500 }, 'Q');
+  const r = await call('POST', `/api/items/${a.body.id}/sortie`, { grammes: 200 }, 'Q');
+  assert.equal(r.status, 200);
+  assert.equal(r.body.reste_g, 300);
+  let it = (await state('Q')).stock.find((i) => i.id === a.body.id);
+  assert.equal(it.poids_g, 300);
+  assert.equal(it.quantite, 1);
+  const arch = (await call('GET', '/api/archives')).body.find((x) => x.produit === 'Frites partie');
+  assert.equal(arch.poids_g, 200);
+  assert.equal(arch.quantite, 1);
+  assert.equal((await state('Q')).undo.undoLabel, 'Sorti 200 g Frites partie');
+  await call('POST', '/api/undo', undefined, 'Q');
+  assert.equal((await state('Q')).stock.find((i) => i.id === a.body.id).poids_g, 500, 'annuler : le sachet redevient entier');
+
+  // Trois sachets : deux restent entiers, un sachet entamé passe sur sa ligne, même date et même congélateur.
+  const b = await call('POST', '/api/items', { produit: 'Steak partie', categorie_id: 3, poids_g: 500, quantite: 3, congelateur_id: 2 }, 'Q');
+  const r2 = await call('POST', `/api/items/${b.body.id}/sortie`, { grammes: 150 }, 'Q');
+  const stock = (await state('Q')).stock.filter((i) => i.produit === 'Steak partie');
+  assert.deepEqual(stock.map((i) => [i.quantite, i.poids_g]).sort(), [[1, 350], [2, 500]]);
+  const entame = stock.find((i) => i.id === r2.body.id);
+  assert.equal(entame.congelateur_id, 2);
+  assert.equal(entame.congele_le, stock.find((i) => i.id === b.body.id).congele_le);
+  await call('POST', '/api/undo', undefined, 'Q');
+  assert.deepEqual((await state('Q')).stock.filter((i) => i.produit === 'Steak partie').map((i) => [i.quantite, i.poids_g]), [[3, 500]]);
+
+  // Refus : poids inconnu, plus que le paquet, valeur invalide.
+  const c = await call('POST', '/api/items', { produit: 'Sans poids partie', categorie_id: 1 }, 'Q');
+  assert.equal((await call('POST', `/api/items/${c.body.id}/sortie`, { grammes: 100 }, 'Q')).status, 400);
+  assert.equal((await call('POST', `/api/items/${b.body.id}/sortie`, { grammes: 500 }, 'Q')).status, 400);
+  assert.equal((await call('POST', `/api/items/${b.body.id}/sortie`, { grammes: 'abc' }, 'Q')).status, 400);
+});

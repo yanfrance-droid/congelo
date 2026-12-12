@@ -467,3 +467,23 @@ test('vérifier : un congélateur à la fois', async ({ page }, info) => {
   await dock(page).getByRole('button', { name: 'Terminer' }).click();
   await sheet(page).getByRole('button', { name: 'Fermer' }).click();
 });
+
+test('sortir une partie : 200 g d\'un sachet de 500 g, il reste 300 g, puis « Annuler »', async ({ page }, info) => {
+  const name = unique(info, 'Frites part');
+  await page.request.post('/api/items', { headers: { 'x-device-id': 'e2e' }, data: { produit: name, categorie_id: 1, poids_g: 500 } });
+  await page.reload();
+  await row(page, name).click();
+  await sheet(page).getByRole('button', { name: /Sortir une partie du paquet/ }).click();
+  await sheet(page).getByRole('group', { name: 'Quantité sortie' }).getByRole('button', { name: '200 g' }).click();
+  await expect(toast(page)).toContainText(`Sorti : 200 g de ${name} · reste 300 g`);
+  await expect(sheet(page)).toContainText('1 portion de 300 g'); // la fiche montre le paquet entamé
+  await page.keyboard.press('Escape');
+  await expect(row(page, name)).toContainText('1 portion de 300 g');
+  await toast(page).getByRole('button', { name: 'Annuler' }).click();
+  await expect(row(page, name)).toContainText('1 portion de 500 g');
+  // Sans poids connu, le bouton n'apparaît pas.
+  const sans = unique(info, 'Sans poids part');
+  await addOther(page, sans);
+  await row(page, sans).click();
+  await expect(sheet(page).getByRole('button', { name: /Sortir une partie/ })).toHaveCount(0);
+});

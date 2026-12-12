@@ -389,9 +389,40 @@ export function sortie(device, id, body = {}) {
   const item = itemOrThrow(id);
   const motif = body.motif ?? 'consommé';
   if (!MOTIFS.slice(0, 2).includes(motif)) throw new HttpError(400, 'Motif invalide.');
+  if (body.grammes !== undefined) return sortiePartielle(device, item, body.grammes, motif);
   const quantite = body.quantite === 'tout' ? item.quantite : Math.max(1, parseInt(body.quantite ?? 1, 10) || 1);
   const verbe = motif === 'jeté' ? 'Jeté' : 'Sorti';
   return mutate(device, 'sortie', `${verbe} ${item.produit}`, (ctx) => ({ quantite: sortirItem(ctx, item, quantite, motif) }));
+}
+
+/**
+ * Sortir une partie d'un paquet (ex. 200 g d'un sachet de 500 g) : l'historique reçoit 1 paquet de 200 g,
+ * et il reste un paquet entamé de 300 g, avec sa date d'origine. S'il y avait plusieurs paquets,
+ * un seul est entamé : il passe sur sa propre ligne. Seulement si le poids du paquet est connu.
+ */
+function sortiePartielle(device, item, grammes, motif) {
+  if (!item.poids_g) throw new HttpError(400, "Poids du paquet inconnu : indiquez-le d'abord (« Corriger »).");
+  const g = Number(grammes);
+  if (!Number.isInteger(g) || g < 1) throw new HttpError(400, 'Quantité en grammes invalide.');
+  if (g >= item.poids_g) throw new HttpError(400, `Le paquet fait ${item.poids_g} g : pour tout sortir, utilisez « Sortir 1 ».`);
+  const reste = item.poids_g - g;
+  return mutate(device, 'sortie', `Sorti ${g} g ${item.produit}`, (ctx) => {
+    ctx.touch('congelateur', item.id);
+    let resteId = item.id;
+    if (item.quantite > 1) {
+      db().prepare(`UPDATE congelateur SET quantite = quantite - 1 WHERE id = ?`).run(item.id);
+      const info = db().prepare(`INSERT INTO congelateur (produit, categorie_id, quantite, congele_le, prolongation_mois, verifie_le, ajoute_le, poids_g, congelateur_id)
+        VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?)`).run(item.produit, item.categorie_id, item.congele_le, item.prolongation_mois, item.verifie_le, item.ajoute_le, reste, item.congelateur_id);
+      resteId = Number(info.lastInsertRowid);
+      ctx.touchNew('congelateur', resteId);
+    } else {
+      db().prepare(`UPDATE congelateur SET poids_g = ? WHERE id = ?`).run(reste, item.id);
+    }
+    const info = db().prepare(`INSERT INTO archives (produit, categorie_id, quantite, congele_le, poids_g, sorti_le, motif, congelateur_id)
+      VALUES (?, ?, 1, ?, ?, ?, ?, ?)`).run(item.produit, item.categorie_id, item.congele_le, g, nowParis(), motif, item.congelateur_id);
+    ctx.touchNew('archives', Number(info.lastInsertRowid));
+    return { grammes: g, reste_g: reste, id: resteId };
+  });
 }
 
 export function sortieGroupee(device, body = {}) {

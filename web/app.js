@@ -250,11 +250,18 @@ function filteredStock() {
 
 function tilesHtml() {
   const t = S.tuiles;
-  const tile = (k, label) => `<button class="tile ${k}" data-tile="${k}" aria-pressed="${ui.tile === k}"><span class="n">${t[k]}</span><span class="l">${label}</span></button>`;
-  return `<div class="tiles">
-    ${t.depasse ? tile('depasse', STATUTS.depasse) : `<div class="tile ok" style="opacity:.6"><span class="n">0</span><span class="l">${STATUTS.depasse}</span></div>`}
-    ${tile('bientot', STATUTS.bientot)}
-    ${tile('ok', STATUTS.ok)}
+  const prochain = (k) => S.stock.find((i) => i.statut === k);
+  const detail = (k) => {
+    const p = prochain(k);
+    return p ? `${esc(p.produit)} · ${texteRestant(p.jours_restants)}` : SOUS_TITRES[k]();
+  };
+  const tile = (k) => `<button class="tile ${k}" data-tile="${k}" aria-pressed="${ui.tile === k}" ${t[k] ? '' : 'disabled'}>
+    <span class="l">${STATUTS[k]}</span><span class="n">${t[k]}</span><span class="d">${t[k] ? detail(k) : 'aucun'}</span></button>`;
+  const total = S.stock.reduce((n, i) => n + i.quantite, 0);
+  const lieux = plusieursLieux() ? S.congelateurs.map((f) => `<span>📍 ${esc(f.nom)} <b>${f.produits}</b></span>`).join('') : '';
+  return `<div class="tiles desk">
+    ${tile('depasse')}${tile('bientot')}${tile('ok')}
+    <div class="tile total"><span class="l">Au congélateur</span><span class="n">${S.stock.length}</span><span class="d">produits · ${portions(total)}</span>${lieux ? `<span class="lieux-total">${lieux}</span>` : ''}</div>
   </div>`;
 }
 
@@ -270,11 +277,12 @@ function catChips(current, attr) {
 function rowHtml(i) {
   const c = catById(i.categorie_id);
   return `<li class="row-wrap"><div class="swipe-hint">Sortir 1 →</div>
-    <div class="row stock-row" data-swipe="${i.id}">
+    <div class="row stock-row st-${i.statut}" data-swipe="${i.id}">
       <button class="row-main" data-item="${i.id}" aria-label="${esc(i.produit)}, ${portionsPoids(i.quantite, i.poids_g)}, ${texteRestant(i.jours_restants)}${plusieursLieux() ? `, ${esc(lieuNom(i.congelateur_id))}` : ''} : ouvrir la fiche">
         <span class="cat" aria-hidden="true">${c.icone}</span>
         <span class="main"><span class="name">${esc(i.produit)}${i.prolongation_mois ? ' <span title="déjà gardé plus longtemps">⏳</span>' : ''}</span>
-          <span class="sub"><b>${portionsPoids(i.quantite, i.poids_g)}</b> · <span class="when ${i.statut}">${texteRestant(i.jours_restants)}</span></span>${plusieursLieux() ? `<span class="sub lieu">📍 ${esc(lieuNom(i.congelateur_id))}</span>` : ''}</span>
+          <span class="when ${i.statut}">${texteRestant(i.jours_restants)}</span>
+          <span class="meta">${portionsPoids(i.quantite, i.poids_g)}${plusieursLieux() ? ` · 📍 ${esc(lieuNom(i.congelateur_id))}` : ''}</span></span>
       </button>
       <button class="row-out" data-out="${i.id}" aria-label="Sortir 1 portion : ${esc(i.produit)}">Sortir 1</button>
     </div></li>`;
@@ -291,12 +299,11 @@ function resumeHtml() {
   const t = S.tuiles;
   const total = S.stock.reduce((n, i) => n + i.quantite, 0);
   const prod = (n) => `${n} produit${n > 1 ? 's' : ''}`;
-  const phrase = t.depasse ? `<span class="dot depasse"></span>${prod(t.depasse)} à manger vite`
-    : t.bientot ? `<span class="dot bientot"></span>${prod(t.bientot)} à manger bientôt`
-      : '<span class="dot ok"></span>Rien ne presse';
   const parLieu = plusieursLieux()
-    ? `<br>${S.congelateurs.map((f) => `${esc(f.nom)} : ${f.produits}`).join(' · ')}` : '';
-  return `<div class="resume"><p class="resume-main">${phrase}</p><p class="muted small">${prod(S.stock.length)} · ${portions(total)} au congélateur${parLieu}</p></div>`;
+    ? `<br>${S.congelateurs.map((f) => `📍 ${esc(f.nom)} ${f.produits}`).join(' · ')}` : '';
+  const cpt = (k) => `<div class="cpt ${k} ${t[k] ? '' : 'zero'}"><b>${t[k]}</b><span>${STATUTS[k]}</span></div>`;
+  return `<div class="resume"><div class="compteurs">${cpt('depasse')}${cpt('bientot')}${cpt('ok')}</div>
+    <p class="muted small">${prod(S.stock.length)} · ${portions(total)} au congélateur${parLieu}</p></div>`;
 }
 
 function viewStock() {
@@ -345,18 +352,18 @@ function viewStockDesk(items) {
     ${sorted.length ? `<table class="data"><thead><tr>${plusieursLieux() ? th('lieu', 'Congélateur') : ''}${th('categorie', 'Catégorie')}${th('produit', 'Produit')}${th('poids_g', 'Poids (g)')}${th('quantite', 'Qté')}${th('congele_le', 'Congelé le')}${th('date_limite', 'À consommer avant')}<th>État</th><th></th></tr></thead><tbody>
     ${sorted.map((i) => {
       const c = catById(i.categorie_id);
-      return `<tr data-row="${i.id}">
+      return `<tr data-row="${i.id}" class="st-${i.statut}">
         ${plusieursLieux() ? `<td><select data-edit="congelateur_id" aria-label="Congélateur">${S.congelateurs.map((f) => `<option value="${f.id}" ${f.id === i.congelateur_id ? 'selected' : ''}>${esc(f.nom)}</option>`).join('')}</select></td>` : ''}
-        <td>${c.icone} ${esc(c.nom)}</td>
+        <td class="nowrap">${c.icone} ${esc(c.nom)}</td>
         <td><input type="text" value="${esc(i.produit)}" data-edit="produit" aria-label="Produit" style="width:100%"></td>
         <td><input type="number" min="1" max="20000" value="${i.poids_g ?? ''}" data-edit="poids_g" aria-label="Poids du paquet en grammes" placeholder="—" style="width:90px"></td>
         <td><input type="number" min="1" max="99" value="${i.quantite}" data-edit="quantite" aria-label="Quantité" style="width:70px"></td>
         <td><input type="date" value="${i.congele_le}" max="${S.today}" data-edit="congele_le" aria-label="Congelé le"></td>
         <td>${fmtDate(i.date_limite)}${i.prolongation_mois ? ` <span class="muted small">(+${i.prolongation_mois} mois)</span>` : ''}</td>
-        <td><span class="rest ${i.statut}" style="font-size:.8rem;font-weight:700;padding:3px 8px;border-radius:999px">${texteRestant(i.jours_restants)}</span></td>
+        <td><span class="rest ${i.statut}">${texteRestant(i.jours_restants)}</span></td>
         <td class="actions">
           <button class="btn good" data-out="${i.id}" title="Sortir 1">Sortir 1</button>
-          <button class="btn" data-item="${i.id}" title="Plus d'actions">…</button>
+          <button class="btn" data-item="${i.id}" title="Ouvrir la fiche : sortir une partie, déplacer, jeter…">Fiche</button>
         </td></tr>`;
     }).join('')}</tbody></table>` : `<div class="empty"><p>${S.stock.length ? 'Aucun produit pour ce filtre.' : 'Le congélateur est vide. Cliquez sur « Ajouter ».'}</p></div>`}`;
   const s = $('#search');
@@ -561,14 +568,43 @@ function openItem(id) {
         ? `<button class="btn good" data-a="out1">✔ Sortir 1 portion</button>
            <button class="btn good" data-a="outall">✔ Tout sortir (${portions(i.quantite)})</button>`
         : '<button class="btn good" data-a="outall">✔ Sortir du congélateur</button>'}
+      ${i.poids_g ? `<button class="btn" data-a="partie" aria-expanded="false">✂️ Sortir une partie du paquet…</button>
+      <div class="partie" hidden>
+        <p class="small muted">Un paquet fait ${poidsTexte(i.poids_g)}. Combien en sortez-vous ? Le reste reste au congélateur, avec la même date.</p>
+        <div class="chips poids" role="group" aria-label="Quantité sortie">
+          ${[100, 200, 250, 500].filter((g) => g < i.poids_g).map((g) => `<button class="chip" data-a="partie-g" data-g="${g}">${poidsTexte(g)}</button>`).join('')}
+        </div>
+        <form class="other-form" data-a="partie-autre"><input type="number" name="g" min="1" max="${i.poids_g - 1}" inputmode="numeric" placeholder="Autre, en grammes" aria-label="Autre quantité en grammes"><button class="btn" type="submit">Sortir</button></form>
+      </div>` : ''}
       <button class="btn warn" data-a="prolonger">⏳ Garder 1 mois de plus</button>
       ${plusieursLieux() ? `<div class="deplacer"><span class="small muted">Déplacer vers :</span>${S.congelateurs.filter((f) => f.id !== i.congelateur_id).map((f) => `<button class="btn" data-a="deplacer" data-lieu="${f.id}">📍 ${esc(f.nom)}</button>`).join('')}</div>` : ''}
       <button class="btn danger" data-a="jete">🗑 ${plusieurs ? `Tout jeter (${portions(i.quantite)})` : 'Jeter'}</button>
     </div>`);
+  // Sortir une partie d'un paquet : la fiche se rouvre sur le paquet entamé.
+  const sortirPartie = async (g) => {
+    if (!(g >= 1 && g < i.poids_g)) { toast(`Entre 1 et ${i.poids_g - 1} g (un paquet fait ${poidsTexte(i.poids_g)}).`, null, true); return; }
+    try {
+      const r = await act('POST', `/api/items/${id}/sortie`, { grammes: g }, `Sorti : ${poidsTexte(g)} de ${i.produit} · reste ${poidsTexte(i.poids_g - g)}`);
+      if (S.stock.some((x) => x.id === r.id)) openItem(r.id); else closeSheet();
+    } catch { /* message affiché */ }
+  };
+  sheet.addEventListener('submit', (e) => {
+    if (e.target.dataset.a !== 'partie-autre') return;
+    e.preventDefault();
+    sortirPartie(Math.round(Number(e.target.g.value)));
+  });
   sheet.addEventListener('click', async (e) => {
     const btn = e.target.closest('button');
     const a = btn?.dataset.a;
     if (!a) return;
+    if (a === 'partie') {
+      const panneau = sheet.querySelector('.partie');
+      panneau.hidden = !panneau.hidden;
+      btn.setAttribute('aria-expanded', String(!panneau.hidden));
+      if (!panneau.hidden) panneau.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      return;
+    }
+    if (a === 'partie-g') { sortirPartie(Number(btn.dataset.g)); return; }
     try {
       if (a === 'deplacer') {
         const vers = Number(btn.dataset.lieu);

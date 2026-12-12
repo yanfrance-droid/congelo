@@ -56,7 +56,8 @@ Calcul : `joursRestants = dateLimite - aujourdhui` (en jours).
 **Accueil smartphone (D-020)** :
 - En haut, une phrase de résumé à lire : « 3 produits à manger vite » (ou « à manger bientôt », ou « Rien ne presse »), puis le total « 12 produits · 27 portions au congélateur ».
 - La liste est découpée en trois sections dans cet ordre : À manger vite, Bientôt, Tranquille ; une section vide n'est pas affichée. Dans chaque section, tri par date limite croissante.
-- Chaque ligne : nom, **nombre de portions en toutes lettres** (« 1 portion », « 3 portions ») et délai en mots simples : « 5 jours de retard », « à manger aujourd'hui », « encore 12 jours », « encore 3 mois ». Un bouton « Sortir 1 » est visible sur la ligne ; le balayage vers la gauche fait la même chose.
+- Chaque ligne (carte blanche, barre de couleur à gauche selon l'urgence, D-027) : nom ; délai en mots simples et en couleur (« 5 jours de retard », « à manger aujourd'hui », « encore 12 jours », « encore 3 mois ») ; en gris, le **nombre de portions en toutes lettres** (« 1 portion », « 3 portions de 500 g ») et le congélateur. Un bouton « Sortir 1 » est visible sur la ligne ; le balayage vers la gauche fait la même chose.
+- En haut, trois compteurs (À manger vite / Bientôt / Tranquille), puis le total et le nombre de produits par congélateur. **Tri** : par date limite, la plus proche d'abord, puis par nom.
 - Ces textes viennent de fonctions pures partagées (`web/logic.js` : `texteRestant`, `portions`, `STATUTS`), testées unitairement.
 - Sur PC, les trois statuts restent des tuiles cliquables qui filtrent le tableau.
 
@@ -191,6 +192,12 @@ CREATE TABLE inventaires (
 - Smartphone : bouton « Sortir 1 » sur la ligne, ou balayage de la ligne vers la gauche = sortie d'une portion. PC : bouton « Sortir 1 » sur la ligne.
 - Si la quantité tombe à 0, la denrée quitte la table `congelateur` ; chaque sortie est archivée dans `archives`, pour toujours.
 - Pas de confirmation : l'annulation est toujours possible.
+
+### Sortir une partie d'un paquet (D-028)
+- Fiche produit → « ✂️ Sortir une partie du paquet… » : 100 g, 200 g, 250 g, 500 g (seulement les valeurs plus petites que le paquet) ou « Autre ». Une touche sur une valeur sort tout de suite ; « Annuler » est proposé.
+- Exemple : sachet de frites de 500 g, on sort 200 g → l'historique note 1 paquet de 200 g, il reste **1 paquet de 300 g**, même date de congélation, même congélateur.
+- Plusieurs paquets (3 × 500 g) : un seul est entamé → 2 × 500 g et 1 × 300 g, sur deux lignes.
+- Seulement si le poids du paquet est connu ; sinon, le renseigner d'abord dans « Corriger une erreur ».
 
 ### Historique des sorties
 - Chaque sortie est archivée **pour toujours** : date et heure, produit, catégorie, quantité, date de congélation d'origine, motif (consommé par défaut, jeté en option).

@@ -397,3 +397,83 @@ table.data td.actions .btn { min-height: 36px; padding: 4px 10px; font-size: .85
 .lieu-row { gap: 8px; }
 .lieu-row input { flex: 1; min-width: 0; }
 .lieu-row .btn { min-height: 48px; }
+
+/* ---------- Présentation 2 (D-027) : cartes sobres, couleur réservée à l'urgence ---------- */
+/* Téléphone : barre de couleur à gauche, délai en couleur, le reste en gris. */
+.row.stock-row { box-shadow: 0 1px 2px rgba(16, 24, 40, .05); border: 1px solid var(--line); }
+.row.stock-row::before { content: ''; position: absolute; left: 0; top: 10px; bottom: 10px; width: 4px; border-radius: 0 4px 4px 0; background: var(--line); }
+.row.st-depasse::before { background: var(--red); }
+.row.st-bientot::before { background: var(--orange); }
+.row.st-ok::before { background: var(--green); }
+.row-main { padding: 10px 4px 10px 14px; }
+.row .cat { font-size: 1.15rem; width: 26px; opacity: .9; }
+.row .name { font-weight: 700; font-size: 1.02rem; }
+.row .when { display: block; font-size: .88rem; }
+.row .meta { display: block; font-size: .82rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row-out { background: transparent; border: 1.5px solid var(--line); color: var(--text); }
+.row-out:active { background: var(--green-bg); }
+.section-title { padding: 14px 4px 4px; font-size: .85rem; text-transform: uppercase; letter-spacing: .03em; }
+.section-title .muted { text-transform: none; letter-spacing: 0; }
+.section-action { min-height: 44px; font-size: .85rem; text-transform: none; letter-spacing: 0; }
+
+/* Résumé : trois compteurs, à lire d'un coup d'œil. */
+.resume { padding: 2px 0 6px; }
+.compteurs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 6px; }
+.cpt { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; display: flex; flex-direction: column; }
+.cpt b { font-size: 1.5rem; line-height: 1.1; }
+.cpt span { font-size: .75rem; font-weight: 600; color: var(--muted); }
+.cpt.depasse b { color: var(--red); } .cpt.bientot b { color: var(--orange); } .cpt.ok b { color: var(--green); }
+.cpt.zero b { color: var(--muted); opacity: .6; }
+.resume .small { padding: 0 4px; line-height: 1.5; }
+
+/* PC : quatre tuiles utiles. */
+.tiles.desk { grid-template-columns: repeat(3, 1fr) 1.3fr; gap: 12px; margin-bottom: 16px; }
+.tiles.desk .tile { background: var(--surface); color: var(--text); border: 1px solid var(--line); border-top: 4px solid var(--line); padding: 12px 14px; min-height: 96px; gap: 2px; justify-content: flex-start; }
+.tiles.desk .tile .l { font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.tiles.desk .tile .n { font-size: 2rem; }
+.tiles.desk .tile .d { font-size: .85rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tiles.desk .tile.depasse { border-top-color: var(--red); } .tiles.desk .tile.depasse .n { color: var(--red); }
+.tiles.desk .tile.bientot { border-top-color: var(--orange); } .tiles.desk .tile.bientot .n { color: var(--orange); }
+.tiles.desk .tile.ok { border-top-color: var(--green); } .tiles.desk .tile.ok .n { color: var(--green); }
+.tiles.desk .tile.total { border-top-color: var(--brand); }
+.tiles.desk .tile[aria-pressed="true"] { background: var(--surface-2); border-color: currentColor; }
+.tiles.desk .tile:disabled { opacity: .55; cursor: default; }
+.tiles.desk button.tile:not(:disabled):hover { background: var(--surface-2); }
+.lieux-total { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: .85rem; color: var(--muted); margin-top: 2px; }
+
+/* PC : tableau en lecture, les champs ne se montrent qu'au survol ou à la saisie. */
+table.data td { padding: 6px 10px; }
+table.data tr[class^="st-"] td:first-child { box-shadow: inset 4px 0 var(--line); }
+table.data tr.st-depasse td:first-child { box-shadow: inset 4px 0 var(--red); }
+table.data tr.st-bientot td:first-child { box-shadow: inset 4px 0 var(--orange); }
+table.data tr.st-ok td:first-child { box-shadow: inset 4px 0 var(--green); }
+table.data tbody tr:hover { background: var(--surface-2); }
+table.data input, table.data select { border-color: transparent; background: transparent; min-height: 38px; padding: 4px 8px; }
+table.data tr:hover input, table.data tr:hover select { border-color: var(--line); background: var(--surface); }
+table.data input:focus, table.data select:focus { border-color: var(--brand); background: var(--surface); }
+table.data input::placeholder { color: var(--muted); opacity: .6; }
+table.data input[type="date"]::-webkit-calendar-picker-indicator { opacity: 0; }
+table.data tr:hover input[type="date"]::-webkit-calendar-picker-indicator, table.data input[type="date"]:focus::-webkit-calendar-picker-indicator { opacity: .7; }
+table.data select { -webkit-appearance: none; appearance: none; }
+table.data tr:hover select { -webkit-appearance: auto; appearance: auto; }
+table.data .rest { display: inline-block; font-size: .8rem; font-weight: 700; padding: 3px 10px; border-radius: 999px; white-space: nowrap; }
+table.data .nowrap { white-space: nowrap; }
+table.data td.actions { white-space: nowrap; text-align: right; }
+table.data td.actions .btn { min-height: 38px; padding: 0 12px; font-size: .9rem; }
+
+/* Sortir une partie (fiche produit). */
+.partie { border: 1px dashed var(--line); border-radius: 12px; padding: 8px 10px; }
+.partie .small { margin: 0 0 6px; }
+/* Le vert du balayage ne déborde plus aux coins des cartes. */
+.row-wrap { background: transparent; }
+.row-wrap .swipe-hint { inset: 2px; border-radius: 10px; background: var(--green); }
+/* PC : le nom du produit a la place qu'il faut. */
+table.data td { white-space: nowrap; }
+table.data th { white-space: normal; }
+table.data td:has(> input[data-edit="produit"]) { min-width: 170px; }
+table.data input[data-edit="poids_g"] { width: 72px !important; }
+table.data input[data-edit="quantite"] { width: 56px !important; }
+table.data input[type="date"] { width: 132px; }
+table.data input[data-edit="poids_g"], table.data input[data-edit="quantite"] { text-align: right; }
+table.data th, table.data td { padding-left: 8px; padding-right: 8px; }
+table.data td.actions .btn { padding: 0 10px; }

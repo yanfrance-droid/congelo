@@ -43,7 +43,7 @@ Réponse :
 |---|---|---|---|
 | POST | `/api/items` | `{ produit, categorie_id, quantite=1, congele_le=aujourd'hui, poids_g=null, congelateur_id=premier }` | Ajoute ; si même produit, catégorie, date, poids et congélateur existent déjà, augmente la quantité. `poids_g` : grammes d'un paquet, 1 à 20000, facultatif (400 sinon). `congelateur_id` inconnu ou retiré : 400 |
 | PATCH | `/api/items/:id` | `{ produit?, quantite?, congele_le?, categorie_id?, poids_g?, congelateur_id? }` | Modifie (`poids_g: null` efface le poids). Changer `congelateur_id` = déplacer (libellé « Poulet → Garage ») |
-| POST | `/api/items/:id/sortie` | `{ quantite=1 \| "tout", motif="consommé" }` | Sort et archive (`motif` : `consommé`, `jeté`) |
+| POST | `/api/items/:id/sortie` | `{ quantite=1 \| "tout", motif="consommé" }` ou `{ grammes, motif? }` | Sort et archive (`motif` : `consommé`, `jeté`). Avec `grammes` : sort une partie d'un paquet (D-028), renvoie `{ grammes, reste_g, id }` (`id` = ligne du paquet entamé). 400 si le poids du paquet est inconnu ou si `grammes` ≥ poids du paquet |
 | POST | `/api/items/:id/prolonger` | `{ mois=1 }` | Repousse la date limite |
 | POST | `/api/sorties` | `{ ids: [..], motif }` | « Tout traiter » : sort toute la quantité de chaque produit |
 

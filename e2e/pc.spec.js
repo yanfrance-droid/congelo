@@ -90,3 +90,10 @@ test('congélateur : colonne modifiable dans le tableau, Ctrl+Z', async ({ page 
   await page.keyboard.press('Control+z');
   await expect(tableRow(page, name).getByRole('combobox', { name: 'Congélateur' })).toHaveValue('1');
 });
+
+test('accueil PC : quatre tuiles, le tableau tient dans la largeur', async ({ page }) => {
+  await expect(page.locator('.tiles.desk .tile')).toHaveCount(4);
+  await expect(page.locator('.tile.total')).toContainText('Au congélateur');
+  const deborde = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+  expect(deborde).toBe(false);
+});

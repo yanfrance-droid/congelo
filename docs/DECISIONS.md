@@ -6,6 +6,18 @@ Statuts : Proposée · Acceptée · Remplacée.
 
 ---
 
+## D-028 — Sortir une partie d'un paquet
+- **Date** : 2026-12-12 · **Statut** : Acceptée
+- **Contexte** : on prend souvent 200 g d'un sachet de frites de 500 g ; il faut que le reste soit juste.
+- **Décision** : dans la fiche produit, « Sortir une partie du paquet… » (100 / 200 / 250 / 500 g ou autre), seulement si le poids du paquet est connu. L'historique reçoit 1 paquet du poids sorti ; le paquet restant garde sa date. S'il y avait plusieurs paquets, un seul est entamé et passe sur sa propre ligne. Aucune colonne en plus : `archives.poids_g` porte le poids sorti, les KPI en grammes restent justes.
+- **Conséquences** : « Sortir 1 » et le balayage ne changent pas (1 geste). Annulable comme toute sortie.
+
+## D-027 — Présentation sobre
+- **Date** : 2026-12-12 · **Statut** : Acceptée
+- **Contexte** : l'accueil était jugé « pas joli » : trop de couleurs sur le téléphone, tableau PC hérissé de champs.
+- **Décision** : la couleur est réservée à l'urgence. Téléphone : trois compteurs en haut, cartes blanches avec une barre de couleur à gauche, délai en couleur, portions et lieu en gris, bouton « Sortir 1 » neutre. PC : quatre tuiles (les trois statuts avec le prochain produit concerné, plus « Au congélateur » par congélateur), tableau qui se lit comme un texte ; les champs n'apparaissent qu'au survol ou à la saisie (modification directe gardée).
+- **Conséquences** : aucune fonction retirée ; test e2e « le tableau tient dans la largeur ».
+
 ## D-026 — Plusieurs congélateurs (Cuisine, Garage, Cellier)
 - **Date** : 2026-12-12 · **Statut** : Acceptée · **Modifie** la règle d'or 11 (3 → 4 tables)
 - **Contexte** : le foyer a trois congélateurs ; il faut savoir où est rangé chaque produit.

@@ -162,3 +162,17 @@ test('bilan : sans aucune sortie sur la période, les courses restent affichées
   await expect(page.getByText('articles achetés')).toBeVisible();
   await expect(page.getByText('Pas encore de sorties')).toHaveCount(0);
 });
+
+test('bilan : une période avec seulement des produits introuvables à la vérification les cite', async ({ page }) => {
+  await page.route('**/api/bilan*', async (route) => {
+    const b = await (await route.fetch()).json();
+    const zero = (m) => ({ ...m, mange: 0, jete: 0, absent: 0, gaspillage: null });
+    await route.fulfill({ json: { ...b, ce_mois: zero(b.ce_mois), mois_precedent: null, total: { ...zero(b.total), absent: 2 },
+      mois: b.mois.map(zero), plus_manges: [], plus_jetes: [], duree_moyenne: [],
+      courses: { fois: 0, articles: 0, ranges: 0, plus_achetes: [] } } });
+  });
+  await page.locator('.sidebar').getByRole('button', { name: /Historique/ }).click();
+  await page.getByRole('tab', { name: /Bilan/ }).click();
+  await expect(page.getByText(/2 portions introuvables à la vérification/)).toBeVisible();
+  await expect(page.getByText('Rien à montrer')).toHaveCount(0);
+});

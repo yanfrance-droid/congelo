@@ -105,6 +105,10 @@ function compteursInventaire(cibles, attendus) {
     const actuel = readRow('inventaires', Number(key));
     if (cible === null || attendu === null) {
       // Début de vérification annulé (ou rétabli) : seulement si personne n'a rien compté depuis.
+      // Rétablir un début de vérification : jamais deux vérifications ouvertes en même temps.
+      if (cible && !cible.fin && attendu === null && db().prepare(`SELECT 1 FROM inventaires WHERE fin IS NULL`).get()) {
+        throw new HttpError(409, 'Une autre vérification est déjà en cours : impossible de rétablir celle-ci.');
+      }
       if (!sameRow(actuel, attendu)) throw new HttpError(409, "La vérification a avancé depuis sur un autre appareil : annulation impossible.");
       out[key] = cible;
       continue;
@@ -667,8 +671,15 @@ export function ajouterCourses(device, body = {}) {
   return mutate(device, 'courses', `Courses : ${propres.map((a) => a.produit).join(', ')}`, (ctx) => {
     const ids = [];
     for (const a of propres) {
-      // Déjà sur la liste : rien ne change (proposition automatique).
-      if (db().prepare(`SELECT 1 FROM courses WHERE lower(produit) = lower(?) AND etat IN ${COURSE_ETATS_ACTIFS}`).get(a.produit)) continue;
+      // Déjà sur la liste : rien ne change (proposition automatique), sauf la catégorie du congélateur qui l'emporte sur « Autres ».
+      const existant = db().prepare(`SELECT * FROM courses WHERE lower(produit) = lower(?) AND etat IN ${COURSE_ETATS_ACTIFS}`).get(a.produit);
+      if (existant) {
+        if (existant.categorie_id === null && a.categorie_id !== null) {
+          ctx.touch('courses', existant.id);
+          db().prepare(`UPDATE courses SET categorie_id = ? WHERE id = ?`).run(a.categorie_id, existant.id);
+        }
+        continue;
+      }
       const info = db().prepare(`INSERT INTO courses (produit, categorie_id, quantite, origine, ajoute_le) VALUES (?, ?, 1, ?, ?)`)
         .run(a.produit, a.categorie_id, origine, nowParis());
       ctx.touchNew('courses', Number(info.lastInsertRowid));
@@ -688,8 +699,12 @@ export function ajouterCourse(device, body = {}) {
   return mutate(device, 'courses', `Courses : ${produit}`, (ctx) => {
     if (deja) {
       // Déjà sur la liste : on ajoute à la même ligne (ajout manuel), ou rien (proposition automatique).
+      // Même nom, l'un depuis « Autres », l'autre du congélateur (Beurre, Pain…) : la catégorie du congélateur l'emporte,
+      // pour que l'article soit proposé au rangement.
+      const categorie = deja.categorie_id ?? categorie_id;
+      if (origine === 'manuel' || categorie !== deja.categorie_id) ctx.touch('courses', deja.id);
+      if (categorie !== deja.categorie_id) db().prepare(`UPDATE courses SET categorie_id = ? WHERE id = ?`).run(categorie, deja.id);
       if (origine === 'manuel') {
-        ctx.touch('courses', deja.id);
         db().prepare(`UPDATE courses SET quantite = MIN(99, quantite + ?) WHERE id = ?`).run(quantite, deja.id);
       }
       return { id: deja.id, deja: true };
@@ -904,7 +919,8 @@ export function inventaireVerifier(device, body = {}) {
         ctx.touchNew('archives', Number(db().prepare('SELECT last_insert_rowid() AS id').get().id));
       }
       db().prepare(`UPDATE congelateur SET quantite = ?, verifie_le = ? WHERE id = ?`).run(q, nowParis(), item.id);
-      db().prepare(`UPDATE inventaires SET corriges = corriges + 1, verifies = verifies + ? WHERE id = ?`).run(unDePlus, inv.id);
+      // Un produit compte une fois, vérifié comme corrigé : seulement si la correction est sa première vérification.
+      db().prepare(`UPDATE inventaires SET corriges = corriges + ?, verifies = verifies + ? WHERE id = ?`).run(unDePlus, unDePlus, inv.id);
       return {};
     }
     db().prepare(`UPDATE congelateur SET verifie_le = ? WHERE id = ?`).run(nowParis(), item.id);

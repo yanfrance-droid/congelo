@@ -155,7 +155,7 @@ Pour chaque produit attendu, **une seule touche** :
 - **« ✔ Tout bon »** en bas de chaque catégorie : marque tous les produits restants de la catégorie comme présents, en une touche.
 - **« ＋ Pas dans la liste »** : ajoute un produit trouvé dans le congélateur mais absent de l'appli. Le panneau d'ajout habituel s'ouvre, avec la pastille de date (§4) pour indiquer quand il a été congelé.
 - Les produits vérifiés passent en bas de la liste, grisés : on voit tout de suite ce qu'il reste à contrôler.
-- On peut vérifier **à plusieurs téléphones** en même temps : un produit déjà vérifié ne compte qu'une fois (double touche, ou l'autre téléphone). « Annuler » retire seulement son propre comptage du résumé, jamais celui des autres.
+- On peut vérifier **à plusieurs téléphones** en même temps : un produit déjà vérifié ne compte qu'une fois (double touche, ou l'autre téléphone). « Annuler » retire seulement son propre comptage du résumé, jamais celui des autres. « Corrigés » compte les produits dont la **première** vérification est une correction ; corriger encore un produit déjà vérifié ne le recompte pas. Une seule vérification est ouverte à la fois, même avec « Rétablir ».
 
 ### Fin de l'inventaire
 Résumé en une carte :
@@ -267,6 +267,7 @@ CREATE TABLE inventaires (
   - en sortant le **dernier paquet** d'un produit (consommé, pas jeté), le message propose « 🛒 Courses » : une touche. Avec « Tout sorti », tous les produits finis sont proposés ensemble : une touche les ajoute tous, un seul « Annuler » les retire ;
   - **suggestions** en bas de l'écran Courses : produits consommés au moins 2 fois en 6 mois et finis (« fini »), ou réduits à 1 paquet après au moins 3 consommations (« presque ») ; une suggestion écartée revient au bout d'une semaine (réglage propre au téléphone) ;
   - le **＋** de l'écran Courses : même grille que le congélateur, plus « 🛒 Autres » (lait, pain… hors congélateur). **Une touche ajoute** ; retoucher en ajoute un de plus.
+  - Même nom ajouté depuis « Autres » et depuis le congélateur (Beurre, Pain…) : une seule ligne, avec la catégorie du congélateur, pour qu'il soit proposé au rangement.
   - Un article déjà « à acheter » n'est pas doublé : l'ajout manuel augmente sa quantité, une proposition automatique ne change rien.
 - **Au magasin** : une touche = **dans le caddie** (coché, barré, en bas de la liste) ; retoucher = remis à acheter. **Balayage** vers la gauche = retiré, avec « Annuler ». Barre de progression « 3 / 8 dans le caddie ».
 - **Sans réseau** : la coche s'affiche tout de suite, est gardée sur le téléphone et part dès que le serveur répond (« ⏳ en attente de réseau »). Si le serveur répond mais en erreur (panne, erreur 5xx), la coche est gardée de la même façon, avec un message, et renvoyée à la synchronisation suivante. Une coche sur un article retiré ailleurs entre-temps est abandonnée. Si la base a été **restaurée** (ou remise à zéro) entre la coche et son envoi, la coche est refusée et abandonnée, avec un message : la base change d'identifiant (`base_id` dans `reglages`) à chaque restauration, et chaque coche en attente porte celui de sa base.
@@ -285,7 +286,7 @@ Onglet « 📊 Bilan » de l'Historique (à côté de « 🕘 Sorties »), sur 3
 - **Les plus mangés / les plus jetés** : top 5 en portions (même produit = même nom, sans tenir compte des majuscules). Un produit jeté 2 fois ou plus donne un conseil (« en congeler moins à la fois »).
 - **Temps au congélateur** : durée moyenne entre congélation et sortie des portions mangées, par catégorie (moyenne pondérée par les portions).
 - **Courses** : nombre de fois où les courses ont été terminées (une date de fin = une fois), articles achetés, articles rangés au congélateur, top 5 des achats.
-- Le message « Pas encore de sorties ni de courses » ne s'affiche que s'il n'y a **ni** sortie **ni** achat sur la période : des courses sans sortie restent visibles.
+- Le message « Rien à montrer » ne s'affiche que s'il n'y a **ni** sortie, **ni** portion introuvable à la vérification, **ni** achat sur la période. Les portions introuvables sont citées pour le mois et pour toute la période.
 - Couleurs : bleu / orange (paire lisible par les daltoniens, en clair et en sombre) ; chaque chiffre est aussi écrit, la couleur n'est jamais seule.
 
 ## 7. Base de données (SQLite) — simple et lisible

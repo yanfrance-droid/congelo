@@ -1084,10 +1084,10 @@ async function viewBilan() {
     ? (() => { const d = cm.gaspillage - b.mois_precedent.gaspillage; return d === 0 ? 'comme le mois dernier' : `${d < 0 ? '↓' : '↑'} ${Math.abs(d)} point${Math.abs(d) > 1 ? 's' : ''} par rapport au mois dernier`; })()
     : '';
   // Vide seulement s'il n'y a ni sortie ni courses sur la période (les courses ont leur propre partie).
-  const rien = !b.total.mange && !b.total.jete && !b.courses?.articles;
+  const rien = !b.total.mange && !b.total.jete && !b.total.absent && !b.courses?.articles;
   const conseil = b.plus_jetes[0]?.fois >= 2 ? `<p class="small conseil">💡 ${esc(b.plus_jetes[0].produit)} : jeté ${b.plus_jetes[0].fois} fois. En congeler moins à la fois, ou en plus petites portions ?</p>` : '';
   const c = b.courses;
-  const html = rien ? `<div class="empty"><div class="big">📊</div><p>Pas encore de sorties ni de courses sur ${periode} mois.<br>Le bilan se remplit tout seul au fil des sorties et des courses.</p></div>` : `
+  const html = rien ? `<div class="empty"><div class="big">📊</div><p>Rien à montrer sur ${periode} mois : ni sortie, ni vérification, ni courses.<br>Le bilan se remplit tout seul au fil des sorties et des courses.</p></div>` : `
     <div class="card bilan-card"><h2>Ce mois-ci <span class="muted small">· ${moisLong(cm.mois)}</span></h2>
       <div class="stats">
         <div class="stat"><span class="v">${cm.mange}</span><span class="l"><i class="pastille mange"></i>portions mangées</span></div>
@@ -1100,6 +1100,7 @@ async function viewBilan() {
     <div class="card bilan-card"><h2>Mois par mois <span class="muted small">· ${b.total.gaspillage ?? 0} % jeté sur ${periode} mois</span></h2>
       <div class="legende"><span><i class="pastille mange"></i>Mangé</span><span><i class="pastille jete"></i>Jeté</span><span class="muted">en portions</span></div>
       ${colonnesHtml(b.mois)}
+      ${b.total.absent ? `<p class="small muted">Et ${pluriel(b.total.absent, 'portion')} introuvable${b.total.absent > 1 ? 's' : ''} à la vérification sur ${periode} mois (hors gaspillage).</p>` : ''}
       <div class="bilan-tip" role="status" aria-live="polite" hidden></div>
       <details class="tableau" ${ui.ouverts.has('bilan-tableau') ? 'open' : ''} data-keep="bilan-tableau"><summary class="small plus">Voir les chiffres</summary>
         <table class="table"><thead><tr><th>Mois</th><th>Mangé</th><th>Jeté</th><th>Gaspillage</th></tr></thead><tbody>

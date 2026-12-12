@@ -14,7 +14,9 @@ Rubriques : Ajouté · Modifié · Déprécié · Supprimé · Corrigé · Sécu
 - Vérifier à plusieurs : un produit déjà vérifié (double touche, ou l'autre téléphone) ne compte plus deux fois, et « Annuler » ne retire que son propre comptage, sans effacer celui de l'autre téléphone.
 - Réglages, catégories, congélateurs : « Annuler » ne peut plus écraser un changement fait ensuite sur un autre téléphone (annulation refusée, avec un message).
 - « Tout sorti » propose aussi « 🛒 Courses » pour les produits finis, tous en une touche (et un seul « Annuler »).
-- Bilan : les courses s'affichent même s'il n'y a eu aucune sortie sur la période.
+- Bilan : les courses s'affichent même s'il n'y a eu aucune sortie sur la période ; les portions introuvables à la vérification sont citées sur toute la période.
+- Vérifier : un produit corrigé plusieurs fois ne compte qu'une fois dans « corrigés ». « Rétablir » ne peut plus ouvrir une 2ᵉ vérification en même temps qu'une autre.
+- Courses : « Beurre » ou « Pain » ajoutés depuis « Autres » puis depuis le congélateur restent une seule ligne, avec la catégorie du congélateur (proposée au rangement).
 - Historique : au-delà de 300 sorties, « Voir les sorties plus anciennes » affiche la suite, pour pouvoir « Remettre » une sortie ancienne.
 
 ## [0.3.0] — 2026-12-12

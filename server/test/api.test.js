@@ -872,21 +872,58 @@ test('vérification à plusieurs : chaque produit compte une fois, « Annuler »
   const p2 = (await call('POST', '/api/items', { produit: 'Verif deux', categorie_id: 2, quantite: 3 }, 'I1')).body.id;
   if (!inv()) await call('POST', '/api/inventaire/demarrer', {}, 'I1');
   const depart = inv().verifies;
+  const corrDepart = inv().corriges;
   await call('POST', '/api/inventaire/verifier', { item_id: p1, action: 'present' }, 'I1');
   await call('POST', '/api/inventaire/verifier', { item_id: p2, action: 'present' }, 'I2');
   // Double touche, ou l'autre téléphone sur le même produit : compté une seule fois.
   assert.equal((await call('POST', '/api/inventaire/verifier', { item_id: p1, action: 'present' }, 'I2')).body.deja, true);
   await call('POST', '/api/inventaire/verifier', { item_id: p2, action: 'quantite', quantite: 2 }, 'I2');
   assert.equal(inv().verifies, depart + 2);
-  assert.equal(inv().corriges >= 1, true);
+  assert.equal(inv().corriges, corrDepart, 'déjà vérifié : la correction ne le compte pas une 2e fois');
   // Le premier téléphone annule : seul son comptage est retiré, celui de l'autre reste.
   assert.equal((await call('POST', '/api/undo', {}, 'I1')).status, 200);
   assert.equal(inv().verifies, depart + 1);
   assert.equal(getDb().prepare('SELECT verifie_le FROM congelateur WHERE id = ?').get(p2).verifie_le !== null, true);
   assert.equal((await call('POST', '/api/redo', {}, 'I1')).status, 200);
   assert.equal(inv().verifies, depart + 2);
+  // Corrigé d'abord, puis encore corrigé : un seul produit vérifié, un seul corrigé.
+  const p3 = (await call('POST', '/api/items', { produit: 'Verif trois', categorie_id: 2, quantite: 4 }, 'I1')).body.id;
+  await call('POST', '/api/inventaire/verifier', { item_id: p3, action: 'quantite', quantite: 3 }, 'I1');
+  await call('POST', '/api/inventaire/verifier', { item_id: p3, action: 'quantite', quantite: 2 }, 'I2');
+  assert.equal(inv().verifies, depart + 3);
+  assert.equal(inv().corriges, corrDepart + 1);
   await call('POST', '/api/inventaire/terminer', {}, 'I1');
-  for (const id of [p1, p2]) await call('POST', `/api/items/${id}/sortie`, { quantite: 'tout' }, 'I1');
+  for (const id of [p1, p2, p3]) await call('POST', `/api/items/${id}/sortie`, { quantite: 'tout' }, 'I1');
+});
+
+test('vérification : « Rétablir » un début ne peut pas ouvrir une 2e vérification', async () => {
+  const ouvertes = () => getDb().prepare('SELECT COUNT(*) AS n FROM inventaires WHERE fin IS NULL').get().n;
+  if (ouvertes()) await call('POST', '/api/inventaire/terminer', {}, 'S1');
+  await call('POST', '/api/inventaire/demarrer', {}, 'S1');
+  assert.equal((await call('POST', '/api/undo', {}, 'S1')).status, 200);
+  assert.equal(ouvertes(), 0);
+  await call('POST', '/api/inventaire/demarrer', {}, 'S2');
+  const r = await call('POST', '/api/redo', {}, 'S1');
+  assert.equal(r.status, 409);
+  assert.match(r.body.error, /déjà en cours/);
+  assert.equal(ouvertes(), 1);
+  await call('POST', '/api/inventaire/terminer', {}, 'S2');
+});
+
+test('courses : « Beurre » d\'« Autres » puis du congélateur = une ligne, avec la catégorie du congélateur', async () => {
+  const a = (await call('POST', '/api/courses', { produit: 'Beurre', categorie_id: null }, 'K')).body;
+  const b = (await call('POST', '/api/courses', { produit: 'beurre', categorie_id: 6 }, 'K')).body;
+  assert.equal(b.id, a.id);
+  const l = getDb().prepare('SELECT * FROM courses WHERE id = ?').get(a.id);
+  assert.equal(l.categorie_id, 6, 'proposé au rangement');
+  assert.equal(l.quantite, 2);
+  // Annuler remet la ligne telle qu'elle était (hors congélateur, 1).
+  await call('POST', '/api/undo', {}, 'K');
+  assert.equal(getDb().prepare('SELECT categorie_id FROM courses WHERE id = ?').get(a.id).categorie_id, null);
+  // Ajout groupé (« Tout sorti ») : même règle.
+  await call('POST', '/api/courses', { articles: [{ produit: 'Beurre', categorie_id: 6 }] }, 'K');
+  assert.equal(getDb().prepare('SELECT categorie_id FROM courses WHERE id = ?').get(a.id).categorie_id, 6);
+  await call('POST', `/api/courses/${a.id}/retirer`, {}, 'K');
 });
 
 test('réglages : annuler ne peut pas écraser le choix fait ensuite sur un autre appareil', async () => {

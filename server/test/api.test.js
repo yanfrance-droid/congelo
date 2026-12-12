@@ -482,3 +482,7 @@ test('poids par paquet : facultatif, une ligne par poids, suit la sortie et le r
   assert.equal((await call('POST', '/api/undo', {}, 'Q')).status, 200);
   assert.ok(!(await state('Q')).stock.some((i) => i.id === add.body.id));
 });
+
+test('produits proposés : les frites sont dans les légumes', async () => {
+  assert.ok((await state()).habituels[1].includes('Frites'));
+});

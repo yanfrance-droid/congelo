@@ -8,7 +8,7 @@ export class HttpError extends Error {
 }
 
 export const HABITUELS_DEFAUT = {
-  1: ['Haricots verts', 'Petits pois', 'Épinards', 'Brocolis', 'Poêlée de légumes', 'Carottes', 'Champignons', 'Ratatouille'],
+  1: ['Frites', 'Haricots verts', 'Petits pois', 'Épinards', 'Brocolis', 'Poêlée de légumes', 'Carottes', 'Champignons', 'Ratatouille'],
   2: ['Bolognaise', 'Soupe', 'Lasagnes', 'Hachis parmentier', 'Blanquette', 'Chili con carne', 'Gratin', 'Curry'],
   3: ['Steak haché', 'Poulet', 'Saucisses', 'Côtes de porc', 'Rôti', 'Viande hachée', 'Merguez', 'Escalopes'],
   4: ['Saumon', 'Cabillaud', 'Crevettes', 'Colin', 'Poisson pané', 'Moules', 'Lieu noir', 'Thon'],

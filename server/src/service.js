@@ -152,6 +152,20 @@ function undoInfo(device) {
 
 // ---------- Lecture ----------
 
+/**
+ * Identifiant de la base : change à chaque restauration et remise à zéro. Une coche de courses
+ * gardée sur un téléphone sans réseau porte cet identifiant : si la base a été remplacée entre-temps,
+ * la coche est refusée au lieu de tomber sur un autre article (les numéros repartent de la sauvegarde).
+ */
+export function baseId() {
+  return getReglages().base_id ?? nouvelleBaseId();
+}
+export function nouvelleBaseId() {
+  const v = globalThis.crypto.randomUUID();
+  db().prepare(`INSERT OR REPLACE INTO reglages (cle, valeur) VALUES ('base_id', ?)`).run(v);
+  return v;
+}
+
 export function getReglages() {
   const rows = db().prepare(`SELECT cle, valeur FROM reglages`).all();
   return Object.fromEntries(rows.map((r) => [r.cle, r.valeur]));
@@ -282,6 +296,7 @@ export function state(device, version) {
     sauvegarde: sauvegardeInfo(),
     inventaire: inventaireInfo(),
     courses: coursesInfo(),
+    base_id: baseId(),
   };
 }
 
@@ -524,6 +539,7 @@ export function remiseAZero() {
     const archives = db().prepare('DELETE FROM archives').run().changes;
     db().prepare('DELETE FROM inventaires').run();
     db().prepare('DELETE FROM courses').run();
+    nouvelleBaseId();
     db().prepare('DELETE FROM journal').run();
     return { produits, archives };
   })();
@@ -565,7 +581,7 @@ export function suggestionsCourses(limite = 6) {
 export function coursesInfo() {
   const liste = db().prepare(`SELECT * FROM courses WHERE etat IN ${COURSE_ETATS_ACTIFS}
     ORDER BY CASE etat WHEN 'a_acheter' THEN 0 ELSE 1 END, COALESCE(categorie_id, 99), ajoute_le, id`).all();
-  return { liste, suggestions: suggestionsCourses(), caddie: liste.filter((c) => c.etat === 'caddie').length };
+  return { liste, suggestions: suggestionsCourses(), caddie: liste.filter((c) => c.etat === 'caddie').length, base_id: baseId() };
 }
 
 export function ajouterCourse(device, body = {}) {
@@ -594,6 +610,9 @@ export function ajouterCourse(device, body = {}) {
 
 /** Cocher (dans le caddie) ou décocher, et/ou changer la quantité. Idempotent : peut être renvoyé après une coupure. */
 export function modifierCourse(device, id, body = {}) {
+  if (body.base !== undefined && body.base !== baseId()) {
+    throw new HttpError(409, 'La base a été restaurée depuis : cette coche faite sans réseau a été abandonnée.');
+  }
   const c = courseOrThrow(id);
   const sets = [];
   const vals = [];

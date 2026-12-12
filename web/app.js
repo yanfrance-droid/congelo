@@ -463,7 +463,7 @@ async function ajouterAuxCourses({ produit, categorie_id = null, quantite = 1, o
 async function cocherCourse(id, caddie) {
   vibrate(caddie ? 25 : 10);
   const attente = coursesEnAttente().filter((a) => a.id !== id);
-  attente.push({ id, caddie });
+  attente.push({ id, caddie, base: S.base_id });
   memoriserAttente(attente); // affiché tout de suite, même sans réseau
   if (ui.view === 'courses') viewCourses();
   await envoyerAttente();
@@ -478,10 +478,11 @@ async function envoyerAttente() {
   try {
     for (const a of coursesEnAttente()) {
       try {
-        await api('PATCH', `/api/courses/${a.id}`, { caddie: a.caddie });
+        await api('PATCH', `/api/courses/${a.id}`, { caddie: a.caddie, ...(a.base ? { base: a.base } : {}) });
       } catch (e) {
         if (e.reseau) break; // pas de réseau : la coche reste en attente
-        // Article retiré ou terminé sur un autre téléphone : la coche n'a plus d'objet.
+        // Article retiré ailleurs, ou base restaurée depuis la coche : elle n'a plus d'objet, on l'abandonne.
+        if (/restaurée/.test(e.message)) toast(e.message, null, true);
       }
       memoriserAttente(coursesEnAttente().filter((x) => !(x.id === a.id && x.caddie === a.caddie)));
       envoye = true;
@@ -506,6 +507,7 @@ async function syncCourses(force = false) {
   try { r = await api('GET', '/api/courses'); } catch { return; }
   const sig = JSON.stringify([r.liste, r.suggestions]);
   S.courses = { liste: r.liste, suggestions: r.suggestions, caddie: r.caddie };
+  S.base_id = r.base_id;
   S.undo = r.undo;
   // Rien de nouveau depuis le dernier affichage : on ne touche pas à l'écran.
   // (dernierCourses n'avance qu'à l'affichage : un changement reçu pendant une saisie s'affiche ensuite.)
@@ -666,19 +668,19 @@ function openCourseAdd() {
   });
 }
 
-/** Fin des courses : ce qui va au congélateur est proposé, déjà coché ; une touche range tout. */
+/** Fin des courses : ce qui peut aller au congélateur est proposé, rien n'est coché : l'utilisateur choisit ce qu'il range. */
 function openCoursesFin() {
   const caddie = listeCourses().filter((c) => c.etat === 'caddie');
   if (!caddie.length) return;
   const congelables = caddie.filter((c) => c.categorie_id);
-  const choisis = new Set(congelables.map((c) => c.id));
+  const choisis = new Set(); // rien par défaut : on ne range que ce qu'on a choisi (évite les erreurs de stock)
   let lieu = lieuParDefaut();
   const html = () => `<h2>Fin des courses 🎉</h2>
-    <p class="small muted" style="margin-top:0">${caddie.length} article${caddie.length > 1 ? 's' : ''} dans le caddie.${congelables.length ? ' Rangez au congélateur ce qui y va : congelé aujourd\'hui, rien à saisir.' : ''}</p>
-    ${congelables.length ? `<p class="add-step">À ranger au congélateur</p>
+    <p class="small muted" style="margin-top:0">${caddie.length} article${caddie.length > 1 ? 's' : ''} dans le caddie.${congelables.length ? ' Touchez ce que vous rangez au congélateur : congelé aujourd\'hui, rien à saisir.' : ''}</p>
+    ${congelables.length ? `<p class="add-step">À ranger au congélateur ? <span class="muted">(touchez pour choisir)</span></p>
       <ul class="fin-liste">${congelables.map((c) => `<li><button class="fin-item" data-fin="${c.id}" aria-pressed="${choisis.has(c.id)}">
         <span class="check" aria-hidden="true">${choisis.has(c.id) ? '✓' : ''}</span>${catById(c.categorie_id).icone} ${esc(c.produit)}${c.quantite > 1 ? ` <b>× ${c.quantite}</b>` : ''}</button></li>`).join('')}</ul>
-      ${plusieursLieux() ? `<p class="add-step">Dans quel congélateur ?</p>${lieuChips(lieu, 'finlieu', { tous: false, label: 'Dans quel congélateur' })}` : ''}` : ''}
+      ${plusieursLieux() && choisis.size ? `<p class="add-step">Dans quel congélateur ?</p>${lieuChips(lieu, 'finlieu', { tous: false, label: 'Dans quel congélateur' })}` : ''}` : ''}
     <button class="btn primary wide" data-a="fin">${choisis.size ? `✓ Terminer et ranger ${choisis.size} produit${choisis.size > 1 ? 's' : ''}` : '✓ Terminer les courses'}</button>
     <div class="btn-row" style="margin-top:8px"><button class="btn wide" data-a="close">Pas encore</button></div>`;
   const sheet = openSheet(html());
@@ -1139,7 +1141,7 @@ async function viewReglages() {
   const ligneSauv = (x, source) => {
     const quand = fmtDateTime(source === 'maj' ? x.le : isoFichier(x.fichier));
     return `<div class="field-row"><span class="small"><b>${quand}</b> · ${fmtTaille(x.taille_octets)}
-      ${x.meta ? `<br><span class="muted">${x.meta.produits_au_congelateur} produits, ${x.meta.archives} archives${x.meta.nom_origine ? ` · ${esc(x.meta.nom_origine)}` : ''}</span>` : ''}</span>
+      ${x.meta ? `<br><span class="muted">${x.meta.produits_au_congelateur} produits, ${x.meta.archives} archives${x.meta.courses ? `, ${x.meta.courses} article${x.meta.courses > 1 ? 's' : ''} de courses` : ''}${x.meta.nom_origine ? ` · ${esc(x.meta.nom_origine)}` : ''}</span>` : ''}</span>
       <button class="btn" data-restore-backup="${esc(x.fichier)}" data-source="${source}" data-quand="${esc(quand)}">Restaurer</button></div>`;
   };
   const groupeSauv = (titre, items, source, aide = '') => (items.length ? `<h3>${titre} <span class="muted small">(${items.length})</span></h3>

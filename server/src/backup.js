@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 import Database from 'better-sqlite3';
 import { Cron } from 'croner';
 import { getDb, getDbPath, openDb, closeDb, migrate } from './db.js';
-import { getReglages, HttpError, entretien, entretienDu, infoBase, remiseAZero } from './service.js';
+import { getReglages, HttpError, entretien, entretienDu, infoBase, remiseAZero, nouvelleBaseId } from './service.js';
 import { decrypt } from './crypto.js';
 import { nowParis } from '../../web/logic.js';
 
@@ -148,6 +148,7 @@ async function createSnapshot() {
       date: nowParis(),
       produits_au_congelateur: check.prepare('SELECT COUNT(*) AS n FROM congelateur').get().n,
       archives: check.prepare('SELECT COUNT(*) AS n FROM archives').get().n,
+      courses: compterCourses(check),
     };
     const gz = zlib.gzipSync(fs.readFileSync(tmpDb), { level: 9 });
     meta.sha256 = crypto.createHash('sha256').update(gz).digest('hex');
@@ -269,6 +270,12 @@ export async function copiePourOrdinateur() {
   }
 }
 
+/** Articles de la liste de courses (à acheter ou dans le caddie) ; null pour une base d'avant la liste. */
+function compterCourses(base) {
+  const existe = base.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'courses'`).get();
+  return existe ? base.prepare(`SELECT COUNT(*) AS n FROM courses WHERE etat IN ('a_acheter', 'caddie')`).get().n : null;
+}
+
 const SQLITE_ENTETE = Buffer.from('SQLite format 3\0');
 const IMPORT_MAX = 500 * 1024 * 1024;
 
@@ -300,6 +307,7 @@ export function importerCopie(contenu, nomOrigine = '') {
         version: null, date: nowParis(), importe: true, nom_origine: String(nomOrigine).slice(0, 120) || null,
         produits_au_congelateur: check.prepare('SELECT COUNT(*) AS n FROM congelateur').get().n,
         archives: check.prepare('SELECT COUNT(*) AS n FROM archives').get().n,
+        courses: compterCourses(check),
       };
     } finally {
       check.close();
@@ -378,6 +386,7 @@ export async function restoreBackup({ source, fichier }) {
   for (const ext of ['-wal', '-shm']) fs.rmSync(dbPath + ext, { force: true });
   fs.renameSync(candidate, dbPath);
   openDb(dbPath);
+  nouvelleBaseId(); // les coches de courses gardées hors réseau visaient l'ancienne base : elles seront refusées
   getDb().prepare(`INSERT INTO journal_sauvegardes (le, declenchement, destination, fichier, resultat)
     VALUES (?, 'restauration', ?, ?, 'ok')`).run(nowParis(), source, fichier);
   schedule();

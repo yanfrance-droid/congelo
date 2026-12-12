@@ -885,3 +885,27 @@ test('courses : proposition au dernier paquet sorti, suggestions d\'après la co
   assert.equal(r.body.reste, 0);
   for (const c of (await state('S')).courses.liste) await call('POST', `/api/courses/${c.id}/retirer`, {}, 'S');
 });
+
+test('restauration : une coche de courses faite sans réseau avant la restauration est refusée ; manifeste avec les courses', async () => {
+  const id = (await call('POST', '/api/courses', { produit: 'Coche restau', categorie_id: null }, 'R')).body.id;
+  const base = (await call('GET', '/api/courses', undefined, 'R')).body.base_id;
+  assert.ok(base);
+  await call('PUT', '/api/reglages', { sauvegarde: { local_actif: true, local_conservation: 30 } });
+  const b = (await call('POST', '/api/sauvegardes/maintenant', {})).body;
+  assert.equal(b.local, 'ok');
+  const meta = (await call('GET', '/api/sauvegardes')).body.local.find((x) => x.fichier === b.fichier).meta;
+  assert.ok(meta.courses >= 1, 'le manifeste compte les articles de courses');
+  // Restauration : la base change d'identifiant.
+  assert.equal((await call('POST', '/api/sauvegardes/restaurer', { source: 'local', fichier: b.fichier })).status, 200);
+  const base2 = (await call('GET', '/api/courses', undefined, 'R')).body.base_id;
+  assert.notEqual(base2, base);
+  // La coche gardée sur le téléphone (ancienne base) arrive : refusée, rien ne change.
+  const r = await call('PATCH', `/api/courses/${id}`, { caddie: true, base }, 'R');
+  assert.equal(r.status, 409);
+  assert.match(r.body.error, /restaurée/);
+  assert.equal((await call('GET', '/api/courses')).body.liste.find((c) => c.id === id).etat, 'a_acheter');
+  // Une coche faite sur la base actuelle passe ; une coche sans identifiant (ancienne version) aussi.
+  assert.equal((await call('PATCH', `/api/courses/${id}`, { caddie: true, base: base2 }, 'R')).status, 200);
+  assert.equal((await call('PATCH', `/api/courses/${id}`, { caddie: false }, 'R')).status, 200);
+  await call('POST', `/api/courses/${id}/retirer`, {}, 'R');
+});

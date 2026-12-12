@@ -7,6 +7,9 @@ Rubriques : Ajouté · Modifié · Déprécié · Supprimé · Corrigé · Sécu
 
 ## [Non publié]
 
+### Corrigé
+- Une coche de courses faite sans réseau n'est plus appliquée si la base a été restaurée entre-temps : elle est abandonnée avec un message.
+
 ### Ajouté
 - **Liste de courses** (onglet « Courses ») :
   - Ajout en une touche, depuis la même grille que le congélateur ou « Autres » (lait, pain…).
@@ -17,6 +20,8 @@ Rubriques : Ajouté · Modifié · Déprécié · Supprimé · Corrigé · Sécu
   - Sur PC : liste à cocher, quantités modifiables, ajout au clavier, impression.
 
 ### Modifié
+- Fin des courses : rien n'est coché d'avance pour le rangement au congélateur, on touche ce qu'on range.
+- Liste des sauvegardes : le nombre d'articles de la liste de courses est indiqué.
 - Barre du bas : « Courses » remplace « Vérifier », désormais dans la zone pouce de l'écran Stock (toujours dans la barre latérale sur PC).
 
 ### Ajouté

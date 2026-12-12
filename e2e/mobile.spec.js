@@ -614,6 +614,10 @@ test('courses : « Terminer » range au congélateur ce qui y va, en une touche'
   for (const id of [r1.id, r2.id]) await page.locator(`[data-course="${id}"]`).click();
   await page.locator('#dock').getByRole('button', { name: /Terminer les courses/ }).click();
   await expect(sheet(page).locator('.fin-item')).toHaveCount(1); // le lait ne va pas au congélateur
+  // Rien n'est coché d'avance : c'est l'utilisateur qui choisit ce qu'il range.
+  await expect(sheet(page).locator('.fin-item')).toHaveAttribute('aria-pressed', 'false');
+  await expect(sheet(page).getByRole('button', { name: '✓ Terminer les courses' })).toBeVisible();
+  await sheet(page).locator('.fin-item').click();
   await expect(sheet(page).locator('.fin-item')).toHaveAttribute('aria-pressed', 'true');
   await sheet(page).getByRole('button', { name: 'Terminer et ranger 1 produit' }).click();
   await expect(toast(page)).toContainText('Courses terminées : 1 produit rangé');
@@ -646,6 +650,26 @@ test('courses : le dernier paquet sorti propose « 🛒 Courses » ; les coches 
   // Elle est bien arrivée sur le serveur.
   const l = await (await page.request.get('/api/courses')).json();
   expect(l.liste.find((c) => c.produit === name).etat).toBe('caddie');
+});
+
+test('courses : une coche faite sans réseau est abandonnée si la base a été restaurée entre-temps', async ({ page, context }, info) => {
+  const name = unique(info, 'Avant restau');
+  const H = { 'x-device-id': 'e2e-restau' };
+  await page.request.post('/api/courses', { headers: H, data: { produit: name } });
+  const b = await (await page.request.post('/api/sauvegardes/maintenant', { headers: H, data: {} })).json();
+  await nav(page, 'Courses');
+  await expect(courseRow(page, name)).toHaveCount(1, { timeout: 8_000 }); // arrivé par la synchronisation
+  await context.setOffline(true);
+  await courseRow(page, name).click(); // gardée sur le téléphone
+  await expect(page.locator('.courses-resume')).toContainText('en attente de réseau');
+  // Pendant ce temps, quelqu'un restaure une sauvegarde depuis un autre appareil.
+  expect((await page.request.post('/api/sauvegardes/restaurer', { headers: H, data: { source: 'local', fichier: b.fichier } })).status()).toBe(200);
+  await context.setOffline(false);
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect(toast(page)).toContainText('restaurée', { timeout: 10_000 });
+  await expect(page.locator('.courses-resume')).not.toContainText('en attente');
+  const l = await (await page.request.get('/api/courses')).json();
+  expect(l.liste.find((c) => c.produit === name).etat).toBe('a_acheter'); // la coche n'a pas été appliquée
 });
 
 test('courses : synchronisation entre deux téléphones, sans gêner une saisie', async ({ page, browser }, info) => {

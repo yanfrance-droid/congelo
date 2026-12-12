@@ -6,6 +6,11 @@ Statuts : Proposée · Acceptée · Remplacée.
 
 ---
 
+## D-033 — Fin des courses sans coche par défaut ; coches hors réseau et restauration
+- **Date** : 2026-12-12 · **Statut** : Acceptée
+- **Contexte** : à la fin des courses, les surgelés étaient cochés d'avance pour le rangement ; une coche gardée hors réseau pouvait tomber sur un autre article si la base était restaurée avant son envoi (les numéros repartent de la sauvegarde).
+- **Décision** : rien n'est coché d'avance, l'utilisateur choisit ce qu'il range (une touche de plus par produit, mais pas d'erreur de stock). La base porte un identifiant (`reglages.base_id`) renouvelé à chaque restauration et remise à zéro ; chaque coche en attente le transporte, le serveur refuse (409) une coche faite sur une autre base. Le manifeste des sauvegardes compte les articles de courses.
+
 ## D-032 — Liste de courses reliée au congélateur
 - **Date** : 2026-12-12 · **Statut** : Acceptée
 - **Contexte** : le foyer veut une liste de courses « pratique et sympa ». Congélo sait déjà ce qui manque au congélateur.

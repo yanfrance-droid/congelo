@@ -87,9 +87,9 @@ Toutes ces actions s'annulent. Annuler la création d'un congélateur qui contie
 
 | Méthode | Route | Corps | Effet |
 |---|---|---|---|
-| GET | `/api/courses` | — | `{ liste, suggestions, caddie, undo }` — léger, pour la synchronisation toutes les 5 s. `liste` : articles `a_acheter` puis `caddie` ; `suggestions` : `{ produit, categorie_id, raison: "fini" \| "presque", consommations }` |
+| GET | `/api/courses` | — | `{ liste, suggestions, caddie, base_id, undo }` — léger, pour la synchronisation toutes les 5 s. `liste` : articles `a_acheter` puis `caddie` ; `suggestions` : `{ produit, categorie_id, raison: "fini" \| "presque", consommations }` |
 | POST | `/api/courses` | `{ produit, categorie_id?: number \| null, quantite?, origine?: "manuel" \| "dernier" \| "suggestion" }` | Ajoute ; déjà « à acheter » : quantité ajoutée (manuel) ou rien (`deja: true`). `categorie_id` null = hors congélateur |
-| PATCH | `/api/courses/:id` | `{ caddie?: boolean, quantite? }` | Coche / décoche (idempotent : peut être renvoyé après une coupure), change la quantité. 404 si l'article n'est plus sur la liste |
+| PATCH | `/api/courses/:id` | `{ caddie?: boolean, quantite?, base? }` | Coche / décoche (idempotent : peut être renvoyé après une coupure), change la quantité. 404 si l'article n'est plus sur la liste ; 409 si `base` (identifiant de base au moment de la coche) ne correspond plus : la base a été restaurée depuis |
 | POST | `/api/courses/:id/retirer` | — | Retire (état `retire`, la ligne reste) |
 | POST | `/api/courses/terminer` | `{ ranger: [id…], congelateur_id? }` | Caddie → acheté ; les articles de `ranger` (avec catégorie) entrent au congélateur, congelés aujourd'hui. 400 si caddie vide ou article non rangeable. Une seule action à annuler |
 

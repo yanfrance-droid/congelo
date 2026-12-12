@@ -1,7 +1,7 @@
 // Opérations métier. Toute modification passe par mutate() : elle est journalisée et annulable.
 import fs from 'node:fs';
 import { getDb, getDbPath } from './db.js';
-import { enrichir, todayParis, nowParis, addMonths, daysBetween } from '../../web/logic.js';
+import { enrichir, dureeConservation, todayParis, nowParis, addMonths, daysBetween } from '../../web/logic.js';
 
 export class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -189,7 +189,10 @@ export function stock() {
   const seuil = Number(getReglages().seuil_alerte_jours ?? 30);
   const cats = Object.fromEntries(categories().map((c) => [c.id, c]));
   return db().prepare(`SELECT * FROM congelateur`).all()
-    .map((i) => enrichir(i, cats[i.categorie_id].duree_mois, today, seuil))
+    .map((i) => {
+      const d = dureeConservation(i.produit, i.categorie_id, cats[i.categorie_id].duree_mois); // durée du produit, sinon de la catégorie
+      return { ...enrichir(i, d.mois, today, seuil), duree_source: d.source, duree_fourchette: d.fourchette };
+    })
     .sort((a, b) => a.date_limite.localeCompare(b.date_limite) || a.produit.localeCompare(b.produit, 'fr'));
 }
 

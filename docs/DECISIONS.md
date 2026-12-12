@@ -6,6 +6,13 @@ Statuts : Proposée · Acceptée · Remplacée.
 
 ---
 
+## D-029 — Durées conseillées par produit, avec sources
+- **Date** : 2026-12-12 · **Statut** : Acceptée
+- **Contexte** : « on ne sait pas combien de temps conserver, c'est pour ça que je voulais une appli ». Une durée par catégorie est trop grossière (steak haché 3 mois, rôti 6 mois, saumon 2 mois, cabillaud 6 mois).
+- **Décision** : table `DUREES_PRODUITS` dans `web/logic.js` (partagée serveur / interface), remplie d'après des sources publiques : [FoodSafety.gov](https://www.foodsafety.gov/food-safety-charts/cold-food-storage-charts) (gouvernement des États-Unis, revu le 19/09/2023) pour viandes, volailles, poissons, fruits de mer, soupes, pizza, quiche, nuggets ; [UFC-Que Choisir](https://www.quechoisir.org/conseils-conservation-des-aliments-quand-faut-il-les-jeter-n9595) (02/06/2021) pour beurre, fromage râpé, pain. Valeur basse de la fourchette (6 mois pour « 4 à 12 mois »). Reconnaissance par le début du nom, sans accents ni pluriel ; le nom le plus précis gagne ; seulement dans la catégorie prévue (un « Saumon » en Plats préparés est un plat cuisiné). Rien à saisir : la durée s'affiche dès le choix du produit.
+- **Écartés** : sources françaises officielles (ANSES, ministères) sans tableau par aliment ; valeurs de Que Choisir pour les produits industriels (18 à 24 mois) qui concernent les surgelés du commerce, dont la date est sur le paquet. Produits sans source fiable (frites, glace, pâte à tarte, herbes, gâteaux…) : durée de leur catégorie.
+- **Conséquences** : pas de changement de base ; les vues SQL `vue_congelateur` gardent la durée de la catégorie (lecture directe seulement), l'appli et les CSV utilisent la durée du produit. Durées pour la qualité : à −18 °C l'aliment reste sain au-delà.
+
 ## D-028 — Sortir une partie d'un paquet
 - **Date** : 2026-12-12 · **Statut** : Acceptée
 - **Contexte** : on prend souvent 200 g d'un sachet de frites de 500 g ; il faut que le reste soit juste.

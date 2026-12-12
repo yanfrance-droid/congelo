@@ -1,5 +1,5 @@
 // Congélo — interface (smartphone d'abord, PC ensuite). Aucune dépendance.
-import { texteRestant, todayParis, addMonths, portions, STATUTS, dureeTexte, poidsTexte, portionsPoids, POIDS_RAPIDES } from './logic.js';
+import { texteRestant, todayParis, addMonths, portions, STATUTS, dureeTexte, poidsTexte, portionsPoids, POIDS_RAPIDES, dureeConservation, DUREES_PRODUITS, SOURCES_DUREES } from './logic.js';
 
 // ---------- Utilitaires ----------
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -182,6 +182,16 @@ const undoChip = () => (S.undo.canUndo ? `<button class="undo-chip" data-action=
 
 // ---------- Rendu général ----------
 function catById(id) { return S.categories.find((c) => c.id === id); }
+
+/** « Se garde 3 mois » + d'où vient la durée (D-029). */
+function gardeTexte(produit, categorieId) {
+  const c = catById(categorieId);
+  const d = dureeConservation(produit, categorieId, c.duree_mois);
+  const mois = d.mois === 12 ? '1 an' : `${d.mois} mois`;
+  return d.source
+    ? `Se garde ${mois} au congélateur <span class="muted">· conseil ${esc(SOURCES_DUREES[d.source].nom.split(' (')[0])}</span>`
+    : `Se garde ${mois} au congélateur <span class="muted">· durée des ${esc(c.nom.toLowerCase())}</span>`;
+}
 
 // ---------- Congélateurs (D-026) ----------
 // Avec un seul congélateur, l'appli n'en parle pas : rien ne change par rapport à avant.
@@ -443,6 +453,7 @@ function openAdd({ inventaire = false, etat = {} } = {}) {
       <button class="date-pill ${ui.addDate ? 'other' : ''}" data-a="date">${dateLabel()}</button>
     </div>
     ${plusieursLieux() ? `<p class="add-step">5. Dans quel congélateur ?</p>${lieuChips(lieu, 'addlieu', { tous: false, label: 'Dans quel congélateur' })}` : ''}
+    ${sel ? `<p class="small garde">⏱ ${gardeTexte(sel, cat)}</p>` : ''}
     <button class="btn primary wide add-go" data-a="go" ${sel ? '' : 'disabled'}>${sel ? goTexte() : 'Choisissez un produit'}</button>
     <div class="btn-row" style="margin-top:8px"><button class="btn wide" data-a="close">Terminé</button></div>`;
 
@@ -555,6 +566,7 @@ function openItem(id) {
     <p class="facts"><b>${portionsPoids(i.quantite, i.poids_g)}</b> · à manger avant le <b>${fmtDate(i.date_limite)}</b>
       <br><span class="when ${i.statut}">${texteRestant(i.jours_restants)}</span>${i.prolongation_mois ? ` · <span class="muted">déjà gardé ${i.prolongation_mois} mois de plus</span>` : ''}
       <br><span class="muted small">Congelé le ${fmtDate(i.congele_le)} · ${esc(c.nom)}</span>
+      <br><span class="small">⏱ ${gardeTexte(i.produit, i.categorie_id)}${i.duree_fourchette ? ` <span class="muted">(${esc(i.duree_fourchette)})</span>` : ''}</span>
       ${plusieursLieux() ? `<br>📍 Rangé dans : <b>${esc(lieuNom(i.congelateur_id))}</b>` : ''}</p>
     <details class="field"><summary class="small" style="min-height:48px;display:flex;align-items:center">✏️ Corriger une erreur (nom, catégorie, date, portions, poids)</summary>
       <div class="field"><label for="ed-nom">Nom</label><input type="text" id="ed-nom" value="${esc(i.produit)}" maxlength="60"></div>
@@ -832,8 +844,13 @@ async function viewReglages() {
       <p class="muted small">Auto : comme le réglage du téléphone.</p></div>
 
     <div class="card"><h2>Conservation</h2>
-      <p class="muted small" style="margin-top:0">Combien de mois chaque catégorie se garde au congélateur. La date « à manger avant » se calcule toute seule.</p>
+      <p class="muted small" style="margin-top:0">La date « à manger avant » se calcule toute seule. Les produits courants ont leur propre durée conseillée (liste ci-dessous) ; les autres prennent la durée de leur catégorie.</p>
       ${r.categories.map((c) => `<div class="field-row"><span>${c.icone} ${esc(c.nom)}</span><span class="unit"><input type="number" min="1" max="36" value="${c.duree_mois}" data-duree="${c.id}" style="width:80px" aria-label="Durée ${esc(c.nom)} en mois"> mois</span></div>`).join('')}
+      <details class="durees" ${keep('durees')}><summary class="small">Durées conseillées par produit, et leurs sources</summary>
+        <p class="small muted">Durées pour garder le goût et la texture : à −18 °C, un aliment reste sain au-delà. Valeur basse de la fourchette de la source. Un produit acheté surgelé : suivre la date du paquet.</p>
+        <table class="durees-table"><tbody>${DUREES_PRODUITS.filter(([, mois]) => mois).map(([noms, mois, cats, src, fourchette]) => `<tr><td>${esc(noms.slice(0, 3).join(', ').replace(/^./, (x) => x.toUpperCase()))}${noms.length > 3 ? '…' : ''}</td><td><b>${mois === 12 ? '1 an' : `${mois} mois`}</b></td><td class="muted">${esc(fourchette)}</td></tr>`).join('')}</tbody></table>
+        <p class="small">Sources : ${Object.values(SOURCES_DUREES).map((x) => `<a href="${x.url}" target="_blank" rel="noopener">${esc(x.nom)}</a>`).join(' · ')}</p>
+      </details>
       <div class="field-row"><span>Classer en « ${STATUTS.bientot} » quand il reste moins de</span><span class="unit"><input type="number" id="seuil" min="1" max="180" value="${r.seuil_alerte_jours}" style="width:80px" aria-label="Seuil Bientôt en jours"> jours</span></div>
       <div class="field-row"><span>Rappeler de vérifier le congélateur tous les <span class="muted small">(0 = jamais)</span></span><span class="unit"><input type="number" id="rappel" min="0" max="12" value="${r.inventaire_rappel_mois}" style="width:80px" aria-label="Rappel de vérification en mois"> mois</span></div>
       <button class="btn primary wide" data-action="save-alertes" style="margin-top:10px">Enregistrer</button></div>

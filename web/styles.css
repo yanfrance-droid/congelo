@@ -477,3 +477,11 @@ table.data input[type="date"] { width: 132px; }
 table.data input[data-edit="poids_g"], table.data input[data-edit="quantite"] { text-align: right; }
 table.data th, table.data td { padding-left: 8px; padding-right: 8px; }
 table.data td.actions .btn { padding: 0 10px; }
+
+/* Durées conseillées par produit (D-029) */
+.garde { margin: 10px 2px 6px; text-align: center; }
+details.durees { margin: 8px 0; }
+details.durees summary { min-height: 48px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
+.durees-table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+.durees-table td { padding: 4px 6px 4px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+.durees-table td:nth-child(2) { white-space: nowrap; }

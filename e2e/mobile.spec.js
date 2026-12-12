@@ -487,3 +487,16 @@ test('sortir une partie : 200 g d\'un sachet de 500 g, il reste 300 g, puis « A
   await row(page, sans).click();
   await expect(sheet(page).getByRole('button', { name: /Sortir une partie/ })).toHaveCount(0);
 });
+
+test('durée conseillée : affichée dès le choix du produit, sans rien saisir', async ({ page }) => {
+  await page.getByRole('button', { name: 'Ajouter un produit' }).click();
+  await sheet(page).locator('.cat-tab', { hasText: 'Viandes' }).click();
+  await sheet(page).locator('[data-p="Steak haché"]').click();
+  await expect(sheet(page).locator('.garde')).toContainText('Se garde 3 mois au congélateur');
+  await expect(sheet(page).locator('.garde')).toContainText('FoodSafety.gov');
+  await sheet(page).locator('.cat-tab', { hasText: 'Légumes' }).click();
+  await sheet(page).getByRole('textbox', { name: 'Autre produit' }).fill('Frites maison');
+  await sheet(page).getByRole('button', { name: 'Choisir', exact: true }).click();
+  await expect(sheet(page).locator('.garde')).toContainText('durée des légumes'); // pas de source : durée de la catégorie
+  await sheet(page).getByRole('button', { name: 'Terminé' }).click();
+});

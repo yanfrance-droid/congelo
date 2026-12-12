@@ -630,3 +630,34 @@ test('sortir une partie : 200 g d\'un sachet de 500 g, il en reste 300 g', async
   assert.equal((await call('POST', `/api/items/${b.body.id}/sortie`, { grammes: 500 }, 'Q')).status, 400);
   assert.equal((await call('POST', `/api/items/${b.body.id}/sortie`, { grammes: 'abc' }, 'Q')).status, 400);
 });
+
+test('durées conseillées par produit : appliquées seules, dans la bonne catégorie, sources citées', async () => {
+  // Logique partagée
+  assert.equal(logic.dureeProduit('Steak haché', 3).mois, 3);
+  assert.equal(logic.dureeProduit('Steaks hachés', 3).mois, 3, 'pluriel reconnu');
+  assert.equal(logic.dureeProduit('Poulet entier', 3).mois, 12, 'le nom le plus précis gagne');
+  assert.equal(logic.dureeProduit('Poulet', 3).mois, 9);
+  assert.equal(logic.dureeProduit('Saumon', 4).mois, 2);
+  assert.equal(logic.dureeProduit('Saumon', 2), null, 'un saumon cuisiné (Plats préparés) garde la durée des plats');
+  assert.equal(logic.dureeProduit('Pain', 6).mois, 1);
+  assert.equal(logic.dureeProduit('Pains au chocolat', 6), null, "une viennoiserie n'est pas du pain");
+  assert.equal(logic.dureeProduit('Frites', 1), null, 'inconnu : durée de la catégorie');
+  for (const [, mois, cats, src] of logic.DUREES_PRODUITS) {
+    if (mois === null) continue;
+    assert.ok(logic.SOURCES_DUREES[src]?.url.startsWith('https://'), `source citée pour ${mois} mois`);
+    assert.ok(cats.length && cats.every((c) => c >= 1 && c <= 6));
+  }
+
+  // API : la date limite suit la durée du produit, sans rien saisir.
+  const today = logic.todayParis();
+  const a = await call('POST', '/api/items', { produit: 'Steak haché', categorie_id: 3 }, 'D');
+  const b = await call('POST', '/api/items', { produit: 'Frites durée', categorie_id: 1 }, 'D');
+  const s = await state('D');
+  const steak = s.stock.find((i) => i.id === a.body.id);
+  assert.equal(steak.duree_mois, 3);
+  assert.equal(steak.duree_source, 'foodsafety');
+  assert.equal(steak.date_limite, logic.dateLimite(today, 3));
+  const frites = s.stock.find((i) => i.id === b.body.id);
+  assert.equal(frites.duree_mois, s.categories.find((c) => c.id === 1).duree_mois);
+  assert.equal(frites.duree_source, null);
+});

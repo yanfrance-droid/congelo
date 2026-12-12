@@ -8,6 +8,7 @@ Rubriques : Ajouté · Modifié · Déprécié · Supprimé · Corrigé · Sécu
 ## [Non publié]
 
 ### Ajouté
+- Durées conseillées par produit, d'après des sources fiables (FoodSafety.gov, UFC-Que Choisir) : steak haché 3 mois, poulet 9 mois, saumon 2 mois, cabillaud 6 mois, pain 1 mois… Rien à saisir : la durée s'affiche dès le choix du produit et dans sa fiche ; liste et sources dans Réglages → Conservation.
 - Fiche produit : « Sortir une partie du paquet… » (ex. 200 g d'un sachet de 500 g : il en reste 300 g, avec la même date).
 - Nouvelle présentation : sur le téléphone, trois compteurs en haut et des cartes plus sobres (barre de couleur selon l'urgence) ; sur PC, quatre tuiles utiles et un tableau qui se lit comme un texte (les champs apparaissent au survol).
 - Plusieurs congélateurs : Cuisine, Garage et Cellier. Chaque produit affiche où il est rangé ; choix du congélateur à l'ajout (le dernier utilisé est déjà choisi), filtre, « Déplacer vers… », Vérifier un congélateur à la fois, colonne dans l'historique, le tableau PC et les exports CSV. Réglages → Mes congélateurs pour en ajouter, renommer ou retirer. Les produits déjà saisis sont rangés dans Cuisine.

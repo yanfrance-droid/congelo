@@ -41,6 +41,34 @@ Desserts et Divers sont ajoutées par la migration 003 (D-024). Divers accueille
 Dans le panneau d'ajout, les 6 catégories s'affichent en 2 lignes de 3 ; pendant la vérification, en une ligne de 6.
 
 Les durées sont modifiables dans les réglages. Une modification **recalcule** la date limite de toutes les denrées en stock.
+
+### Durées conseillées par produit (D-029)
+L'appli connaît la durée des produits courants ; elle passe **avant** celle de la catégorie. Rien à saisir : la durée s'affiche dès le choix du produit (« ⏱ Se garde 3 mois au congélateur · conseil FoodSafety.gov ») et dans la fiche produit. Liste complète et sources : Réglages → Conservation → « Durées conseillées par produit ».
+
+| Produits (début du nom) | Durée | Source (fourchette) |
+|---|---|---|
+| Steak haché, viande hachée, boulettes | 3 mois | FoodSafety.gov (3 à 4 mois) |
+| Poulet, dinde, pintade entiers | 1 an | FoodSafety.gov (1 an) |
+| Poulet, dinde, canard en morceaux | 9 mois | FoodSafety.gov (9 mois) |
+| Steak, côte de bœuf, rôti, côtes de porc, escalopes, gigot | 6 mois | FoodSafety.gov (4 à 12 mois) |
+| Saucisses, merguez, chipolatas ; lardons, bacon ; jambon | 1 mois | FoodSafety.gov (1 à 2 mois) |
+| Saumon, thon, maquereau, sardine, truite (poissons gras) | 2 mois | FoodSafety.gov (2 à 3 mois) |
+| Cabillaud, sole, églefin, flétan (poissons maigres) | 6 mois | FoodSafety.gov (6 à 8 mois) |
+| Colin, lieu, merlu | 4 mois | FoodSafety.gov (4 à 8 mois) |
+| Crevettes, gambas, calamars | 6 mois | FoodSafety.gov (6 à 18 mois) |
+| Moules, Saint-Jacques, huîtres (décortiquées) | 3 mois | FoodSafety.gov (3 à 4 mois) |
+| Crabe, homard | 2 mois | FoodSafety.gov (2 à 4 mois) |
+| Soupe, velouté ; quiche | 2 mois | FoodSafety.gov (2 à 3 mois) |
+| Pizza ; nuggets, cordons bleus | 1 mois | FoodSafety.gov (1 à 2 / 1 à 3 mois) |
+| Beurre (doux) / beurre salé | 3 mois / 12 mois | UFC-Que Choisir |
+| Gruyère, emmental, comté (râpés ou non) | 6 mois | UFC-Que Choisir |
+| Pain, baguette (pas les viennoiseries) | 1 mois | UFC-Que Choisir |
+
+- Règle : **valeur basse** de la fourchette de la source (6 mois pour « 4 à 12 mois »).
+- Une durée ne vaut que dans sa catégorie : « Saumon » en Plats préparés prend la durée des plats préparés.
+- Ce sont des durées de **qualité** (goût, texture) : à −18 °C, un aliment reste sain au-delà (FoodSafety.gov). Pour un produit acheté surgelé, la date du paquet prime.
+- Produits sans source fiable (frites, légumes, glace, gâteaux, pâte à tarte, herbes, plats cuisinés maison…) : durée de leur catégorie.
+- Les vues SQL (`vue_congelateur`) gardent la durée de la catégorie ; l'appli et les exports utilisent la durée du produit.
 Les fourchettes sont indicatives et à revérifier auprès de sources officielles (ANSES, fabricants).
 
 ## 3. Statut d'alerte

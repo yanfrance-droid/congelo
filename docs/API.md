@@ -94,7 +94,7 @@ Toutes ces actions s'annulent. Annuler la création d'un congélateur qui contie
 
 | Méthode | Route | Effet |
 |---|---|---|
-| GET | `/api/sauvegardes` | Liste locale + Nextcloud, 20 dernières lignes du journal, `base: { taille_octets, archives, entretien_le }` |
+| GET | `/api/sauvegardes` | Liste locale + Nextcloud, 20 dernières lignes du journal, `base: { taille_octets, archives, entretien_le }`, `voyants: { local, nextcloud }` avec chacun `{ etat: "ok" \| "echec" \| "attente" \| "inactif", message, le }` (Nextcloud : connexion vérifiée à chaque appel) |
 | POST | `/api/sauvegardes/maintenant` | Sauvegarde immédiate, suivie de l'entretien de la base s'il est dû (au plus une fois par semaine) |
 | POST | `/api/sauvegardes/tester-nextcloud` | Teste l'accès WebDAV avec les réglages enregistrés |
 | POST | `/api/raz` | `{ confirmation: "RAZ" }` — sauvegarde locale puis vide congélateur, historique, inventaires et pile annuler ; garde réglages et catégories. 400 sans confirmation ; 500 et rien d'effacé si la sauvegarde échoue. Renvoie `{ produits, archives, sauvegarde, message }` |

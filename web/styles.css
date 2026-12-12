@@ -485,3 +485,19 @@ details.durees summary { min-height: 48px; display: flex; align-items: center; c
 .durees-table { width: 100%; border-collapse: collapse; font-size: .85rem; }
 .durees-table td { padding: 4px 6px 4px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
 .durees-table td:nth-child(2) { white-space: nowrap; }
+
+/* Voyants des sauvegardes : vert = OK, rouge = problème, gris = en attente ou désactivée. */
+.led { display: inline-block; width: 12px; height: 12px; border-radius: 50%; flex: none; background: var(--muted); opacity: .5; vertical-align: middle; }
+.led.ok { background: #22a845; opacity: 1; box-shadow: 0 0 0 3px rgba(34, 168, 69, .2); }
+.led.echec { background: #e0302b; opacity: 1; box-shadow: 0 0 0 3px rgba(224, 48, 43, .2); }
+.leds { display: inline-flex; align-items: center; gap: 5px; margin-left: 6px; }
+.leds .small { margin-right: 6px; color: var(--muted); }
+.voyant { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; margin: 6px 0; border-radius: 10px; background: var(--surface-2); }
+.voyant .led { margin-top: 5px; }
+.voyant.ok { background: var(--green-bg); } .voyant.echec { background: var(--red-bg); }
+.voyant.echec b { color: var(--red); } .voyant.ok b { color: var(--green); }
+details.aide { margin: 6px 0 10px; border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; }
+details.aide summary { min-height: 48px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
+details.aide ol { padding-left: 20px; margin: 0 0 8px; } details.aide li { margin-bottom: 6px; }
+details.aide ul { padding-left: 18px; margin: 4px 0; }
+details.aide code { font-size: .85em; background: var(--surface-2); padding: 1px 4px; border-radius: 4px; white-space: nowrap; }

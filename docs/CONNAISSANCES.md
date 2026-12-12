@@ -397,6 +397,13 @@ Deux destinations, réglables dans **Réglages → Sauvegardes** (smartphone et 
 
 Boutons : **Tester la connexion** (Nextcloud) · **Sauvegarder maintenant** · **Voir les sauvegardes**.
 
+### Voyants et aide (D-030)
+- Un **voyant par destination** : 🟢 vert = OK, 🔴 rouge = problème (avec l'explication en clair), gris = pas encore de sauvegarde ou désactivée. Les deux voyants sont aussi visibles sur la ligne « Sauvegardes » fermée.
+- Nextcloud : la connexion est vérifiée **en direct** à chaque ouverture des Réglages ; une dernière sauvegarde en échec reste rouge jusqu'à la prochaine réussie (« Sauvegarder maintenant »).
+- **Double authentification** : Nextcloud refuse alors le mot de passe principal pour WebDAV. Il faut un **mot de passe d'application** (Nextcloud → Paramètres personnels → Sécurité → « Créer un nouveau mot de passe d'application »). Un refus 401 l'explique dans le message.
+- Messages : 401 → mot de passe refusé (mot de passe d'application) ; 404 → adresse ou utilisateur introuvable ; 403 → accès interdit ; 507 → espace plein ; pas de réponse → adresse/port faux ou Nextcloud éteint.
+- Aide pas à pas « ❓ Comment paramétrer la sauvegarde Nextcloud » dans la section, sous l'interrupteur.
+
 ### Déroulement d'une sauvegarde
 1. Copie à chaud de la base avec l'API de sauvegarde SQLite (`db.backup()`) : l'appli reste utilisable, la copie est cohérente.
 2. Contrôle d'intégrité de la copie (`PRAGMA integrity_check`) ; si elle échoue, la sauvegarde est rejetée.

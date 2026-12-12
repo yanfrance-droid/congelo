@@ -500,3 +500,27 @@ test('durée conseillée : affichée dès le choix du produit, sans rien saisir'
   await expect(sheet(page).locator('.garde')).toContainText('durée des légumes'); // pas de source : durée de la catégorie
   await sheet(page).getByRole('button', { name: 'Terminé' }).click();
 });
+
+test('sauvegardes : voyant rouge avec explication, aide Nextcloud pas à pas', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('.bottom-nav').getByRole('button', { name: 'Réglages' }).click();
+  const sauv = page.locator('details.advanced');
+  await sauv.locator('> summary').click();
+  await expect(sauv.locator('[data-voyant="local"] .led')).toBeVisible();
+  await expect(sauv.locator('[data-voyant="nextcloud"]')).toHaveCount(0); // désactivée : pas de voyant
+  // Activer Nextcloud vers une adresse où rien ne répond : voyant rouge et explication.
+  await sauv.getByRole('checkbox', { name: 'Sauvegarde Nextcloud' }).check();
+  await page.locator('#nc-url').fill('http://127.0.0.1:9');
+  await page.locator('#nc-user').fill('yann');
+  await page.locator('#nc-pass').fill('pas-le-bon');
+  await sauv.getByRole('button', { name: 'Enregistrer' }).click();
+  const v = sauv.locator('[data-voyant="nextcloud"]');
+  await expect(v).toHaveClass(/echec/, { timeout: 15_000 });
+  await expect(v).toContainText('Nextcloud : problème');
+  await expect(v).toContainText('injoignable');
+  await expect(sauv.locator('summary .led.echec')).toBeVisible(); // visible même section fermée
+  // L'aide s'ouvre et explique le mot de passe d'application.
+  await sauv.getByText('Comment paramétrer la sauvegarde Nextcloud').click();
+  await expect(sauv.locator('details.aide')).toContainText("Créer un nouveau mot de passe d'application");
+  await expect(sauv.locator('details.aide')).toContainText('double authentification');
+});

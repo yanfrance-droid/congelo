@@ -7,6 +7,13 @@ Rubriques : Ajouté · Modifié · Déprécié · Supprimé · Corrigé · Sécu
 
 ## [Non publié]
 
+### Ajouté
+- Sauvegardes : voyant vert / rouge pour la sauvegarde locale et pour Nextcloud, visible même section fermée, avec l'explication en cas de problème.
+- Aide pas à pas « Comment paramétrer la sauvegarde Nextcloud » (mot de passe d'application, adresse, utilisateur).
+
+### Modifié
+- Messages d'erreur Nextcloud plus clairs : un refus 401 explique qu'avec la double authentification il faut un mot de passe d'application ; adresse injoignable, espace plein, accès interdit sont dits en clair.
+
 ## [0.2.0] — 2026-12-12
 
 Mise à jour vérifiée sur le serveur (PC et iPhone). Migrations de base 002 à 004 appliquées automatiquement, sauvegarde faite avant.

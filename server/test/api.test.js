@@ -661,3 +661,48 @@ test('durées conseillées par produit : appliquées seules, dans la bonne caté
   assert.equal(frites.duree_mois, s.categories.find((c) => c.id === 1).duree_mois);
   assert.equal(frites.duree_source, null);
 });
+
+test('voyants des sauvegardes : vert si Nextcloud répond, rouge avec explication sinon (double authentification)', async () => {
+  const http = await import('node:http');
+  let mdpAccepte = 'mdp-application';
+  const nc = http.createServer((req, res) => {
+    const [, b64 = ''] = String(req.headers.authorization ?? '').split(' ');
+    const [, mdp] = Buffer.from(b64, 'base64').toString().split(':');
+    if (mdp !== mdpAccepte) { res.writeHead(401); return res.end(); }
+    if (req.method === 'PROPFIND') { res.writeHead(207, { 'Content-Type': 'application/xml' }); return res.end('<d:multistatus xmlns:d="DAV:"></d:multistatus>'); }
+    res.writeHead(req.method === 'MKCOL' ? 201 : 200); res.end();
+  });
+  await new Promise((ok) => nc.listen(0, '127.0.0.1', ok));
+  const url = `http://127.0.0.1:${nc.address().port}`;
+  try {
+    await call('PUT', '/api/reglages', { sauvegarde: { local_actif: true, nextcloud_actif: true, nextcloud_url: url, nextcloud_utilisateur: 'yann', nextcloud_mdp: 'mdp-application' } });
+    let v = (await call('GET', '/api/sauvegardes')).body.voyants;
+    assert.equal(v.nextcloud.etat, 'ok', 'connexion vérifiée en direct : vert');
+    assert.ok(['ok', 'attente', 'echec'].includes(v.local.etat));
+
+    // Mot de passe principal refusé (double authentification) : rouge, et on dit quoi faire.
+    mdpAccepte = 'autre';
+    v = (await call('GET', '/api/sauvegardes')).body.voyants;
+    assert.equal(v.nextcloud.etat, 'echec');
+    assert.match(v.nextcloud.message, /401/);
+    assert.match(v.nextcloud.message, /double authentification/);
+    assert.match(v.nextcloud.message, /mot de passe d'application/);
+    const t = await call('POST', '/api/sauvegardes/tester-nextcloud');
+    assert.ok(t.status >= 400);
+    assert.match(JSON.stringify(t.body), /double authentification/);
+    assert.doesNotMatch(JSON.stringify(v) + JSON.stringify(t.body), /mdp-application/, 'le mot de passe ne sort jamais');
+
+    // Nextcloud éteint : rouge, « injoignable ».
+    mdpAccepte = 'mdp-application';
+    await new Promise((ok) => nc.close(ok));
+    v = (await call('GET', '/api/sauvegardes')).body.voyants;
+    assert.equal(v.nextcloud.etat, 'echec');
+    assert.match(v.nextcloud.message, /injoignable|ne répond pas/);
+
+    // Désactivé : ni vert ni rouge.
+    await call('PUT', '/api/reglages', { sauvegarde: { nextcloud_actif: false } });
+    assert.equal((await call('GET', '/api/sauvegardes')).body.voyants.nextcloud.etat, 'inactif');
+  } finally {
+    nc.close();
+  }
+});

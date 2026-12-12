@@ -39,12 +39,30 @@ function ncConfig() {
   };
 }
 
+/** Explication en clair d'un refus de Nextcloud (affichée sous le voyant rouge). */
+export function ncExplication(status) {
+  if (status === 401) {
+    return "identifiant ou mot de passe refusé. Avec la double authentification, le mot de passe principal ne marche pas : "
+      + "créez un mot de passe d'application (Nextcloud → Paramètres personnels → Sécurité) et collez-le ici";
+  }
+  if (status === 404) return "adresse ou nom d'utilisateur introuvable (vérifiez l'utilisateur : c'est l'identifiant de connexion Nextcloud)";
+  if (status === 403) return 'accès interdit à ce dossier pour cet utilisateur';
+  if (status === 507) return 'espace Nextcloud plein';
+  return '';
+}
+
 async function dav(cfg, method, rel, { body, headers = {}, ok = [200, 201, 204, 207] } = {}) {
   const url = `${cfg.base}/${rel.split('/').map(encodeURIComponent).join('/')}`;
-  const res = await fetch(url, { method, body, headers: { Authorization: cfg.auth, ...headers }, signal: AbortSignal.timeout(60000) });
+  let res;
+  try {
+    res = await fetch(url, { method, body, headers: { Authorization: cfg.auth, ...headers }, signal: AbortSignal.timeout(60000) });
+  } catch (e) {
+    const quoi = e?.name === 'TimeoutError' ? 'ne répond pas' : 'injoignable';
+    throw new Error(`Nextcloud ${quoi} à cette adresse : vérifiez l'adresse (avec le port) et que Nextcloud est allumé.`);
+  }
   if (!ok.includes(res.status)) {
-    const hint = res.status === 401 ? ' (identifiant ou mot de passe refusé)' : res.status === 404 ? ' (adresse ou dossier introuvable)' : '';
-    throw new Error(`Nextcloud a répondu ${res.status}${hint}`);
+    const hint = ncExplication(res.status);
+    throw new Error(`Nextcloud a répondu ${res.status}${hint ? ` : ${hint}` : ''}.`);
   }
   return res;
 }
@@ -194,14 +212,34 @@ async function sendNextcloud(snap, file, declenchement, keep, attempt = 1) {
   }
 }
 
+/**
+ * Voyant d'une destination : 'ok' (vert), 'echec' (rouge), 'attente' (gris : rien encore), 'inactif'.
+ * Nextcloud : la connexion est vérifiée en direct à chaque ouverture des Réglages ; la dernière
+ * sauvegarde envoyée compte aussi (un échec reste rouge jusqu'à la prochaine réussite).
+ */
+function voyant(destination, actif, connexionErreur = null) {
+  if (!actif) return { etat: 'inactif', message: 'désactivée' };
+  const last = getDb().prepare(`SELECT * FROM journal_sauvegardes WHERE destination = ? AND declenchement != 'restauration'
+    ORDER BY id DESC LIMIT 1`).get(destination);
+  if (connexionErreur) return { etat: 'echec', message: connexionErreur, le: last?.le ?? null };
+  if (last?.resultat === 'echec') {
+    const indice = destination === 'nextcloud' ? ' La connexion marche maintenant : touchez « Sauvegarder maintenant » pour repasser au vert.' : '';
+    return { etat: 'echec', message: `dernière sauvegarde en échec : ${last.message ?? 'erreur inconnue'}${indice}`, le: last.le };
+  }
+  if (last?.resultat === 'ok') return { etat: 'ok', message: destination === 'nextcloud' ? 'connexion OK, sauvegarde réussie' : 'sauvegarde réussie', le: last.le };
+  return { etat: destination === 'nextcloud' ? 'ok' : 'attente', message: destination === 'nextcloud' ? 'connexion OK, pas encore de sauvegarde envoyée' : 'pas encore de sauvegarde', le: null };
+}
+
 export async function listBackups() {
   let nextcloud = [];
   let nextcloudErreur = null;
-  if (getReglages().nextcloud_actif === '1') {
+  const r = getReglages();
+  if (r.nextcloud_actif === '1') {
     try { nextcloud = await ncList(ncConfig()); } catch (e) { nextcloudErreur = e.message; }
   }
   const journalRows = getDb().prepare(`SELECT * FROM journal_sauvegardes ORDER BY id DESC LIMIT 20`).all();
-  return { local: listLocal(), nextcloud, nextcloudErreur, journal: journalRows, prochaine: job?.nextRun()?.toISOString() ?? null, base: infoBase() };
+  const voyants = { local: voyant('local', r.local_actif === '1'), nextcloud: voyant('nextcloud', r.nextcloud_actif === '1', nextcloudErreur) };
+  return { local: listLocal(), nextcloud, nextcloudErreur, voyants, journal: journalRows, prochaine: job?.nextRun()?.toISOString() ?? null, base: infoBase() };
 }
 
 /** Restaure une sauvegarde : sauvegarde l'état actuel, vérifie, remplace la base, rouvre. */

@@ -6,6 +6,12 @@ Statuts : Proposée · Acceptée · Remplacée.
 
 ---
 
+## D-030 — Voyants de sauvegarde et aide Nextcloud
+- **Date** : 2026-12-12 · **Statut** : Acceptée
+- **Contexte** : savoir d'un coup d'œil si les sauvegardes marchent ; paramétrer Nextcloud avec la double authentification sans chercher.
+- **Décision** : `GET /api/sauvegardes` renvoie un voyant par destination (`ok` / `echec` / `attente` / `inactif`), calculé depuis le journal et, pour Nextcloud, une vérification de connexion en direct. Messages d'erreur WebDAV traduits (401 → mot de passe d'application, 404, 403, 507, injoignable). Aide pas à pas repliable dans Réglages.
+- **Écarté** : vérification Nextcloud en tâche de fond toutes les minutes (charge inutile ; la vérification à l'ouverture et la sauvegarde planifiée suffisent).
+
 ## D-029 — Durées conseillées par produit, avec sources
 - **Date** : 2026-12-12 · **Statut** : Acceptée
 - **Contexte** : « on ne sait pas combien de temps conserver, c'est pour ça que je voulais une appli ». Une durée par catégorie est trop grossière (steak haché 3 mois, rôti 6 mois, saumon 2 mois, cabillaud 6 mois).

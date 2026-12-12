@@ -833,6 +833,12 @@ async function viewReglages() {
   const keep = (k, force = false) => `data-keep="${k}" ${force || ui.ouverts.has(k) ? 'open' : ''}`;
   const sw = (key, on, label) => `<div class="field-row"><span>${label}</span><label class="switch"><input type="checkbox" data-sw="${key}" ${on ? 'checked' : ''} aria-label="${esc(label)}"><span></span></label></div>`;
   const last = b.journal.find((j) => j.resultat === 'ok');
+  // Voyants vert / rouge / gris par destination (Nextcloud : connexion vérifiée en direct).
+  const LED_TXT = { ok: 'OK', echec: 'problème', attente: 'en attente', inactif: 'désactivée' };
+  const led = (v, nom) => `<span class="led ${v.etat}" role="img" aria-label="${nom} : ${LED_TXT[v.etat]}"></span>`;
+  const voyantLigne = (v, nom) => `<div class="voyant ${v.etat}" data-voyant="${nom === 'Nextcloud' ? 'nextcloud' : 'local'}">${led(v, nom)}<span><b>${nom} : ${LED_TXT[v.etat]}</b>
+    <br><span class="small">${esc(v.message)}${v.le && v.etat !== 'inactif' ? ` (${fmtDateTime(v.le)})` : ''}</span></span></div>`;
+  const vx = b.voyants ?? { local: { etat: 'attente', message: '' }, nextcloud: { etat: 'inactif', message: '' } };
   const jours = ['', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
   const th = window.congeloTheme?.get() ?? 'auto';
   v.innerHTML = `
@@ -864,7 +870,8 @@ async function viewReglages() {
       <form class="other-form" data-form="lieu-nouveau" style="margin-top:10px"><input type="text" name="nom" maxlength="30" placeholder="Nouveau congélateur…" aria-label="Nom du nouveau congélateur" autocomplete="off"><button class="btn" type="submit">＋ Ajouter</button></form></div>
 
     <details class="card advanced" ${keep('sauvegardes', S.sauvegarde.alerte)}>
-      <summary><span><b>Sauvegardes</b> <span class="muted small">· avancé</span><br><span class="small ${S.sauvegarde.alerte ? 'when depasse' : 'muted'}">${S.sauvegarde.alerte ? `⚠️ ${esc(S.sauvegarde.message)}` : last ? `✔ Dernière : ${fmtDateTime(last.le)}` : 'Aucune sauvegarde pour l\'instant'}</span></span></summary>
+      <summary><span><b>Sauvegardes</b> <span class="muted small">· avancé</span>
+        <span class="leds">${led(vx.local, 'Locale')}<span class="small">Locale</span>${vx.nextcloud.etat !== 'inactif' ? `${led(vx.nextcloud, 'Nextcloud')}<span class="small">Nextcloud</span>` : ''}</span><br><span class="small ${S.sauvegarde.alerte ? 'when depasse' : 'muted'}">${S.sauvegarde.alerte ? `⚠️ ${esc(S.sauvegarde.message)}` : last ? `✔ Dernière : ${fmtDateTime(last.le)}` : 'Aucune sauvegarde pour l\'instant'}</span></span></summary>
       <p class="small ${S.sauvegarde.alerte ? '' : 'muted'}">${last ? `Dernière sauvegarde réussie : <b>${fmtDateTime(last.le)}</b> (${last.destination === 'nextcloud' ? 'Nextcloud' : 'locale'})` : 'Aucune sauvegarde pour l\'instant.'}
       ${b.prochaine ? `<br>Prochaine : ${fmtDateTime(b.prochaine)}` : ''}</p>
       ${sw('sauvegarde_auto', r.sauvegarde_auto === '1', 'Sauvegarde automatique')}
@@ -872,8 +879,26 @@ async function viewReglages() {
       <div class="field-row" ${r.sauvegarde_frequence === 'semaine' ? '' : 'hidden'} id="row-jour"><span>Jour</span><select id="jour" style="width:auto">${jours.slice(1).map((j, k) => `<option value="${k + 1}" ${Number(r.sauvegarde_jour) === k + 1 ? 'selected' : ''}>${j}</option>`).join('')}</select></div>
       <div class="field-row"><span>Heure</span><input type="time" id="heure" value="${r.sauvegarde_heure}" style="width:auto"></div>
       ${sw('local_actif', r.local_actif === '1', 'Sauvegarde locale (serveur)')}
+      ${voyantLigne(vx.local, 'Locale')}
       <div class="field-row"><span>Sauvegardes locales conservées</span><input type="number" id="lkeep" min="3" max="90" value="${r.local_conservation}" style="width:90px"></div>
       ${sw('nextcloud_actif', r.nextcloud_actif === '1', 'Sauvegarde Nextcloud')}
+      ${vx.nextcloud.etat !== 'inactif' ? voyantLigne(vx.nextcloud, 'Nextcloud') : ''}
+      <details class="aide" ${keep('aide-nc')}><summary>❓ Comment paramétrer la sauvegarde Nextcloud</summary>
+        <ol class="small">
+          <li><b>Dans Nextcloud</b> (navigateur) : votre avatar en haut à droite → <b>Paramètres personnels</b> → <b>Sécurité</b>.</li>
+          <li>En bas, « Appareils et sessions » : tapez <b>Congélo</b>, puis <b>Créer un nouveau mot de passe d'application</b>. Copiez-le : il n'est affiché qu'une fois.
+            <br><span class="muted">Obligatoire si la double authentification est activée : le mot de passe principal est alors refusé. Conseillé dans tous les cas : il se révoque sans toucher à votre vrai mot de passe.</span></li>
+          <li><b>Ici</b> : activez « Sauvegarde Nextcloud », puis remplissez :
+            <ul>
+              <li><b>Adresse</b> : celle de Nextcloud dans le navigateur, avec le port, sans rien après (ex. <code>http://192.168.0.59:8080</code>).</li>
+              <li><b>Utilisateur</b> : votre identifiant de connexion Nextcloud. En cas de doute : Nextcloud → Fichiers → <b>Paramètres des fichiers</b> (en bas à gauche) → adresse WebDAV, qui se termine par <code>…/files/<b>identifiant</b></code>.</li>
+              <li><b>Mot de passe d'application</b> : celui copié à l'étape 2.</li>
+              <li><b>Dossier</b> : créé tout seul s'il n'existe pas.</li>
+            </ul></li>
+          <li><b>Enregistrer</b>, puis <b>🔌 Tester Nextcloud</b> : le voyant passe au <b>vert</b>. Si une sauvegarde avait échoué avant, touchez aussi <b>💾 Sauvegarder maintenant</b>.</li>
+        </ol>
+        <p class="small"><b>Voyant rouge ?</b> « 401 » : mot de passe refusé, il faut un mot de passe d'application. « 404 » : adresse ou utilisateur faux. « injoignable » : adresse ou port faux, ou Nextcloud éteint.</p>
+      </details>
       <div id="nc" ${r.nextcloud_actif === '1' ? '' : 'hidden'}>
         <div class="field"><label for="nc-url">Adresse Nextcloud</label><input type="url" id="nc-url" value="${esc(r.nextcloud_url)}" placeholder="http://192.168.0.59:8080"></div>
         <div class="field"><label for="nc-user">Utilisateur</label><input type="text" id="nc-user" value="${esc(r.nextcloud_utilisateur)}" autocomplete="off"></div>
@@ -890,7 +915,7 @@ async function viewReglages() {
       ${b.base ? `<p class="small muted" data-info="base">Base : <b>${fmtTaille(b.base.taille_octets)}</b> · ${b.base.archives} sortie${b.base.archives > 1 ? 's' : ''} archivée${b.base.archives > 1 ? 's' : ''} (gardées pour toujours)<br>Entretien automatique chaque semaine, après la sauvegarde : ${b.base.entretien_le ? `dernier le ${fmtDateTime(b.base.entretien_le)}` : 'pas encore fait'}.</p>` : ''}
 
       <h3>Sauvegardes disponibles</h3>
-      ${b.nextcloudErreur ? `<p class="small" style="color:var(--red)">Nextcloud : ${esc(b.nextcloudErreur)}</p>` : ''}
+
       ${[...b.local.map((x) => ({ ...x, source: 'local' })), ...b.nextcloud.map((x) => ({ ...x, source: 'nextcloud' }))].slice(0, 30).map((x) => `
         <div class="field-row"><span class="small"><b>${esc(x.fichier.slice(8, 24).replace('_', ' ').replace(/-(\d\d)$/, ':$1'))}</b> · ${x.source === 'local' ? 'local' : 'Nextcloud'} · ${Math.max(1, Math.round(x.taille_octets / 1024))} Ko
         ${x.meta ? `<br><span class="muted">${x.meta.produits_au_congelateur} produits, ${x.meta.archives} archives</span>` : ''}</span>
@@ -1011,7 +1036,9 @@ document.addEventListener('click', async (e) => {
       if (ui.view === 'reglages') viewReglages();
       break;
     case 'nc-test':
-      try { const r = await api('POST', '/api/sauvegardes/tester-nextcloud', undefined, { timeout: TIMEOUT_LONG_MS }); toast(r.message); } catch (err) { toast(err.message, null, true); }
+      t.disabled = true;
+      try { const r = await api('POST', '/api/sauvegardes/tester-nextcloud', undefined, { timeout: TIMEOUT_LONG_MS }); toast(`✔ ${r.message}`); } catch (err) { toast(err.message, null, true); }
+      if (ui.view === 'reglages') viewReglages(); // le voyant se met à jour
       break;
     default:
   }

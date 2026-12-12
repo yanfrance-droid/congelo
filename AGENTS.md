@@ -31,9 +31,9 @@ La cible réelle : un foyer où personne ne prendra le temps de remplir un formu
 
 | | Smartphone (Android, iPhone) — prioritaire | PC bureau |
 |---|---|---|
-| Détection | Écran < 768 px ou appareil tactile | Écran ≥ 1024 px |
+| Détection | Écran < 1024 px (pas de mise en page tablette à part) | Écran ≥ 1024 px |
 | Ajout, sortie, modification, inventaire, réglages | Oui, au pouce | Oui, souris et clavier |
-| Tuiles d'alerte | En haut | En grand, en haut |
+| Tuiles d'alerte | En bas, dans la zone pouce (D-018) | En grand, en haut |
 | Stock | Une colonne, triée par urgence | Tableau : recherche, tri par colonne, regroupement par catégorie, modification directe dans les cellules |
 | Historique des sorties | Onglet « Historique » | Tableau complet avec filtres par date et catégorie |
 | Annuler / Rétablir | Boutons ↶ ↷ dans la barre du bas | Boutons ↶ ↷ + Ctrl+Z / Ctrl+Y |
@@ -42,23 +42,24 @@ La cible réelle : un foyer où personne ne prendra le temps de remplir un formu
 
 - Une seule base de code et une seule URL (`http://192.168.0.59:3002`) ; l'interface s'adapte à l'appareil.
 - Toute fonctionnalité est d'abord conçue et validée sur smartphone, puis déclinée sur PC.
-- Tester la vue mobile sur 360×800 (Android) et 390×844 (iPhone), Safari iOS et Chrome Android.
-- Tester la vue bureau sur 1440×900, Chrome et Edge.
+- Tester la vue mobile sur 360×800 (Android) et 390×844 (iPhone), Safari iOS et Chrome Android : `npm run e2e` (projets `android` et `iphone`, WebKit pour Safari).
+- Tester la vue bureau sur 1440×900, Chrome et Edge : `npm run e2e` (projet `pc`).
+- **Zone pouce (smartphone)** : toutes les commandes d'un écran sont dans la zone fixe au-dessus de la barre du bas ; le haut de l'écran ne sert qu'à lire. Le test e2e « pouce d'abord » le vérifie.
 - Côté iPhone : installation via Safari → Partager → « Sur l'écran d'accueil » ; respecter les zones sûres (`env(safe-area-inset-bottom)`) pour que le « + » ne soit pas sous la barre d'accueil.
 
 Si une demande contredit une de ces règles, signale-le avant de coder.
 
-## 3. Stack (proposée, voir docs/DECISIONS.md)
+## 3. Stack (voir docs/DECISIONS.md)
 
 | Couche | Choix |
 |---|---|
 | Front | Page web mobile, raccourci sur l'écran d'accueil, HTML/CSS/JS sans framework lourd (Preact ou vanilla) |
 | Back | Node.js 24 LTS avec Fastify, API REST JSON |
 | Base | SQLite (fichier unique dans un volume Docker) |
-| Déploiement | Docker Compose via Dockge, port hôte **3002** |
+| Déploiement | Docker Compose dans `/opt/congelo` (hors Dockge, D-015), scripts `install.sh` / `update.sh`, port hôte **3002** |
 | Planification | `croner` (tâches à heure fixe, fuseau Europe/Paris) |
 | Nextcloud | WebDAV avec `fetch` natif (PROPFIND, MKCOL, PUT, DELETE), sans bibliothèque |
-| Tests | `node:test` intégré (`npm test` : logique, API, sauvegardes) + Playwright pour les captures mobile / PC |
+| Tests | `node:test` intégré (`npm test` : logique, API, sauvegardes) + Playwright (`npm run e2e` : parcours Android, iPhone, PC) |
 
 ## 4. Arborescence attendue
 
@@ -75,12 +76,17 @@ congelo/
 ├── docs/
 │   ├── CONNAISSANCES.md   # règles métier, modèle de données, glossaire
 │   └── DECISIONS.md       # journal des décisions (ADR)
+├── .env.dev               # réglages de développement local (aucun vrai secret)
+├── playwright.config.js   # formats testés : Android, iPhone, PC
+├── e2e/                   # tests de bout en bout (parcours dans le navigateur)
 ├── server/                # API Fastify + SQLite
-│   ├── src/
+│   ├── migrations/        # 001_init.sql, 002_… : appliquées au démarrage
+│   ├── src/               # index.js (entrée), app.js (routes), service.js (métier), backup.js, db.js, crypto.js
 │   └── test/
 └── web/                   # interface web (mobile + PC)
     ├── index.html
     ├── app.js
+    ├── logic.js           # règles métier pures, partagées avec le serveur
     ├── styles.css
     └── manifest.webmanifest   # icône et nom pour l'écran d'accueil
 ```
@@ -89,8 +95,10 @@ congelo/
 
 ```bash
 npm install          # dépendances
-npm run dev          # serveur + front en local, http://localhost:3002
-npm test             # tests unitaires
+npm run dev          # serveur + front en local, http://localhost:3002 (réglages dans .env.dev)
+npm test             # tests unitaires et API
+npm run e2e:install  # une fois : navigateurs de Playwright (Chromium, WebKit)
+npm run e2e          # parcours de bout en bout (base neuve à chaque lancement)
 docker compose up -d --build   # production locale
 sudo ./scripts/install.sh      # première installation sur le serveur
 sudo ./scripts/update.sh       # mise à jour sur le serveur
@@ -133,7 +141,7 @@ Une fonctionnalité est terminée quand :
 ## 8. À ne pas faire
 
 - Ajouter un champ obligatoire dans le parcours d'ajout.
-- Ajouter une fenêtre de confirmation (utiliser « Annuler »).
+- Ajouter une fenêtre de confirmation (utiliser « Annuler »). Seule exception : la restauration d'une sauvegarde, qui remplace toute la base (D-019).
 - Mettre un bouton d'action en haut de l'écran.
 - Supprimer une ligne de `archives` : une sortie est archivée pour toujours (futurs KPI). Une erreur corrigée passe en `statut = 'restauré'`.
 - Modifier la base sans passer par l'API (sinon l'action échappe à l'historique et à l'annulation).

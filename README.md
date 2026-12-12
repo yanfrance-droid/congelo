@@ -44,16 +44,22 @@ Le script :
 1. récupère le nouveau code depuis GitHub (`git pull`) ;
 2. met l'image actuelle de côté et construit la nouvelle, pendant que l'appli tourne ;
 3. arrête l'appli quelques secondes et sauvegarde la base dans `backups/` (10 dernières conservées) ;
-4. redémarre et vérifie que l'appli répond ; **en cas d'échec, revient automatiquement à la version précédente** ;
+4. redémarre et vérifie que l'appli répond ; **en cas d'échec, revient automatiquement à la version précédente et remet la base d'avant la mise à jour** ;
 5. fait le ménage : ancienne image, images orphelines et cache de construction (`prune`).
 
 ## Développement
 
 ```bash
 npm install
-npm run dev      # http://localhost:3002, base dans ./data
-npm test         # 12 tests : logique, API, annuler/rétablir, inventaire, sauvegardes
+npm run dev          # http://localhost:3002, base dans ./data (réglages dans .env.dev)
+npm test             # 17 tests : logique, API, annuler/rétablir, inventaire, sauvegardes
+npm run e2e:install  # une fois : navigateurs de Playwright (Chromium, WebKit)
+npm run e2e          # parcours de bout en bout : Android 360×800, iPhone 390×844, PC 1440×900
 ```
+
+Avec Chrome ou Edge déjà installé, on peut se passer du Chromium de Playwright : `PW_CHANNEL=chrome npm run e2e -- --project=android --project=pc` (sous PowerShell : `$env:PW_CHANNEL='chrome'; npm run e2e -- --project=android --project=pc`). Le projet `iphone` a besoin de WebKit (`npm run e2e:install`).
+
+Node.js 24 requis. Sous Windows, `better-sqlite3` est compilé à l'installation s'il n'existe pas de binaire prêt pour la version de Node : il faut alors les « Build Tools for Visual Studio » (charge de travail « Développement Desktop en C++ »). Sur le serveur, l'image Docker s'en charge.
 
 ## Sauvegarde
 
@@ -62,8 +68,8 @@ Réglages dans l'appli : **Réglages → Sauvegardes**.
 - **Locale** : chaque jour à 03:00 par défaut, dans `backups/` sur le serveur (14 conservées).
 - **Nextcloud** : même sauvegarde envoyée par WebDAV dans `Congelo/Sauvegardes` (30 conservées). Utiliser un **mot de passe d'application** Nextcloud (Paramètres → Sécurité).
 - Heure, fréquence et conservation réglables ; boutons « Tester la connexion » et « Sauvegarder maintenant ».
-- Un bandeau s'affiche dans l'appli si la dernière sauvegarde a échoué ou date de plus de 48 h.
-- Restauration depuis l'appli, avec sauvegarde automatique de l'état actuel juste avant.
+- Un bandeau s'affiche dans l'appli si la dernière sauvegarde (locale ou Nextcloud) a échoué, ou si aucune n'a réussi depuis plus de 48 h (8 jours en hebdomadaire).
+- Restauration depuis l'appli, avec sauvegarde automatique de l'état actuel juste avant (si elle échoue, rien n'est restauré).
 - `scripts/update.sh` fait en plus une copie `avant-maj_…` avant chaque mise à jour.
 
 **À conserver précieusement** : le fichier `.env` (clé secrète). Sans lui, le mot de passe Nextcloud enregistré devra être ressaisi.

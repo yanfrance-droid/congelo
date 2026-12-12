@@ -4,16 +4,21 @@
   "description": "Gestion du congélateur familial, au pouce.",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22" },
+  "engines": { "node": ">=24" },
   "scripts": {
     "start": "node server/src/index.js",
-    "dev": "DB_PATH=./data/congelo.db BACKUP_DIR=./backups CONGELO_SECRET=dev-secret-dev-secret-dev-secret-00 node --watch server/src/index.js",
-    "test": "node --test server/test/*.test.js"
+    "dev": "node --watch --env-file=.env.dev server/src/index.js",
+    "test": "node --test server/test/*.test.js",
+    "e2e": "playwright test",
+    "e2e:install": "playwright install chromium webkit"
   },
   "dependencies": {
     "@fastify/static": "^11.0.0",
     "better-sqlite3": "^13.2.0",
     "croner": "^11.1.0",
     "fastify": "^5.12.9"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0"
   }
 }

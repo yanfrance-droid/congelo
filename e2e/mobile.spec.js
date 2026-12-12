@@ -1,0 +1,171 @@
+// Parcours smartphone (Android 360×800, iPhone 390×844) : d'une main, au pouce.
+import { test, expect } from '@playwright/test';
+
+test.beforeEach(async ({ page }, info) => {
+  test.skip(info.project.name === 'pc', 'parcours smartphone');
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Mon congélateur' })).toBeVisible();
+});
+
+const sheet = (page) => page.locator('#sheet-root .sheet');
+const toast = (page) => page.locator('#toast');
+const unique = (info, base) => `${base} ${info.project.name} ${Date.now() % 100000}`;
+
+async function addOther(page, name) {
+  await page.getByRole('button', { name: 'Ajouter un produit' }).click();
+  await sheet(page).getByRole('textbox', { name: 'Autre produit' }).fill(name);
+  await sheet(page).getByRole('button', { name: 'Ajouter', exact: true }).click();
+  await expect(toast(page)).toContainText(`Ajouté : ${name}`);
+  await sheet(page).getByRole('button', { name: 'Terminé' }).click();
+  await expect(sheet(page)).toHaveCount(0);
+}
+
+const row = (page, name) => page.locator('button.row', { has: page.locator('.name', { hasText: name }) });
+
+test('ajout en 2 touches : « + » puis le produit, date du jour', async ({ page }) => {
+  await page.getByRole('button', { name: 'Ajouter un produit' }).click(); // touche 1
+  await sheet(page).getByRole('button', { name: 'Petits pois' }).click(); // touche 2
+  await expect(toast(page)).toContainText('Ajouté : Petits pois');
+  await expect(toast(page).getByRole('button', { name: 'Annuler' })).toBeVisible();
+  // Le panneau se ferme tout seul : aucune touche de plus n'est nécessaire.
+  await expect(sheet(page)).toHaveCount(0, { timeout: 6000 });
+  await expect(row(page, 'Petits pois')).toContainText("congelé le");
+});
+
+const CONTROLS = 'button:visible, a:visible, input:visible, select:visible, summary:visible';
+
+/** Commandes de #app situées dans la moitié haute (hors lignes du stock, qui défilent). */
+async function controlsInTopHalf(page) {
+  const { height } = page.viewportSize();
+  const controls = page.locator('#app').locator(CONTROLS);
+  const out = [];
+  for (let i = 0, n = await controls.count(); i < n; i++) {
+    const el = controls.nth(i);
+    if (await el.evaluate((e) => !!e.closest('.list'))) continue;
+    const box = await el.boundingBox();
+    if (box && box.y + box.height / 2 < height / 2) out.push(`${(await el.innerText()).trim() || await el.getAttribute('aria-label')} (y=${Math.round(box.y)})`);
+  }
+  return out;
+}
+
+/** Cibles de moins de 48 × 48 px. */
+async function smallTargets(page, root = '#app') {
+  const controls = page.locator(root).locator(CONTROLS);
+  const out = [];
+  for (let i = 0, n = await controls.count(); i < n; i++) {
+    const el = controls.nth(i);
+    const box = await el.boundingBox();
+    if (!box || box.width === 0) continue;
+    if (box.width < 47.5 || box.height < 47.5) {
+      const label = (await el.innerText().catch(() => '')).trim() || await el.getAttribute('aria-label') || await el.getAttribute('id') || await el.evaluate((e) => e.outerHTML.slice(0, 60));
+      out.push(`${label} ${Math.round(box.width)}×${Math.round(box.height)}`);
+    }
+  }
+  return out;
+}
+
+test('pouce d\'abord : toutes les commandes sont dans la moitié basse', async ({ page }, info) => {
+  await addOther(page, unique(info, 'Pouce'));
+  expect(await page.locator('#app').locator(CONTROLS).count()).toBeGreaterThan(5);
+  expect(await controlsInTopHalf(page), 'commandes dans la moitié haute de l\'écran').toEqual([]);
+});
+
+test('cibles d\'au moins 48 px sur tous les écrans', async ({ page }, info) => {
+  const name = unique(info, 'Cible');
+  await addOther(page, name);
+  const petites = {};
+  const collect = async (ecran, root) => { const s = await smallTargets(page, root); if (s.length) petites[ecran] = s; };
+
+  await collect('stock', '#app');
+  await page.getByRole('button', { name: 'Ajouter un produit' }).click();
+  await collect('panneau ajout', '#sheet-root');
+  await sheet(page).getByRole('button', { name: 'Terminé' }).click();
+  await row(page, name).click();
+  await sheet(page).locator('summary').click(); // dépliage « Corriger »
+  await collect('panneau produit', '#sheet-root');
+  await page.keyboard.press('Escape');
+  for (const v of ['Historique', 'Inventaire', 'Réglages']) {
+    await page.locator('.bottom-nav').getByRole('button', { name: v }).click();
+    await page.waitForLoadState('networkidle');
+    await collect(v, '#app');
+  }
+  expect(petites, 'cibles de moins de 48 px').toEqual({});
+});
+
+test('bandeau (inventaire en cours) : dans la zone pouce, pas en haut', async ({ page, request }) => {
+  const H = { 'x-device-id': 'e2e-bandeau' };
+  await request.post('/api/inventaire/demarrer', { headers: H, data: {} });
+  try {
+    await page.reload();
+    const banner = page.locator('.banner', { hasText: 'Inventaire en cours' });
+    await expect(banner).toBeVisible();
+    await expect(page.locator('#dock .banner')).toHaveCount(1);
+    expect(await controlsInTopHalf(page)).toEqual([]);
+    const box = await banner.getByRole('button', { name: 'Reprendre' }).boundingBox();
+    expect(box.height).toBeGreaterThanOrEqual(48);
+  } finally {
+    await request.post('/api/inventaire/terminer', { headers: H, data: {} });
+  }
+});
+
+test('panneau ouvert : le message « Annuler » reste en bas sans cacher les boutons', async ({ page }) => {
+  const { height } = page.viewportSize();
+  await page.getByRole('button', { name: 'Ajouter un produit' }).click();
+  await sheet(page).getByRole('button', { name: 'Carottes' }).click();
+  await expect(toast(page)).toContainText('Ajouté : Carottes');
+  const t = await toast(page).boundingBox();
+  expect(t.y + t.height / 2).toBeGreaterThan(height / 2);
+  const done = await sheet(page).getByRole('button', { name: 'Terminé' }).boundingBox();
+  expect(done.y + done.height, 'le message ne recouvre pas « Terminé »').toBeLessThanOrEqual(t.y);
+  await sheet(page).getByRole('button', { name: 'Terminé' }).click();
+});
+
+test('sortie en 1 geste (balayage), sans confirmation, puis « Annuler »', async ({ page }, info) => {
+  const name = unique(info, 'Balayage');
+  await addOther(page, name);
+  const r = row(page, name);
+  await r.scrollIntoViewIfNeeded();
+  const box = await r.boundingBox();
+  const y = box.y + box.height / 2;
+  await page.mouse.move(box.x + box.width - 20, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width - 80, y, { steps: 4 });
+  await page.mouse.move(box.x + 20, y, { steps: 6 });
+  await page.mouse.up();
+
+  await expect(toast(page)).toContainText(`Sorti : 1 × ${name}`);
+  await expect(page.locator('dialog')).toHaveCount(0); // pas de boîte de confirmation
+  await expect(row(page, name)).toHaveCount(0);
+
+  await toast(page).getByRole('button', { name: 'Annuler' }).click();
+  await expect(toast(page)).toContainText(`Annulé : Sorti ${name}`);
+  await expect(row(page, name)).toHaveCount(1);
+});
+
+test('perte du réseau : message clair, la saisie en cours reste ouverte', async ({ page }) => {
+  await page.getByRole('button', { name: 'Ajouter un produit' }).click();
+  await page.route('**/api/items', (route) => route.abort('internetdisconnected'));
+  await sheet(page).getByRole('button', { name: 'Épinards' }).click();
+  await expect(toast(page)).toContainText('Pas de connexion au serveur');
+  await expect(page.locator('#net-status')).toBeVisible();
+  await expect(sheet(page)).toBeVisible(); // rien n'est perdu : on peut réessayer
+  await page.unroute('**/api/items');
+  await sheet(page).getByRole('button', { name: 'Épinards' }).click();
+  await expect(toast(page)).toContainText('Ajouté : Épinards');
+  await expect(page.locator('#net-status')).toBeHidden();
+});
+
+test('inventaire : une touche par produit, puis résumé', async ({ page }, info) => {
+  await addOther(page, unique(info, 'Inventaire'));
+  await page.locator('.bottom-nav').getByRole('button', { name: 'Inventaire' }).click();
+  await page.getByRole('button', { name: /Commencer l'inventaire/ }).click();
+  await expect(page.getByText('Inventaire en cours')).toBeVisible();
+
+  const present = page.getByRole('button', { name: 'Présent' }).first();
+  await present.click();
+  await expect(toast(page)).toContainText('Présent :');
+  await page.getByRole('button', { name: 'Terminer' }).click();
+  await expect(sheet(page).getByRole('heading', { name: /Inventaire terminé/ })).toBeVisible();
+  await expect(sheet(page)).toContainText('vérifiés');
+  await sheet(page).getByRole('button', { name: 'Fermer' }).click();
+});

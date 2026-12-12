@@ -1,0 +1,78 @@
+// Parcours PC (1440×900) : toutes les fonctions, à la souris et au clavier.
+import { test, expect } from '@playwright/test';
+
+test.beforeEach(async ({ page }, info) => {
+  test.skip(info.project.name !== 'pc', 'parcours PC');
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Mon congélateur' })).toBeVisible();
+});
+
+const sheet = (page) => page.locator('#sheet-root .sheet');
+const toast = (page) => page.locator('#toast');
+const tableRow = (page, name) => page.locator(`table.data tr:has(input[data-edit="produit"][value="${name}"])`);
+
+async function addOther(page, name) {
+  await page.locator('.sidebar').getByRole('button', { name: /Ajouter/ }).click();
+  await sheet(page).getByRole('textbox', { name: 'Autre produit' }).fill(name);
+  await sheet(page).getByRole('button', { name: 'Ajouter', exact: true }).click();
+  await expect(toast(page)).toContainText(`Ajouté : ${name}`);
+  await sheet(page).getByRole('button', { name: 'Terminé' }).click();
+}
+
+test('tableau modifiable, Ctrl+Z / Ctrl+Y', async ({ page }) => {
+  const name = `Tableau ${Date.now() % 100000}`;
+  await addOther(page, name);
+  const qty = tableRow(page, name).getByRole('spinbutton', { name: 'Quantité' });
+  await expect(qty).toHaveValue('1');
+
+  await qty.fill('3');
+  await qty.press('Tab');
+  await expect(toast(page)).toContainText('Modifié');
+  await expect(tableRow(page, name).getByRole('spinbutton', { name: 'Quantité' })).toHaveValue('3');
+
+  await page.getByRole('heading', { name: 'Mon congélateur' }).click(); // sortir du champ
+  await page.keyboard.press('Control+z');
+  await expect(toast(page)).toContainText(`Annulé : Modification ${name}`);
+  await expect(tableRow(page, name).getByRole('spinbutton', { name: 'Quantité' })).toHaveValue('1');
+
+  await page.keyboard.press('Control+y');
+  await expect(toast(page)).toContainText(`Rétabli : Modification ${name}`);
+  await expect(tableRow(page, name).getByRole('spinbutton', { name: 'Quantité' })).toHaveValue('3');
+});
+
+test('recherche, sortie, historique et restauration avec la date d\'origine', async ({ page }) => {
+  const name = `Historique ${Date.now() % 100000}`;
+  await addOther(page, name);
+  await page.getByRole('textbox', { name: 'Rechercher' }).fill(name);
+  await expect(page.locator('table.data tbody tr')).toHaveCount(1);
+
+  await tableRow(page, name).getByRole('button', { name: 'Sortir 1' }).click();
+  await expect(toast(page)).toContainText(`Sorti : 1 × ${name}`);
+  await expect(tableRow(page, name)).toHaveCount(0);
+
+  await page.locator('.sidebar').getByRole('button', { name: 'Historique' }).click();
+  const line = page.locator('table.data tr', { hasText: name });
+  await expect(line).toHaveCount(1);
+  await line.getByRole('button', { name: 'Restaurer' }).click();
+  await expect(toast(page)).toContainText("Remis au congélateur avec sa date d'origine");
+  await expect(page.locator('table.data tr', { hasText: name })).toHaveCount(0);
+
+  await page.locator('.sidebar').getByRole('button', { name: 'Stock' }).click();
+  await expect(tableRow(page, name)).toHaveCount(1);
+});
+
+test('export CSV : point-virgule, UTF-8 avec BOM', async ({ page, request }) => {
+  const name = `Export ${Date.now() % 100000}`;
+  await addOther(page, name);
+  await expect(page.getByRole('link', { name: 'Export CSV' })).toHaveAttribute('href', '/api/export/stock.csv');
+  const res = await request.get('/api/export/stock.csv');
+  expect(res.headers()['content-type']).toContain('text/csv');
+  const body = (await res.body()).toString('utf8');
+  expect(body.startsWith('﻿Catégorie;Produit;Quantité')).toBe(true);
+  expect(body).toContain(`;${name};1;`);
+});
+
+test('réglages : version affichée', async ({ page }) => {
+  await page.locator('.sidebar').getByRole('button', { name: 'Réglages' }).click();
+  await expect(page.getByText(/Congélo v\d+\.\d+\.\d+/)).toBeVisible();
+});

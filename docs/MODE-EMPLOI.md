@@ -93,7 +93,7 @@ Juste au-dessus du bouton, Congélo indique combien de temps le produit se garde
 Il n'y a pas de question « Êtes-vous sûr ? ». À la place, un message apparaît en bas avec **« Annuler »** : une touche et tout revient comme avant.
 
 - Le bouton **↶** annule aussi la dernière action, et **↷** la rétablit.
-- Quand on sort **le dernier paquet** d'un produit, Congélo propose **« 🛒 Courses »** pour l'ajouter à la liste de courses.
+- Quand on sort **le dernier paquet** d'un produit, Congélo propose **« 🛒 Courses »** pour l'ajouter à la liste de courses. Avec **« Tout sorti »**, tous les produits finis sont proposés d'un coup.
 - **Tout traiter** (dans la section « À manger vite ») sort d'un coup tout ce qui est dépassé.
 
 Tout ce qui sort est gardé dans l'**Historique** : rien n'est jamais perdu.

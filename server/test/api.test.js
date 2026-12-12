@@ -866,6 +866,68 @@ test('courses : annuler un ajout ne l\'efface pas, et ne défait jamais la coche
   await call('POST', `/api/courses/${b.id}/retirer`, {}, 'W');
 });
 
+test('vérification à plusieurs : chaque produit compte une fois, « Annuler » ne retire que sa propre part', async () => {
+  const inv = () => getDb().prepare('SELECT * FROM inventaires WHERE fin IS NULL ORDER BY id DESC LIMIT 1').get();
+  const p1 = (await call('POST', '/api/items', { produit: 'Verif un', categorie_id: 2 }, 'I1')).body.id;
+  const p2 = (await call('POST', '/api/items', { produit: 'Verif deux', categorie_id: 2, quantite: 3 }, 'I1')).body.id;
+  if (!inv()) await call('POST', '/api/inventaire/demarrer', {}, 'I1');
+  const depart = inv().verifies;
+  await call('POST', '/api/inventaire/verifier', { item_id: p1, action: 'present' }, 'I1');
+  await call('POST', '/api/inventaire/verifier', { item_id: p2, action: 'present' }, 'I2');
+  // Double touche, ou l'autre téléphone sur le même produit : compté une seule fois.
+  assert.equal((await call('POST', '/api/inventaire/verifier', { item_id: p1, action: 'present' }, 'I2')).body.deja, true);
+  await call('POST', '/api/inventaire/verifier', { item_id: p2, action: 'quantite', quantite: 2 }, 'I2');
+  assert.equal(inv().verifies, depart + 2);
+  assert.equal(inv().corriges >= 1, true);
+  // Le premier téléphone annule : seul son comptage est retiré, celui de l'autre reste.
+  assert.equal((await call('POST', '/api/undo', {}, 'I1')).status, 200);
+  assert.equal(inv().verifies, depart + 1);
+  assert.equal(getDb().prepare('SELECT verifie_le FROM congelateur WHERE id = ?').get(p2).verifie_le !== null, true);
+  assert.equal((await call('POST', '/api/redo', {}, 'I1')).status, 200);
+  assert.equal(inv().verifies, depart + 2);
+  await call('POST', '/api/inventaire/terminer', {}, 'I1');
+  for (const id of [p1, p2]) await call('POST', `/api/items/${id}/sortie`, { quantite: 'tout' }, 'I1');
+});
+
+test('réglages : annuler ne peut pas écraser le choix fait ensuite sur un autre appareil', async () => {
+  const seuil = () => Number(getDb().prepare(`SELECT valeur FROM reglages WHERE cle = 'seuil_alerte_jours'`).get().valeur);
+  const avant = seuil();
+  await call('PUT', '/api/reglages', { seuil_alerte_jours: 11 }, 'R1');
+  await call('PUT', '/api/reglages', { seuil_alerte_jours: 22 }, 'R2');
+  const r = await call('POST', '/api/undo', {}, 'R1');
+  assert.equal(r.status, 409);
+  assert.match(r.body.error, /autre appareil/);
+  assert.equal(seuil(), 22);
+  assert.equal((await call('POST', '/api/undo', {}, 'R2')).status, 200);
+  assert.equal(seuil(), 11);
+  assert.equal((await call('POST', '/api/undo', {}, 'R1')).status, 200);
+  assert.equal(seuil(), avant);
+});
+
+test('« Tout sorti » : les derniers paquets consommés sont proposés pour les courses, ajoutés en une action', async () => {
+  const id = async (produit, extra = {}) => (await call('POST', '/api/items', { produit, categorie_id: 3, ...extra }, 'G')).body.id;
+  const a = await id('Groupe fini', { quantite: 2 });
+  const b = await id('Groupe fini aussi');
+  const c = await id('Groupe reste', { congele_le: isoMonthsAgo(1) });
+  await id('Groupe reste'); // un autre paquet du même produit reste au congélateur
+  const r = (await call('POST', '/api/sorties', { ids: [a, b, c], motif: 'consommé' }, 'G')).body;
+  assert.deepEqual(r.derniers.map((d) => d.produit), ['Groupe fini', 'Groupe fini aussi']);
+  // Jeté : rien n'est proposé.
+  const d = await id('Groupe jeté');
+  assert.deepEqual((await call('POST', '/api/sorties', { ids: [d], motif: 'jeté' }, 'G')).body.derniers, []);
+  // Ajout groupé : une seule action ; un article déjà sur la liste n'est pas doublé.
+  const ajout = await call('POST', '/api/courses', { articles: [...r.derniers, r.derniers[0]], origine: 'dernier' }, 'G');
+  assert.equal(ajout.status, 200);
+  assert.equal(ajout.body.ids.length, 2);
+  const liste = async () => (await call('GET', '/api/courses', undefined, 'G')).body.liste.map((x) => x.produit);
+  assert.ok((await liste()).includes('Groupe fini aussi'));
+  await call('POST', '/api/undo', {}, 'G');
+  assert.ok(!(await liste()).some((p) => p.startsWith('Groupe fini')));
+  assert.equal((await call('POST', '/api/courses', { articles: [] }, 'G')).status, 400);
+  const reste = (await state('G')).stock.find((x) => x.produit === 'Groupe reste');
+  await call('POST', `/api/items/${reste.id}/sortie`, { quantite: 'tout' }, 'G');
+});
+
 test('courses terminées : les achats du congélateur sont rangés en une fois, « Annuler » défait tout', async () => {
   const lieu = (await state('T')).congelateurs[1].id;
   const steak = (await call('POST', '/api/courses', { produit: 'Steak courses', categorie_id: 3, quantite: 2 }, 'T')).body.id;

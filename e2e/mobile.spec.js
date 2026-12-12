@@ -693,6 +693,25 @@ test('courses : une coche refusée par le serveur en panne (erreur 500) est gard
   expect(l.liste.find((c) => c.produit === name).etat).toBe('caddie');
 });
 
+test('courses : « Tout sorti » propose d\'un coup les produits finis, puis « Annuler »', async ({ page }, info) => {
+  const H = { 'x-device-id': 'e2e-tout' };
+  const noms = [unique(info, 'Périmé un'), unique(info, 'Périmé deux')];
+  for (const produit of noms) await page.request.post('/api/items', { headers: H, data: { produit, categorie_id: 3, congele_le: '2020-01-15' } });
+  await page.reload();
+  await page.locator('button[data-tile="depasse"]').first().click();
+  await sheet(page).getByRole('button', { name: '✔ Tout sorti' }).click();
+  await expect(toast(page)).toContainText('produits finis');
+  await toast(page).getByRole('button', { name: '🛒 Courses' }).click();
+  await expect(toast(page)).toContainText('Ajouté aux courses');
+  let l = await (await page.request.get('/api/courses')).json();
+  for (const n of noms) expect(l.liste.some((c) => c.produit === n)).toBe(true);
+  // Une seule action : un seul « Annuler » retire les deux.
+  await toast(page).getByRole('button', { name: 'Annuler' }).click();
+  await expect(toast(page)).toContainText('Annulé');
+  l = await (await page.request.get('/api/courses')).json();
+  for (const n of noms) expect(l.liste.some((c) => c.produit === n)).toBe(false);
+});
+
 test('courses : synchronisation entre deux téléphones, sans gêner une saisie', async ({ page, browser }, info) => {
   const name = unique(info, 'Synchro');
   await nav(page, 'Courses');

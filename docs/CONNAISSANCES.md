@@ -155,6 +155,7 @@ Pour chaque produit attendu, **une seule touche** :
 - **« ✔ Tout bon »** en bas de chaque catégorie : marque tous les produits restants de la catégorie comme présents, en une touche.
 - **« ＋ Pas dans la liste »** : ajoute un produit trouvé dans le congélateur mais absent de l'appli. Le panneau d'ajout habituel s'ouvre, avec la pastille de date (§4) pour indiquer quand il a été congelé.
 - Les produits vérifiés passent en bas de la liste, grisés : on voit tout de suite ce qu'il reste à contrôler.
+- On peut vérifier **à plusieurs téléphones** en même temps : un produit déjà vérifié ne compte qu'une fois (double touche, ou l'autre téléphone). « Annuler » retire seulement son propre comptage du résumé, jamais celui des autres.
 
 ### Fin de l'inventaire
 Résumé en une carte :
@@ -240,6 +241,7 @@ CREATE TABLE inventaires (
 - Boutons ↶ Annuler et ↷ Rétablir dans la barre du bas (smartphone) et la barre d'outils (PC), plus Ctrl+Z / Ctrl+Y sur PC.
 - Concerne **toutes** les actions : ajout, sortie, modification de date ou de quantité, restauration, réglages.
 - Pile de 50 actions **par appareil** : on n'annule jamais par accident l'action de quelqu'un d'autre du foyer.
+- Un réglage, une catégorie ou un congélateur changé ensuite sur un autre appareil : l'annulation est refusée, avec un message (sinon on écraserait son choix).
 - Une nouvelle action après une annulation vide la pile « Rétablir » (comportement classique).
 - Le bandeau « Ajouté · Annuler » / « Sorti · Annuler » (5 s) est un raccourci vers le même mécanisme.
 - Si la denrée a été modifiée depuis par un autre appareil, l'annulation est refusée avec un message clair ; on passe alors par l'historique. Même chose si la sortie a entre-temps été restaurée depuis l'historique sur un autre appareil (sinon le produit compterait deux fois), et pour un article de la liste de courses coché, retiré ou acheté entre-temps ailleurs.
@@ -262,7 +264,7 @@ CREATE TABLE inventaires (
 **But** : ne plus oublier ce qui manque, et ne rien ressaisir en rentrant.
 
 - **Ajouter** :
-  - en sortant le **dernier paquet** d'un produit (consommé, pas jeté), le message propose « 🛒 Courses » : une touche ;
+  - en sortant le **dernier paquet** d'un produit (consommé, pas jeté), le message propose « 🛒 Courses » : une touche. Avec « Tout sorti », tous les produits finis sont proposés ensemble : une touche les ajoute tous, un seul « Annuler » les retire ;
   - **suggestions** en bas de l'écran Courses : produits consommés au moins 2 fois en 6 mois et finis (« fini »), ou réduits à 1 paquet après au moins 3 consommations (« presque ») ; une suggestion écartée revient au bout d'une semaine (réglage propre au téléphone) ;
   - le **＋** de l'écran Courses : même grille que le congélateur, plus « 🛒 Autres » (lait, pain… hors congélateur). **Une touche ajoute** ; retoucher en ajoute un de plus.
   - Un article déjà « à acheter » n'est pas doublé : l'ajout manuel augmente sa quantité, une proposition automatique ne change rien.
@@ -283,6 +285,7 @@ Onglet « 📊 Bilan » de l'Historique (à côté de « 🕘 Sorties »), sur 3
 - **Les plus mangés / les plus jetés** : top 5 en portions (même produit = même nom, sans tenir compte des majuscules). Un produit jeté 2 fois ou plus donne un conseil (« en congeler moins à la fois »).
 - **Temps au congélateur** : durée moyenne entre congélation et sortie des portions mangées, par catégorie (moyenne pondérée par les portions).
 - **Courses** : nombre de fois où les courses ont été terminées (une date de fin = une fois), articles achetés, articles rangés au congélateur, top 5 des achats.
+- Le message « Pas encore de sorties ni de courses » ne s'affiche que s'il n'y a **ni** sortie **ni** achat sur la période : des courses sans sortie restent visibles.
 - Couleurs : bleu / orange (paire lisible par les daltoniens, en clair et en sombre) ; chaque chiffre est aussi écrit, la couleur n'est jamais seule.
 
 ## 7. Base de données (SQLite) — simple et lisible

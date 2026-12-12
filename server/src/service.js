@@ -95,6 +95,35 @@ function sameRow(a, b) {
   return [...keys].every((k) => (a[k] ?? null) === (b[k] ?? null));
 }
 
+const COMPTEURS_INVENTAIRE = ['verifies', 'corriges', 'absents', 'ajoutes'];
+
+/** Ligne d'inventaire à écrire : compteurs actuels + (cible − attendu) ; les autres colonnes ne changent que si l'action les avait changées. */
+function compteursInventaire(cibles, attendus) {
+  const out = {};
+  for (const [key, cible] of Object.entries(cibles)) {
+    const attendu = attendus[key] ?? null;
+    const actuel = readRow('inventaires', Number(key));
+    if (cible === null || attendu === null) {
+      // Début de vérification annulé (ou rétabli) : seulement si personne n'a rien compté depuis.
+      if (!sameRow(actuel, attendu)) throw new HttpError(409, "La vérification a avancé depuis sur un autre appareil : annulation impossible.");
+      out[key] = cible;
+      continue;
+    }
+    if (!actuel) throw new HttpError(409, "Cette vérification n'existe plus : annulation impossible.");
+    const ligne = { ...actuel };
+    for (const col of Object.keys(cible)) {
+      if (COMPTEURS_INVENTAIRE.includes(col)) {
+        ligne[col] = Math.max(0, (actuel[col] ?? 0) + (cible[col] ?? 0) - (attendu[col] ?? 0));
+      } else if ((cible[col] ?? null) !== (attendu[col] ?? null)) {
+        if ((actuel[col] ?? null) !== (attendu[col] ?? null)) throw new HttpError(409, "La vérification a changé depuis sur un autre appareil : annulation impossible.");
+        ligne[col] = cible[col];
+      }
+    }
+    out[key] = ligne;
+  }
+  return out;
+}
+
 function applyState(target, expected) {
   // Contrôle de conflit : le congélateur et les archives doivent être dans l'état attendu.
   // Sans le contrôle des archives, annuler une sortie déjà restaurée ailleurs doublerait le stock.
@@ -115,6 +144,18 @@ function applyState(target, expected) {
     const ok = row === null ? (current === null || current.etat === 'retire') : sameRow(current, row);
     if (!ok) throw new HttpError(409, 'Cet article de courses a été modifié depuis sur un autre appareil : annulation impossible.');
   }
+  // Réglages, catégories, congélateurs : changés depuis sur un autre appareil = annulation refusée
+  // (sinon on écraserait son choix).
+  for (const table of ['reglages', 'categories', 'congelateurs']) {
+    for (const [key, row] of Object.entries(expected[table] ?? {})) {
+      if (!sameRow(readRow(table, table === 'reglages' ? key : Number(key)), row)) {
+        throw new HttpError(409, 'Ce réglage a été modifié depuis sur un autre appareil : annulation impossible.');
+      }
+    }
+  }
+  // Vérification du congélateur : plusieurs téléphones comptent ensemble. Annuler retire seulement sa propre
+  // part des compteurs (différence), sans effacer celle des autres.
+  if (target.inventaires) target = { ...target, inventaires: compteursInventaire(target.inventaires, expected.inventaires ?? {}) };
   // Un congélateur ne peut pas disparaître (annuler sa création, rétablir son retrait) s'il contient des produits.
   for (const [key, row] of Object.entries(target.congelateurs ?? {})) {
     if (row !== null && !row.masque) continue;
@@ -477,14 +518,25 @@ export function sortieGroupee(device, body = {}) {
   if (!MOTIFS.slice(0, 2).includes(motif)) throw new HttpError(400, 'Motif invalide.');
   const ids = Array.isArray(body.ids) ? body.ids.map(Number) : [];
   if (!ids.length) throw new HttpError(400, 'Aucun produit sélectionné.');
-  return mutate(device, 'sortie', `${motif === 'jeté' ? 'Jeté' : 'Sorti'} ${ids.length} produits`, (ctx) => {
-    let n = 0;
+  const sortis = [];
+  const r = mutate(device, 'sortie', `${motif === 'jeté' ? 'Jeté' : 'Sorti'} ${ids.length} produits`, (ctx) => {
     for (const id of ids) {
       const item = readRow('congelateur', id);
-      if (item) { sortirItem(ctx, item, item.quantite, motif); n++; }
+      if (item) { sortirItem(ctx, item, item.quantite, motif); sortis.push(item); }
     }
-    return { traites: n };
+    return { traites: sortis.length };
   });
+  // Comme pour une sortie seule : les derniers paquets consommés sont proposés pour la liste de courses (D-032).
+  const derniers = [];
+  if (motif === 'consommé') {
+    for (const it of sortis) {
+      const { reste, sur_liste } = resteEtListe(it.produit);
+      if (reste === 0 && !sur_liste && !derniers.some((d) => d.produit.toLowerCase() === it.produit.toLowerCase())) {
+        derniers.push({ produit: it.produit, categorie_id: it.categorie_id });
+      }
+    }
+  }
+  return { ...r, derniers };
 }
 
 export function prolonger(device, id, body = {}) {
@@ -601,6 +653,29 @@ export function coursesInfo() {
   const liste = db().prepare(`SELECT * FROM courses WHERE etat IN ${COURSE_ETATS_ACTIFS}
     ORDER BY CASE etat WHEN 'a_acheter' THEN 0 ELSE 1 END, COALESCE(categorie_id, 99), ajoute_le, id`).all();
   return { liste, suggestions: suggestionsCourses(), caddie: liste.filter((c) => c.etat === 'caddie').length, base_id: baseId() };
+}
+
+/** Plusieurs articles d'un coup (« 🛒 Courses » après « Tout sorti ») : une seule action, un seul « Annuler ». */
+export function ajouterCourses(device, body = {}) {
+  const articles = Array.isArray(body.articles) ? body.articles.slice(0, 50) : [];
+  if (!articles.length) throw new HttpError(400, 'Aucun article.');
+  const origine = ['manuel', 'dernier', 'suggestion'].includes(body.origine) ? body.origine : 'dernier';
+  const propres = articles.map((a) => ({
+    produit: cleanName(a.produit),
+    categorie_id: a.categorie_id === null || a.categorie_id === undefined || a.categorie_id === '' ? null : categorieOrThrow(Number(a.categorie_id)).id,
+  }));
+  return mutate(device, 'courses', `Courses : ${propres.map((a) => a.produit).join(', ')}`, (ctx) => {
+    const ids = [];
+    for (const a of propres) {
+      // Déjà sur la liste : rien ne change (proposition automatique).
+      if (db().prepare(`SELECT 1 FROM courses WHERE lower(produit) = lower(?) AND etat IN ${COURSE_ETATS_ACTIFS}`).get(a.produit)) continue;
+      const info = db().prepare(`INSERT INTO courses (produit, categorie_id, quantite, origine, ajoute_le) VALUES (?, ?, 1, ?, ?)`)
+        .run(a.produit, a.categorie_id, origine, nowParis());
+      ctx.touchNew('courses', Number(info.lastInsertRowid));
+      ids.push(Number(info.lastInsertRowid));
+    }
+    return { ids };
+  });
 }
 
 export function ajouterCourse(device, body = {}) {
@@ -802,6 +877,10 @@ export function inventaireVerifier(device, body = {}) {
   const action = body.action;
   if (!['present', 'absent', 'quantite'].includes(action)) throw new HttpError(400, 'Action inconnue.');
   const libelles = { present: 'Présent', absent: 'Absent', quantite: 'Quantité corrigée' };
+  // Déjà vérifié pendant cette vérification (double touche, ou un autre téléphone) : il ne compte qu'une fois.
+  const deja = !!item.verifie_le && item.verifie_le >= inv.debut;
+  const unDePlus = deja ? 0 : 1;
+  if (action === 'present' && deja) return { deja: true }; // rien à changer, rien à annuler
   return mutate(device, 'inventaire', `${libelles[action]} : ${item.produit}`, (ctx) => {
     ctx.touch('inventaires', inv.id);
     if (action === 'absent') {
@@ -825,7 +904,7 @@ export function inventaireVerifier(device, body = {}) {
         ctx.touchNew('archives', Number(db().prepare('SELECT last_insert_rowid() AS id').get().id));
       }
       db().prepare(`UPDATE congelateur SET quantite = ?, verifie_le = ? WHERE id = ?`).run(q, nowParis(), item.id);
-      db().prepare(`UPDATE inventaires SET corriges = corriges + 1, verifies = verifies + 1 WHERE id = ?`).run(inv.id);
+      db().prepare(`UPDATE inventaires SET corriges = corriges + 1, verifies = verifies + ? WHERE id = ?`).run(unDePlus, inv.id);
       return {};
     }
     db().prepare(`UPDATE congelateur SET verifie_le = ? WHERE id = ?`).run(nowParis(), item.id);

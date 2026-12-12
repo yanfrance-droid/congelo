@@ -61,7 +61,8 @@ export function buildApp({ logger = true } = {}) {
 
   // Liste de courses (D-032). GET léger pour la synchronisation pendant les courses.
   app.get('/api/courses', async (req) => ({ ...svc.coursesInfo(), undo: svc.undoInfoPublic(device(req)) }));
-  app.post('/api/courses', async (req) => ({ ok: true, ...svc.ajouterCourse(device(req), req.body ?? {}) }));
+  app.post('/api/courses', async (req) => ({ ok: true, ...(Array.isArray(req.body?.articles)
+    ? svc.ajouterCourses(device(req), req.body) : svc.ajouterCourse(device(req), req.body ?? {})) }));
   app.patch('/api/courses/:id', async (req) => ({ ok: true, ...svc.modifierCourse(device(req), req.params.id, req.body ?? {}) }));
   app.post('/api/courses/:id/retirer', async (req) => ({ ok: true, ...svc.retirerCourse(device(req), req.params.id) }));
   app.post('/api/courses/terminer', async (req) => ({ ok: true, ...svc.terminerCourses(device(req), req.body ?? {}) }));

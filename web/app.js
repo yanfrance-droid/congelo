@@ -105,6 +105,12 @@ async function act(method, url, body, message, { undo = true } = {}) {
       actions.unshift({ label: '🛒 Courses', fn: () => ajouterAuxCourses({ produit: item.produit, categorie_id: item.categorie_id, origine: 'dernier' }) });
       message = `${message} · c'était le dernier`;
     }
+    // « Tout sorti » : les derniers paquets consommés sont proposés ensemble, en une touche.
+    const derniers = r?.derniers ?? [];
+    if (derniers.length) {
+      actions.unshift({ label: '🛒 Courses', fn: () => ajouterDerniersAuxCourses(derniers) });
+      message = `${message} · ${derniers.length === 1 ? `${derniers[0].produit} : c'était le dernier` : `${derniers.length} produits finis`}`;
+    }
     if (message) toast(message, actions);
     return r;
   } catch (e) {
@@ -458,6 +464,15 @@ async function ajouterAuxCourses({ produit, categorie_id = null, quantite = 1, o
     if (!silencieux) toast(r.deja && origine !== 'manuel' ? `${produit} est déjà sur la liste` : `🛒 Ajouté aux courses : ${produit}`, r.deja && origine !== 'manuel' ? null : { label: 'Annuler', fn: doUndo });
     return r;
   } catch (e) { toast(e.message, null, true); throw e; }
+}
+
+async function ajouterDerniersAuxCourses(articles) {
+  try {
+    await api('POST', '/api/courses', { articles, origine: 'dernier' });
+    vibrate();
+    await refresh();
+    toast(`🛒 Ajouté aux courses : ${articles.map((a) => a.produit).join(', ')}`, { label: 'Annuler', fn: doUndo });
+  } catch (e) { toast(e.message, null, true); }
 }
 
 async function cocherCourse(id, caddie) {
@@ -1068,10 +1083,11 @@ async function viewBilan() {
   const evol = b.mois_precedent && cm.gaspillage !== null && b.mois_precedent.gaspillage !== null
     ? (() => { const d = cm.gaspillage - b.mois_precedent.gaspillage; return d === 0 ? 'comme le mois dernier' : `${d < 0 ? '↓' : '↑'} ${Math.abs(d)} point${Math.abs(d) > 1 ? 's' : ''} par rapport au mois dernier`; })()
     : '';
-  const rien = !b.total.mange && !b.total.jete;
+  // Vide seulement s'il n'y a ni sortie ni courses sur la période (les courses ont leur propre partie).
+  const rien = !b.total.mange && !b.total.jete && !b.courses?.articles;
   const conseil = b.plus_jetes[0]?.fois >= 2 ? `<p class="small conseil">💡 ${esc(b.plus_jetes[0].produit)} : jeté ${b.plus_jetes[0].fois} fois. En congeler moins à la fois, ou en plus petites portions ?</p>` : '';
   const c = b.courses;
-  const html = rien ? `<div class="empty"><div class="big">📊</div><p>Pas encore de sorties sur ${periode} mois.<br>Le bilan se remplit tout seul au fil des sorties.</p></div>` : `
+  const html = rien ? `<div class="empty"><div class="big">📊</div><p>Pas encore de sorties ni de courses sur ${periode} mois.<br>Le bilan se remplit tout seul au fil des sorties et des courses.</p></div>` : `
     <div class="card bilan-card"><h2>Ce mois-ci <span class="muted small">· ${moisLong(cm.mois)}</span></h2>
       <div class="stats">
         <div class="stat"><span class="v">${cm.mange}</span><span class="l"><i class="pastille mange"></i>portions mangées</span></div>

@@ -147,3 +147,18 @@ test('historique : au-delà de 300 sorties, « Voir les sorties plus anciennes �
   await page.locator('table.data tbody tr', { hasText: premier }).getByRole('button', { name: 'Remettre' }).click();
   await expect(page.locator('#toast')).toContainText("date d'origine");
 });
+
+test('bilan : sans aucune sortie sur la période, les courses restent affichées', async ({ page }) => {
+  await page.route('**/api/bilan*', async (route) => {
+    const b = await (await route.fetch()).json();
+    const zero = (m) => ({ ...m, mange: 0, jete: 0, absent: 0, gaspillage: null });
+    await route.fulfill({ json: { ...b, ce_mois: zero(b.ce_mois), mois_precedent: null, total: zero(b.total), mois: b.mois.map(zero),
+      plus_manges: [], plus_jetes: [], duree_moyenne: [],
+      courses: { fois: 1, articles: 2, ranges: 0, plus_achetes: [{ produit: 'Lait', categorie_id: null, fois: 1 }] } } });
+  });
+  await page.locator('.sidebar').getByRole('button', { name: /Historique/ }).click();
+  await page.getByRole('tab', { name: /Bilan/ }).click();
+  await expect(page.getByRole('heading', { name: 'Courses' })).toBeVisible();
+  await expect(page.getByText('articles achetés')).toBeVisible();
+  await expect(page.getByText('Pas encore de sorties')).toHaveCount(0);
+});

@@ -24,8 +24,9 @@ Réponse :
   "version": "0.1.0",
   "today": "2026-12-12",
   "categories": [{ "id": 1, "nom": "Légumes", "icone": "🥦", "duree_mois": 10 }],
+  "congelateurs": [{ "id": 1, "nom": "Cuisine", "ordre": 1, "produits": 9 }],
   "stock": [{ "id": 3, "produit": "Steak haché", "categorie_id": 3, "quantite": 2,
-              "congele_le": "2026-07-01", "prolongation_mois": 0, "verifie_le": null,
+              "congele_le": "2026-07-01", "prolongation_mois": 0, "verifie_le": null, "congelateur_id": 1,
               "date_limite": "2027-01-01", "jours_restants": 20, "statut": "bientot" }],
   "tuiles": { "depasse": 0, "bientot": 1, "ok": 5 },
   "habituels": { "1": ["Haricots verts", "Petits pois"] },
@@ -40,17 +41,27 @@ Réponse :
 
 | Méthode | Route | Corps | Effet |
 |---|---|---|---|
-| POST | `/api/items` | `{ produit, categorie_id, quantite=1, congele_le=aujourd'hui, poids_g=null }` | Ajoute ; si même produit, catégorie, date et poids existent déjà, augmente la quantité. `poids_g` : grammes d'un paquet, 1 à 20000, facultatif (400 sinon) |
-| PATCH | `/api/items/:id` | `{ produit?, quantite?, congele_le?, categorie_id?, poids_g? }` | Modifie (`poids_g: null` efface le poids) |
+| POST | `/api/items` | `{ produit, categorie_id, quantite=1, congele_le=aujourd'hui, poids_g=null, congelateur_id=premier }` | Ajoute ; si même produit, catégorie, date, poids et congélateur existent déjà, augmente la quantité. `poids_g` : grammes d'un paquet, 1 à 20000, facultatif (400 sinon). `congelateur_id` inconnu ou retiré : 400 |
+| PATCH | `/api/items/:id` | `{ produit?, quantite?, congele_le?, categorie_id?, poids_g?, congelateur_id? }` | Modifie (`poids_g: null` efface le poids). Changer `congelateur_id` = déplacer (libellé « Poulet → Garage ») |
 | POST | `/api/items/:id/sortie` | `{ quantite=1 \| "tout", motif="consommé" }` | Sort et archive (`motif` : `consommé`, `jeté`) |
 | POST | `/api/items/:id/prolonger` | `{ mois=1 }` | Repousse la date limite |
 | POST | `/api/sorties` | `{ ids: [..], motif }` | « Tout traiter » : sort toute la quantité de chaque produit |
+
+## Congélateurs (D-026)
+
+| Méthode | Route | Corps | Effet |
+|---|---|---|---|
+| POST | `/api/congelateurs` | `{ nom }` | Crée (30 caractères au plus). Nom déjà pris : 400 ; nom d'un congélateur retiré : il revient |
+| PATCH | `/api/congelateurs/:id` | `{ nom }` | Renomme. Nom déjà pris : 400 |
+| POST | `/api/congelateurs/:id/retirer` | — | Masque un congélateur vide. 400 s'il contient des produits ou si c'est le dernier |
+
+Toutes ces actions s'annulent. Annuler la création d'un congélateur qui contient des produits : 409.
 
 ## Archives (historique des sorties)
 
 | Méthode | Route | Effet |
 |---|---|---|
-| GET | `/api/archives?categorie_id=&depuis=&jusqu=&limit=200` | Sorties, plus récentes en premier (statut `sorti` uniquement) |
+| GET | `/api/archives?categorie_id=&congelateur_id=&depuis=&jusqu=&limit=200` | Sorties, plus récentes en premier (statut `sorti` uniquement), avec `congelateur` (nom) |
 | POST | `/api/archives/:id/restaurer` | Remet au congélateur avec la date d'origine ; l'archive passe en `restauré` |
 | POST | `/api/archives/:id/supprimer` | Retire la sortie de l'historique (erreur de saisie) sans remettre le produit ; l'archive passe en `supprimé` ; annulable. 400 si déjà retirée |
 
@@ -69,7 +80,7 @@ Réponse :
 |---|---|---|---|
 | POST | `/api/inventaire/demarrer` | — | Démarre (ou reprend) un inventaire |
 | POST | `/api/inventaire/verifier` | `{ item_id, action: "present" \| "absent" \| "quantite", quantite? }` | Vérifie un produit |
-| POST | `/api/inventaire/categorie-ok` | `{ categorie_id }` | « Tout est bon » pour la catégorie |
+| POST | `/api/inventaire/categorie-ok` | `{ categorie_id, congelateur_id? }` | « Tout est bon » pour la catégorie (dans ce congélateur seulement si `congelateur_id`) |
 | POST | `/api/inventaire/terminer` | — | Clôture et renvoie le résumé |
 
 ## Réglages

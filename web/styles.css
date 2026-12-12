@@ -387,3 +387,13 @@ table.data td.actions .btn { min-height: 36px; padding: 4px 10px; font-size: .85
   .print-only h2 { margin: 12px 0 4px; font-size: 12pt; }
   .print-only .box { width: 16px; height: 16px; border: 1px solid #000; display: inline-block; }
 }
+
+/* ---------- Plusieurs congélateurs (D-026) ---------- */
+.lieu { color: var(--muted); font-size: .85rem; font-weight: 600; }
+.sub.lieu { display: block; margin-top: 1px; }
+.chips.lieux .chip { font-weight: 600; }
+.deplacer { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.deplacer .btn { flex: 1 1 auto; }
+.lieu-row { gap: 8px; }
+.lieu-row input { flex: 1; min-width: 0; }
+.lieu-row .btn { min-height: 48px; }

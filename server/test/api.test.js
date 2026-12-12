@@ -178,7 +178,7 @@ test('réglages : durées, seuil, mot de passe jamais renvoyé', async () => {
 test('export CSV : BOM, séparateur point-virgule', async () => {
   const r = await app.inject({ method: 'GET', url: '/api/export/stock.csv' });
   assert.equal(r.statusCode, 200);
-  assert.ok(r.body.startsWith('﻿Catégorie;Produit;Poids du paquet (g);Quantité'));
+  assert.ok(r.body.startsWith('﻿Congélateur;Catégorie;Produit;Poids du paquet (g);Quantité'));
 });
 
 test('sauvegarde locale puis restauration', async () => {
@@ -497,4 +497,102 @@ test('catégories Desserts et Divers : glaces et gruyère râpé ont leur place'
   assert.equal(r.status, 200);
   const item = (await state()).stock.find((i) => i.id === r.body.id);
   assert.equal(item.date_limite, logic.dateLimite(logic.todayParis(), 6));
+});
+
+test('plusieurs congélateurs : Cuisine, Garage, Cellier ; ajout, déplacement, sortie, retour', async () => {
+  const s = await state('F');
+  assert.deepEqual(s.congelateurs.map((f) => f.nom), ['Cuisine', 'Garage', 'Cellier']);
+  const [cuisine, garage, cellier] = s.congelateurs.map((f) => f.id);
+
+  // Sans congélateur précisé : le premier. Le même produit dans deux congélateurs = deux lignes.
+  const a = await call('POST', '/api/items', { produit: 'Glace lieu', categorie_id: 5 }, 'F');
+  const b = await call('POST', '/api/items', { produit: 'Glace lieu', categorie_id: 5, congelateur_id: garage }, 'F');
+  assert.notEqual(a.body.id, b.body.id);
+  const stockF = (await state('F')).stock;
+  assert.equal(stockF.find((i) => i.id === a.body.id).congelateur_id, cuisine);
+  assert.equal(stockF.find((i) => i.id === b.body.id).congelateur_id, garage);
+  assert.equal((await call('POST', '/api/items', { produit: 'X', categorie_id: 5, congelateur_id: 999 }, 'F')).status, 400);
+
+  // Déplacer : annulable.
+  const m = await call('PATCH', `/api/items/${a.body.id}`, { congelateur_id: cellier }, 'F');
+  assert.equal(m.status, 200);
+  assert.equal((await state('F')).undo.undoLabel, 'Glace lieu → Cellier');
+  await call('POST', '/api/undo', undefined, 'F');
+  assert.equal((await state('F')).stock.find((i) => i.id === a.body.id).congelateur_id, cuisine);
+  await call('POST', '/api/redo', undefined, 'F');
+
+  // La sortie garde le congélateur ; « Remettre » y retourne.
+  await call('POST', `/api/items/${b.body.id}/sortie`, { quantite: 'tout' }, 'F');
+  const arch = (await call('GET', `/api/archives?congelateur_id=${garage}`)).body.find((x) => x.produit === 'Glace lieu');
+  assert.equal(arch.congelateur, 'Garage');
+  const back = await call('POST', `/api/archives/${arch.id}/restaurer`, undefined, 'F');
+  assert.equal((await state('F')).stock.find((i) => i.id === back.body.id).congelateur_id, garage);
+
+  // Export CSV : colonne Congélateur.
+  const csvStock = (await call('GET', '/api/export/stock.csv')).body;
+  assert.match(csvStock, /^﻿Congélateur;Catégorie;Produit/);
+  assert.match(csvStock, /Cellier;Desserts;Glace lieu;/);
+});
+
+test('mes congélateurs : créer, renommer, retirer (seulement vide), annuler', async () => {
+  const c = await call('POST', '/api/congelateurs', { nom: '  coffre ' }, 'G');
+  assert.equal(c.status, 200);
+  let s = await state('G');
+  assert.equal(s.congelateurs.at(-1).nom, 'Coffre');
+  assert.equal((await call('POST', '/api/congelateurs', { nom: 'COFFRE' }, 'G')).status, 400, 'nom en double refusé');
+  assert.equal((await call('PATCH', `/api/congelateurs/${c.body.id}`, { nom: 'Garage' }, 'G')).status, 400, 'nom déjà pris');
+  assert.equal((await call('PATCH', `/api/congelateurs/${c.body.id}`, { nom: 'Coffre sous-sol' }, 'G')).status, 200);
+
+  // Pas vide : on ne peut pas le retirer.
+  const it = await call('POST', '/api/items', { produit: 'Pain coffre', categorie_id: 6, congelateur_id: c.body.id }, 'G');
+  const refus = await call('POST', `/api/congelateurs/${c.body.id}/retirer`, undefined, 'G');
+  assert.equal(refus.status, 400);
+  assert.match(refus.body.error, /contient encore 1 produit/);
+
+  // Annuler sa création alors qu'il contient un produit : refusé (le produit ne serait plus nulle part).
+  await call('POST', `/api/items/${it.body.id}/sortie`, { quantite: 'tout' }, 'H'); // autre appareil
+  const r = await call('POST', `/api/congelateurs/${c.body.id}/retirer`, undefined, 'G');
+  assert.equal(r.status, 200);
+  s = await state('G');
+  assert.ok(!s.congelateurs.some((f) => f.id === c.body.id), 'retiré : plus proposé');
+  const arch = (await call('GET', '/api/archives')).body.find((x) => x.produit === 'Pain coffre');
+  assert.equal(arch.congelateur, 'Coffre sous-sol', "l'historique garde son nom");
+  assert.equal(getDb().prepare('SELECT COUNT(*) AS n FROM congelateurs WHERE id = ?').get(c.body.id).n, 1, 'jamais effacé');
+
+  // « Remettre » une sortie d'un congélateur retiré : elle va dans le premier congélateur.
+  const back = await call('POST', `/api/archives/${arch.id}/restaurer`, undefined, 'H');
+  assert.equal((await state('H')).stock.find((i) => i.id === back.body.id).congelateur_id, s.congelateurs[0].id);
+
+  // Annuler le retrait : il revient.
+  await call('POST', '/api/undo', undefined, 'G');
+  assert.ok((await state('G')).congelateurs.some((f) => f.id === c.body.id));
+  // Recréer un retiré du même nom le fait revenir.
+  await call('POST', `/api/congelateurs/${c.body.id}/retirer`, undefined, 'G');
+  const again = await call('POST', '/api/congelateurs', { nom: 'coffre sous-sol' }, 'G');
+  assert.equal(again.body.id, c.body.id);
+
+  // Annuler la création d'un congélateur qui contient un produit : refusé.
+  const d = await call('POST', '/api/congelateurs', { nom: 'Bac' }, 'K');
+  await call('POST', '/api/items', { produit: 'Herbes bac', categorie_id: 6, congelateur_id: d.body.id }, 'L');
+  await call('POST', '/api/undo', undefined, 'K'); // ce n'est pas la dernière action de K… si : la création
+  assert.ok((await state('K')).congelateurs.some((f) => f.id === d.body.id), 'le congélateur avec un produit reste');
+});
+
+test('migration 004 : une base existante garde tout, rangé dans Cuisine', async () => {
+  const { default: Database } = await import('better-sqlite3');
+  const dir = path.join(tmp, 'mig');
+  fs.mkdirSync(dir, { recursive: true });
+  const old = new Database(path.join(dir, 'v3.db'));
+  const migDir = path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/(\w:)/, '$1')), '..', 'migrations');
+  for (const f of ['001_init.sql', '002_poids.sql', '003_desserts_divers.sql']) old.exec(fs.readFileSync(path.join(migDir, f), 'utf8'));
+  old.pragma('user_version = 3');
+  old.prepare(`INSERT INTO congelateur (produit, categorie_id, quantite, congele_le, ajoute_le) VALUES ('Soupe', 2, 2, '2026-11-01', '2026-11-01')`).run();
+  old.prepare(`INSERT INTO archives (produit, categorie_id, quantite, congele_le, sorti_le) VALUES ('Pizza', 2, 1, '2026-10-01', '2026-11-02')`).run();
+  migrate(old);
+  assert.equal(old.pragma('user_version', { simple: true }), 4);
+  assert.equal(old.prepare('SELECT congelateur_id FROM congelateur').get().congelateur_id, 1);
+  assert.equal(old.prepare('SELECT congelateur_id FROM archives').get().congelateur_id, 1);
+  assert.equal(old.prepare('SELECT congelateur FROM vue_congelateur').get().congelateur, 'Cuisine');
+  assert.equal(old.prepare('SELECT congelateur FROM vue_archives').get().congelateur, 'Cuisine');
+  old.close();
 });

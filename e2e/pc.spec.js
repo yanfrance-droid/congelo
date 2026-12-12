@@ -69,11 +69,24 @@ test('export CSV : point-virgule, UTF-8 avec BOM', async ({ page, request }) => 
   const res = await request.get('/api/export/stock.csv');
   expect(res.headers()['content-type']).toContain('text/csv');
   const body = (await res.body()).toString('utf8');
-  expect(body.startsWith('﻿Catégorie;Produit;Poids du paquet (g);Quantité')).toBe(true);
+  expect(body.startsWith('﻿Congélateur;Catégorie;Produit;Poids du paquet (g);Quantité')).toBe(true);
   expect(body).toContain(`;${name};;1;`);
 });
 
 test('réglages : version affichée', async ({ page }) => {
   await page.locator('.sidebar').getByRole('button', { name: 'Réglages' }).click();
   await expect(page.getByText(/Congélo v\d+\.\d+\.\d+/)).toBeVisible();
+});
+
+test('congélateur : colonne modifiable dans le tableau, Ctrl+Z', async ({ page }) => {
+  const name = `Lieu PC ${Date.now() % 100000}`;
+  await addOther(page, name);
+  const sel = tableRow(page, name).getByRole('combobox', { name: 'Congélateur' });
+  await expect(sel).toHaveValue('1');
+  await sel.selectOption({ label: 'Garage' });
+  await expect(toast(page)).toContainText('Modifié');
+  await expect(tableRow(page, name).getByRole('combobox', { name: 'Congélateur' })).toHaveValue('2');
+  await page.locator('body').click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press('Control+z');
+  await expect(tableRow(page, name).getByRole('combobox', { name: 'Congélateur' })).toHaveValue('1');
 });

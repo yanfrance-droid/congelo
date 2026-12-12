@@ -6,6 +6,12 @@ Statuts : Proposée · Acceptée · Remplacée.
 
 ---
 
+## D-026 — Plusieurs congélateurs (Cuisine, Garage, Cellier)
+- **Date** : 2026-12-12 · **Statut** : Acceptée · **Modifie** la règle d'or 11 (3 → 4 tables)
+- **Contexte** : le foyer a trois congélateurs ; il faut savoir où est rangé chaque produit.
+- **Décision** : table `congelateurs` (nom, ordre, masque) et colonne `congelateur_id` sur `congelateur` et `archives` (migration 004, tout l'existant dans Cuisine). Choix à l'ajout préréglé sur le dernier congélateur utilisé du téléphone (`localStorage`), pour rester à 3 touches. Retirer = masquer, seulement si vide. Pas de clé étrangère sur les colonnes ajoutées (SQLite l'interdit avec une valeur par défaut) : le serveur vérifie. Annuler la création d'un congélateur qui contient des produits est refusé (409).
+- **Conséquences** : filtre, « Déplacer vers… », Vérifier par congélateur, colonnes PC et CSV. Avec un seul congélateur, l'interface est inchangée. Tiroirs et étagères écartés (une étape de plus à chaque ajout).
+
 ## D-025 — Thème au choix : Auto / Clair / Sombre
 - **Date** : 2026-12-12 · **Statut** : Acceptée
 - **Contexte** : le thème suivait seulement le réglage du téléphone ; on veut pouvoir le choisir.

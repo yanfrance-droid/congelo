@@ -42,6 +42,10 @@ export function buildApp({ logger = true } = {}) {
   app.post('/api/items/:id/prolonger', async (req) => ({ ok: true, ...svc.prolonger(device(req), req.params.id, req.body ?? {}) }));
   app.post('/api/sorties', async (req) => ({ ok: true, ...svc.sortieGroupee(device(req), req.body ?? {}) }));
 
+  app.post('/api/congelateurs', async (req) => ({ ok: true, ...svc.creerCongelateur(device(req), req.body ?? {}) }));
+  app.patch('/api/congelateurs/:id', async (req) => ({ ok: true, ...svc.renommerCongelateur(device(req), req.params.id, req.body ?? {}) }));
+  app.post('/api/congelateurs/:id/retirer', async (req) => ({ ok: true, ...svc.retirerCongelateur(device(req), req.params.id) }));
+
   app.get('/api/archives', async (req) => svc.archives(req.query));
   app.post('/api/archives/:id/restaurer', async (req) => ({ ok: true, ...svc.restaurer(device(req), req.params.id) }));
   app.post('/api/archives/:id/supprimer', async (req) => ({ ok: true, ...svc.supprimerArchive(device(req), req.params.id) }));

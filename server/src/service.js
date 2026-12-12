@@ -16,7 +16,7 @@ export const HABITUELS_DEFAUT = {
   6: ['Gruyère râpé', 'Beurre', 'Pain', 'Viennoiseries', 'Pâte à tarte', 'Herbes', 'Glaçons'],
 };
 
-const PK = { congelateur: 'id', archives: 'id', reglages: 'cle', categories: 'id', inventaires: 'id' };
+const PK = { congelateur: 'id', archives: 'id', reglages: 'cle', categories: 'id', inventaires: 'id', congelateurs: 'id' };
 const UNDO_DEPTH = 50;
 
 const db = () => getDb();
@@ -105,6 +105,16 @@ function applyState(target, expected) {
     const ok = row === null ? (current === null || current.statut === 'annulé') : sameRow(current, row);
     if (!ok) throw conflict();
   }
+  // Un congélateur ne peut pas disparaître (annuler sa création, rétablir son retrait) s'il contient des produits.
+  for (const [key, row] of Object.entries(target.congelateurs ?? {})) {
+    if (row !== null && !row.masque) continue;
+    const id = Number(key);
+    const cible = target.congelateur ?? {};
+    const actuels = db().prepare(`SELECT id FROM congelateur WHERE congelateur_id = ?`).all(id).map((r) => String(r.id));
+    const restent = actuels.filter((pid) => !(pid in cible)).length
+      + Object.values(cible).filter((r) => r !== null && r.congelateur_id === id).length;
+    if (restent > 0) throw new HttpError(409, 'Ce congélateur contient des produits : déplacez-les d\'abord.');
+  }
   for (const [table, rows] of Object.entries(target)) {
     for (const [key, row] of Object.entries(rows)) {
       writeRow(table, table === 'reglages' ? key : Number(key), row);
@@ -153,6 +163,25 @@ function categorieOrThrow(id) {
   const c = db().prepare(`SELECT * FROM categories WHERE id = ?`).get(id);
   if (!c) throw new HttpError(400, 'Catégorie inconnue.');
   return c;
+}
+
+/** Congélateurs visibles (non retirés), dans l'ordre, avec le nombre de produits rangés. */
+export function congelateurs() {
+  return db().prepare(`SELECT f.id, f.nom, f.ordre,
+      (SELECT COUNT(*) FROM congelateur g WHERE g.congelateur_id = f.id) AS produits
+    FROM congelateurs f WHERE f.masque = 0 ORDER BY f.ordre, f.id`).all();
+}
+
+/** Congélateur d'un ajout : celui demandé s'il existe (et n'est pas retiré), sinon le premier. */
+function congelateurOrThrow(id) {
+  if (id === undefined || id === null || id === '') {
+    const first = db().prepare(`SELECT * FROM congelateurs WHERE masque = 0 ORDER BY ordre, id LIMIT 1`).get();
+    if (!first) throw new HttpError(400, 'Aucun congélateur : créez-en un dans Réglages.');
+    return first;
+  }
+  const f = db().prepare(`SELECT * FROM congelateurs WHERE id = ? AND masque = 0`).get(Number(id));
+  if (!f) throw new HttpError(400, 'Congélateur inconnu.');
+  return f;
 }
 
 export function stock() {
@@ -238,6 +267,7 @@ export function state(device, version) {
     version,
     today: todayParis(),
     categories: categories(),
+    congelateurs: congelateurs(),
     stock: items,
     tuiles,
     habituels: habituels(),
@@ -269,18 +299,18 @@ function itemOrThrow(id) {
   return i;
 }
 
-function insertItem(ctx, { produit, categorie_id, quantite, congele_le, poids_g = null, verifie_le = null }) {
-  // Même produit, même date et même poids de paquet : on ajoute au même lot. Un autre poids = une autre ligne.
+function insertItem(ctx, { produit, categorie_id, quantite, congele_le, poids_g = null, verifie_le = null, congelateur_id }) {
+  // Même produit, même date, même poids de paquet et même congélateur : on ajoute au même lot.
   const existing = db().prepare(`SELECT * FROM congelateur WHERE lower(produit) = lower(?) AND categorie_id = ?
-    AND congele_le = ? AND prolongation_mois = 0 AND poids_g IS ?`).get(produit, categorie_id, congele_le, poids_g);
+    AND congele_le = ? AND prolongation_mois = 0 AND poids_g IS ? AND congelateur_id = ?`).get(produit, categorie_id, congele_le, poids_g, congelateur_id);
   if (existing) {
     ctx.touch('congelateur', existing.id);
     db().prepare(`UPDATE congelateur SET quantite = quantite + ?, verifie_le = COALESCE(?, verifie_le) WHERE id = ?`)
       .run(quantite, verifie_le, existing.id);
     return existing.id;
   }
-  const info = db().prepare(`INSERT INTO congelateur (produit, categorie_id, quantite, congele_le, poids_g, ajoute_le, verifie_le)
-    VALUES (?, ?, ?, ?, ?, ?, ?)`).run(produit, categorie_id, quantite, congele_le, poids_g, nowParis(), verifie_le);
+  const info = db().prepare(`INSERT INTO congelateur (produit, categorie_id, quantite, congele_le, poids_g, ajoute_le, verifie_le, congelateur_id)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(produit, categorie_id, quantite, congele_le, poids_g, nowParis(), verifie_le, congelateur_id);
   const id = Number(info.lastInsertRowid);
   ctx.touchNew('congelateur', id);
   return id;
@@ -300,9 +330,10 @@ export function addItem(device, body) {
   const quantite = Math.max(1, Math.min(99, parseInt(body.quantite ?? 1, 10) || 1));
   const congele_le = checkDate(body.congele_le ?? todayParis());
   const poids_g = checkPoids(body.poids_g);
+  const congelateur_id = congelateurOrThrow(body.congelateur_id).id;
   const inv = body.inventaire ? inventaireInfo().enCours : null;
   return mutate(device, 'ajout', `Ajout ${produit}`, (ctx) => {
-    const id = insertItem(ctx, { produit, categorie_id, quantite, congele_le, poids_g, verifie_le: inv ? nowParis() : null });
+    const id = insertItem(ctx, { produit, categorie_id, quantite, congele_le, poids_g, congelateur_id, verifie_le: inv ? nowParis() : null });
     if (inv) {
       ctx.touch('inventaires', inv.id);
       db().prepare(`UPDATE inventaires SET ajoutes = ajoutes + 1 WHERE id = ?`).run(inv.id);
@@ -318,15 +349,22 @@ export function updateItem(device, id, body) {
   if (body.categorie_id !== undefined) next.categorie_id = categorieOrThrow(Number(body.categorie_id)).id;
   if (body.congele_le !== undefined) next.congele_le = checkDate(body.congele_le);
   if (body.poids_g !== undefined) next.poids_g = checkPoids(body.poids_g);
+  let deplace = null;
+  if (body.congelateur_id !== undefined) {
+    const f = congelateurOrThrow(body.congelateur_id);
+    if (f.id !== item.congelateur_id) deplace = f;
+    next.congelateur_id = f.id;
+  }
   if (body.quantite !== undefined) {
     const q = parseInt(body.quantite, 10);
     if (!(q >= 1 && q <= 99)) throw new HttpError(400, 'Quantité invalide (1 à 99). Pour sortir un produit, utilisez « Sortir ».');
     next.quantite = q;
   }
-  return mutate(device, 'modification', `Modification ${next.produit}`, (ctx) => {
+  const libelle = deplace ? `${next.produit} → ${deplace.nom}` : `Modification ${next.produit}`;
+  return mutate(device, deplace ? 'deplacement' : 'modification', libelle, (ctx) => {
     ctx.touch('congelateur', item.id);
-    db().prepare(`UPDATE congelateur SET produit = ?, categorie_id = ?, congele_le = ?, quantite = ?, poids_g = ? WHERE id = ?`)
-      .run(next.produit, next.categorie_id, next.congele_le, next.quantite, next.poids_g ?? null, item.id);
+    db().prepare(`UPDATE congelateur SET produit = ?, categorie_id = ?, congele_le = ?, quantite = ?, poids_g = ?, congelateur_id = ? WHERE id = ?`)
+      .run(next.produit, next.categorie_id, next.congele_le, next.quantite, next.poids_g ?? null, next.congelateur_id, item.id);
     return { id: item.id };
   });
 }
@@ -341,8 +379,8 @@ function sortirItem(ctx, item, quantite, motif) {
   } else {
     db().prepare(`UPDATE congelateur SET quantite = quantite - ? WHERE id = ?`).run(q, item.id);
   }
-  const info = db().prepare(`INSERT INTO archives (produit, categorie_id, quantite, congele_le, poids_g, sorti_le, motif)
-    VALUES (?, ?, ?, ?, ?, ?, ?)`).run(item.produit, item.categorie_id, q, item.congele_le, item.poids_g ?? null, nowParis(), motif);
+  const info = db().prepare(`INSERT INTO archives (produit, categorie_id, quantite, congele_le, poids_g, sorti_le, motif, congelateur_id)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(item.produit, item.categorie_id, q, item.congele_le, item.poids_g ?? null, nowParis(), motif, item.congelateur_id);
   ctx.touchNew('archives', Number(info.lastInsertRowid));
   return q;
 }
@@ -387,14 +425,16 @@ export function archives(q = {}) {
   const where = [`a.statut = 'sorti'`];
   const args = [];
   if (q.categorie_id) { where.push('a.categorie_id = ?'); args.push(Number(q.categorie_id)); }
+  if (q.congelateur_id) { where.push('a.congelateur_id = ?'); args.push(Number(q.congelateur_id)); }
   if (q.depuis) { where.push('a.sorti_le >= ?'); args.push(String(q.depuis)); }
   if (q.jusqu) { where.push('a.sorti_le < ?'); args.push(addMonths(String(q.jusqu), 0) + 'T99'); }
   if (q.motif) { where.push('a.motif = ?'); args.push(String(q.motif)); }
   // « tout » : sans limite (export CSV). Sinon 200 par défaut, 5000 au plus (affichage).
   const limit = q.limit === 'tout' ? -1 : Math.min(5000, parseInt(q.limit ?? 200, 10) || 200);
-  return db().prepare(`SELECT a.*, c.nom AS categorie, c.icone,
+  return db().prepare(`SELECT a.*, c.nom AS categorie, c.icone, f.nom AS congelateur,
       CAST(julianday(substr(a.sorti_le,1,10)) - julianday(a.congele_le) AS INTEGER) AS jours_au_congelateur
     FROM archives a JOIN categories c ON c.id = a.categorie_id
+    LEFT JOIN congelateurs f ON f.id = a.congelateur_id
     WHERE ${where.join(' AND ')} ORDER BY a.sorti_le DESC, a.id DESC LIMIT ${limit}`).all(...args);
 }
 
@@ -402,10 +442,12 @@ export function restaurer(device, id) {
   const a = readRow('archives', Number(id));
   if (!a) throw new HttpError(404, 'Archive introuvable.');
   if (a.statut !== 'sorti') throw new HttpError(400, 'Cette sortie a déjà été restaurée.');
+  const origine = db().prepare(`SELECT id FROM congelateurs WHERE id = ? AND masque = 0`).get(a.congelateur_id ?? -1);
+  const congelateur_id = origine?.id ?? congelateurOrThrow().id; // congélateur d'origine, ou le premier s'il a été retiré
   return mutate(device, 'restauration', `Restauration ${a.produit}`, (ctx) => {
     ctx.touch('archives', a.id);
     db().prepare(`UPDATE archives SET statut = 'restauré' WHERE id = ?`).run(a.id);
-    const itemId = insertItem(ctx, { produit: a.produit, categorie_id: a.categorie_id, quantite: a.quantite, congele_le: a.congele_le, poids_g: a.poids_g ?? null });
+    const itemId = insertItem(ctx, { produit: a.produit, categorie_id: a.categorie_id, quantite: a.quantite, congele_le: a.congele_le, poids_g: a.poids_g ?? null, congelateur_id });
     return { id: itemId };
   });
 }
@@ -484,8 +526,8 @@ export function inventaireVerifier(device, body = {}) {
       }
       if (q < item.quantite) {
         // La différence est archivée comme écart pour garder la trace.
-        db().prepare(`INSERT INTO archives (produit, categorie_id, quantite, congele_le, poids_g, sorti_le, motif)
-          VALUES (?, ?, ?, ?, ?, ?, 'écart inventaire')`).run(item.produit, item.categorie_id, item.quantite - q, item.congele_le, item.poids_g ?? null, nowParis());
+        db().prepare(`INSERT INTO archives (produit, categorie_id, quantite, congele_le, poids_g, sorti_le, motif, congelateur_id)
+          VALUES (?, ?, ?, ?, ?, ?, 'écart inventaire', ?)`).run(item.produit, item.categorie_id, item.quantite - q, item.congele_le, item.poids_g ?? null, nowParis(), item.congelateur_id);
         ctx.touchNew('archives', Number(db().prepare('SELECT last_insert_rowid() AS id').get().id));
       }
       db().prepare(`UPDATE congelateur SET quantite = ?, verifie_le = ? WHERE id = ?`).run(q, nowParis(), item.id);
@@ -501,9 +543,11 @@ export function inventaireVerifier(device, body = {}) {
 export function inventaireCategorieOk(device, body = {}) {
   const inv = inventaireOrThrow();
   const cat = categorieOrThrow(Number(body.categorie_id));
-  const items = db().prepare(`SELECT id FROM congelateur WHERE categorie_id = ? AND (verifie_le IS NULL OR verifie_le < ?)`)
-    .all(cat.id, inv.debut);
-  return mutate(device, 'inventaire', `Tout est bon : ${cat.nom}`, (ctx) => {
+  // Avec congelateur_id : seulement les produits de ce congélateur (on vérifie un congélateur à la fois).
+  const f = body.congelateur_id ? congelateurOrThrow(body.congelateur_id) : null;
+  const items = db().prepare(`SELECT id FROM congelateur WHERE categorie_id = ? AND (verifie_le IS NULL OR verifie_le < ?)
+    AND (? IS NULL OR congelateur_id = ?)`).all(cat.id, inv.debut, f?.id ?? null, f?.id ?? null);
+  return mutate(device, 'inventaire', `Tout est bon : ${cat.nom}${f ? ` (${f.nom})` : ''}`, (ctx) => {
     ctx.touch('inventaires', inv.id);
     const now = nowParis();
     for (const { id } of items) {
@@ -527,6 +571,64 @@ export function inventaireTerminer(device) {
     AND sorti_le >= ?`).all(inv.debut);
   const nonVerifies = db().prepare(`SELECT COUNT(*) AS n FROM congelateur WHERE verifie_le IS NULL OR verifie_le < ?`).get(inv.debut).n;
   return { ...r, resume, ecarts, nonVerifies };
+}
+
+// ---------- Congélateurs (Réglages → Mes congélateurs) ----------
+
+function nomCongelateur(v) {
+  const t = String(v ?? '').trim().replace(/\s+/g, ' ');
+  if (!t) throw new HttpError(400, 'Le nom du congélateur est vide.');
+  if (t.length > 30) throw new HttpError(400, 'Nom du congélateur trop long (30 caractères maximum).');
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
+function congelateurParId(id) {
+  const f = readRow('congelateurs', Number(id));
+  if (!f || f.masque) throw new HttpError(404, 'Congélateur introuvable.');
+  return f;
+}
+
+export function creerCongelateur(device, body = {}) {
+  const nom = nomCongelateur(body.nom);
+  const existant = db().prepare(`SELECT * FROM congelateurs WHERE nom = ?`).get(nom); // insensible à la casse
+  if (existant && !existant.masque) throw new HttpError(400, `Le congélateur « ${existant.nom} » existe déjà.`);
+  const ordre = (db().prepare(`SELECT MAX(ordre) AS m FROM congelateurs WHERE masque = 0`).get().m ?? 0) + 1;
+  return mutate(device, 'congelateur', `Nouveau congélateur ${nom}`, (ctx) => {
+    if (existant) {
+      // Un congélateur retiré du même nom revient (son historique avec lui).
+      ctx.touch('congelateurs', existant.id);
+      db().prepare(`UPDATE congelateurs SET masque = 0, nom = ?, ordre = ? WHERE id = ?`).run(nom, ordre, existant.id);
+      return { id: existant.id };
+    }
+    const info = db().prepare(`INSERT INTO congelateurs (nom, ordre) VALUES (?, ?)`).run(nom, ordre);
+    ctx.touchNew('congelateurs', Number(info.lastInsertRowid));
+    return { id: Number(info.lastInsertRowid) };
+  });
+}
+
+export function renommerCongelateur(device, id, body = {}) {
+  const f = congelateurParId(id);
+  const nom = nomCongelateur(body.nom);
+  const autre = db().prepare(`SELECT * FROM congelateurs WHERE nom = ? AND id != ?`).get(nom, f.id);
+  if (autre) throw new HttpError(400, `Le nom « ${autre.nom} » est déjà pris${autre.masque ? ' par un congélateur retiré' : ''}.`);
+  return mutate(device, 'congelateur', `${f.nom} → ${nom}`, (ctx) => {
+    ctx.touch('congelateurs', f.id);
+    db().prepare(`UPDATE congelateurs SET nom = ? WHERE id = ?`).run(nom, f.id);
+    return { id: f.id };
+  });
+}
+
+/** Retire un congélateur vide. Il est masqué, pas effacé : l'historique garde son nom. */
+export function retirerCongelateur(device, id) {
+  const f = congelateurParId(id);
+  const n = db().prepare(`SELECT COUNT(*) AS n FROM congelateur WHERE congelateur_id = ?`).get(f.id).n;
+  if (n) throw new HttpError(400, `« ${f.nom} » contient encore ${n} produit${n > 1 ? 's' : ''} : déplacez-les ou sortez-les d'abord.`);
+  if (congelateurs().length <= 1) throw new HttpError(400, 'Il faut garder au moins un congélateur.');
+  return mutate(device, 'congelateur', `Congélateur ${f.nom} retiré`, (ctx) => {
+    ctx.touch('congelateurs', f.id);
+    db().prepare(`UPDATE congelateurs SET masque = 1 WHERE id = ?`).run(f.id);
+    return {};
+  });
 }
 
 // ---------- Réglages ----------
@@ -614,15 +716,16 @@ function csv(rows, cols) {
 
 export function stockCsv() {
   const cats = Object.fromEntries(categories().map((c) => [c.id, c.nom]));
-  return csv(stock().map((i) => ({ ...i, categorie: cats[i.categorie_id] })), [
-    ['categorie', 'Catégorie'], ['produit', 'Produit'], ['poids_g', 'Poids du paquet (g)'], ['quantite', 'Quantité'], ['congele_le', 'Congelé le'],
+  const lieux = Object.fromEntries(db().prepare('SELECT id, nom FROM congelateurs').all().map((f) => [f.id, f.nom]));
+  return csv(stock().map((i) => ({ ...i, categorie: cats[i.categorie_id], congelateur: lieux[i.congelateur_id] })), [
+    ['congelateur', 'Congélateur'], ['categorie', 'Catégorie'], ['produit', 'Produit'], ['poids_g', 'Poids du paquet (g)'], ['quantite', 'Quantité'], ['congele_le', 'Congelé le'],
     ['date_limite', 'À consommer avant'], ['jours_restants', 'Jours restants'], ['prolongation_mois', 'Prolongation (mois)'],
   ]);
 }
 
 export function archivesCsv(q) {
   return csv(archives({ ...q, limit: 'tout' }), [
-    ['sorti_le', 'Sorti le'], ['categorie', 'Catégorie'], ['produit', 'Produit'], ['poids_g', 'Poids du paquet (g)'], ['quantite', 'Quantité'],
+    ['sorti_le', 'Sorti le'], ['congelateur', 'Congélateur'], ['categorie', 'Catégorie'], ['produit', 'Produit'], ['poids_g', 'Poids du paquet (g)'], ['quantite', 'Quantité'],
     ['motif', 'Motif'], ['congele_le', 'Congelé le'], ['jours_au_congelateur', 'Jours au congélateur'],
   ]);
 }

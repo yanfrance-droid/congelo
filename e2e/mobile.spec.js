@@ -85,7 +85,7 @@ test('fiche produit : 4 actions claires, sans doublon', async ({ page }, info) =
   const name = unique(info, 'Fiche');
   await addOther(page, name);
   await row(page, name).click();
-  const actions = sheet(page).locator('.actions-col button');
+  const actions = sheet(page).locator('.actions-col > button');
   await expect(actions).toHaveText([/Sortir du congélateur/, /Garder 1 mois de plus/, /Jeter/]);
   await expect(sheet(page)).toContainText('à manger avant le');
   await sheet(page).getByRole('button', { name: /Garder 1 mois de plus/ }).click();
@@ -385,4 +385,85 @@ test('poids par paquet : 500 g puis 200 g du même produit, deux lignes', async 
   await expect(row(page, name)).toHaveCount(2);
   await expect(row(page, name).filter({ hasText: '1 portion de 500 g' })).toHaveCount(1);
   await expect(row(page, name).filter({ hasText: '1 portion de 750 g' })).toHaveCount(1);
+});
+
+// ---------- Plusieurs congélateurs (D-026) ----------
+const dock = (page) => page.locator('#dock');
+
+test('congélateurs : ajout dans le Garage (toujours 3 touches), lieu affiché, filtre, choix gardé', async ({ page }, info) => {
+  const name = unique(info, 'Lieu');
+  await page.getByRole('button', { name: 'Ajouter un produit' }).click();
+  const lieux = sheet(page).getByRole('group', { name: 'Dans quel congélateur' });
+  await expect(lieux.getByRole('button')).toHaveText(['📍 Cuisine', '📍 Garage', '📍 Cellier']);
+  await expect(lieux.getByRole('button', { name: /Cuisine/ })).toHaveAttribute('aria-pressed', 'true'); // déjà choisi
+  await lieux.getByRole('button', { name: /Garage/ }).click();
+  await sheet(page).getByRole('textbox', { name: 'Autre produit' }).fill(name);
+  await sheet(page).getByRole('button', { name: 'Choisir', exact: true }).click();
+  await expect(sheet(page).locator('[data-a="go"]')).toContainText('· Garage');
+  await sheet(page).locator('[data-a="go"]').click();
+  await expect(toast(page)).toContainText(`Ajouté : ${name} · Garage`);
+  await sheet(page).getByRole('button', { name: 'Terminé' }).click();
+  await expect(row(page, name)).toContainText('📍 Garage');
+
+  // Le Garage reste choisi pour le prochain ajout sur ce téléphone.
+  await page.getByRole('button', { name: 'Ajouter un produit' }).click();
+  await expect(sheet(page).getByRole('group', { name: 'Dans quel congélateur' }).getByRole('button', { name: /Garage/ })).toHaveAttribute('aria-pressed', 'true');
+  await sheet(page).getByRole('button', { name: 'Terminé' }).click();
+
+  // Filtre par congélateur, en bas.
+  await dock(page).getByRole('button', { name: 'Cellier', exact: true }).click();
+  await expect(row(page, name)).toHaveCount(0);
+  await dock(page).getByRole('button', { name: 'Garage', exact: true }).click();
+  await expect(row(page, name)).toHaveCount(1);
+  await dock(page).getByRole('button', { name: '📍 Tous' }).click();
+  await page.evaluate(() => localStorage.removeItem('congelo.congelateur'));
+});
+
+test('congélateurs : déplacer depuis la fiche produit, puis « Annuler »', async ({ page }, info) => {
+  const name = unique(info, 'Bouge');
+  await addOther(page, name); // Cuisine par défaut
+  await row(page, name).click();
+  await expect(sheet(page)).toContainText('Rangé dans : Cuisine');
+  await sheet(page).locator('.deplacer').getByRole('button', { name: /Cellier/ }).click();
+  await expect(toast(page)).toContainText(`${name} → Cellier`);
+  await expect(row(page, name)).toContainText('📍 Cellier');
+  await toast(page).getByRole('button', { name: 'Annuler' }).click();
+  await expect(row(page, name)).toContainText('📍 Cuisine');
+});
+
+test('congélateurs : en créer un, le renommer, le retirer (Réglages)', async ({ page }, info) => {
+  const nom = `Coffre ${info.project.name}`;
+  await page.locator('.bottom-nav').getByRole('button', { name: 'Réglages' }).click();
+  await page.getByRole('textbox', { name: 'Nom du nouveau congélateur' }).fill(nom);
+  await page.getByRole('button', { name: '＋ Ajouter' }).click();
+  await expect(toast(page)).toContainText(`Congélateur ajouté : ${nom}`);
+  const champ = page.getByRole('textbox', { name: `Nom du congélateur ${nom}` });
+  await champ.fill(`${nom} cave`);
+  await champ.press('Enter');
+  await expect(toast(page)).toContainText(`Renommé : ${nom} cave`);
+  const ligne = page.locator('.lieu-row', { has: page.locator(`input[value="${nom} cave"]`) });
+  await ligne.getByRole('button', { name: 'Retirer' }).click();
+  await expect(toast(page)).toContainText(`Congélateur retiré : ${nom} cave`);
+  await expect(page.locator(`input[value="${nom} cave"]`)).toHaveCount(0);
+  // Un congélateur qui contient des produits ne se retire pas.
+  await expect(page.locator('.lieu-row', { has: page.locator('input[value="Cuisine"]') }).getByRole('button', { name: 'Retirer' })).toBeDisabled();
+});
+
+test('vérifier : un congélateur à la fois', async ({ page }, info) => {
+  const g = unique(info, 'VerifGarage');
+  const c = unique(info, 'VerifCuisine');
+  await addOther(page, c);
+  await page.request.post('/api/items', { headers: { 'x-device-id': 'e2e' }, data: { produit: g, categorie_id: 1, congelateur_id: 2 } });
+  await page.locator('.bottom-nav').getByRole('button', { name: 'Vérifier' }).click();
+  await dock(page).getByRole('button', { name: /Commencer la vérification/ }).click();
+  const choix = dock(page).getByRole('group', { name: 'Congélateur vérifié' });
+  await choix.getByRole('button', { name: /Garage/ }).click();
+  await dock(page).locator('.cat-tab').first().click();
+  await expect(page.locator('.inv-item', { hasText: g })).toHaveCount(1);
+  await expect(page.locator('.inv-item', { hasText: c })).toHaveCount(0);
+  await choix.getByRole('button', { name: /Cuisine/ }).click();
+  await expect(page.locator('.inv-item', { hasText: c })).toHaveCount(1);
+  await expect(page.locator('.inv-item', { hasText: g })).toHaveCount(0);
+  await dock(page).getByRole('button', { name: 'Terminer' }).click();
+  await sheet(page).getByRole('button', { name: 'Fermer' }).click();
 });

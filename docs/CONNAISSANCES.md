@@ -153,6 +153,19 @@ CREATE TABLE inventaires (
 -- Les absents sont archivés avec motif = 'écart inventaire' : exclus des KPI consommation et gaspillage, suivis à part.
 ```
 
+## 4 ter. Plusieurs congélateurs (D-026)
+
+- Le foyer a plusieurs congélateurs : **Cuisine, Garage, Cellier** (créés par la migration 004 ; les produits déjà saisis vont dans Cuisine).
+- **Réglages → Mes congélateurs** : ajouter, renommer (toucher le nom), retirer. On ne retire qu'un congélateur **vide** ; il est masqué, pas effacé, et l'historique garde son nom. Il en reste toujours au moins un. Recréer un congélateur retiré du même nom le fait revenir.
+- **Ajout** : « 5. Dans quel congélateur ? ». Le dernier utilisé **sur ce téléphone** est déjà choisi : toujours 3 touches. Le bouton dit où : « ＋ Ajouter Poulet (1 portion) · Garage ».
+- **Stock** : chaque produit affiche « 📍 Garage » ; filtre « Tous / Cuisine / Garage / Cellier » en bas ; le résumé donne le nombre de produits par congélateur. Sur PC : colonne « Congélateur » modifiable.
+- **Fiche produit** : « Déplacer vers : 📍 Cuisine / 📍 Cellier » déplace tout le lot ; annulable.
+- Le même produit, à la même date et au même poids, dans deux congélateurs = **deux lignes**.
+- **Vérifier** : on choisit en bas le congélateur devant lequel on est ; « Tout bon » ne valide que ce congélateur. La progression reste globale.
+- **Historique et CSV** : chaque sortie garde le congélateur d'où elle vient ; « Remettre » la range dans ce congélateur (ou dans le premier s'il a été retiré).
+- Avec **un seul** congélateur, l'appli n'affiche rien de tout cela.
+- Les durées de conservation sont les mêmes pour tous les congélateurs.
+
 ## 5. Ajout
 
 - Parcours (D-022) : « + » → touche sur un produit = **simple choix** (le produit passe en bleu, rien n'est ajouté) → gros bouton « ＋ Ajouter Poulet (1 portion) » = ajout. 3 touches.
@@ -207,11 +220,12 @@ CREATE TABLE inventaires (
 
 ## 7. Base de données (SQLite) — simple et lisible
 
-**Principe** : 3 tables à lire, en français, une ligne = une chose concrète.
+**Principe** : 4 tables à lire, en français, une ligne = une chose concrète.
 
 | Table | Contient | Une ligne = |
 |---|---|---|
 | `categories` | Les 6 catégories et leur durée | une catégorie |
+| `congelateurs` | Les congélateurs du foyer (Cuisine, Garage, Cellier…) | un congélateur |
 | `congelateur` | **Ce qu'il y a dans le congélateur maintenant** | un produit présent |
 | `archives` | **Tout ce qui est sorti, pour toujours** (base des futurs KPI) | une sortie |
 
@@ -234,7 +248,15 @@ CREATE TABLE congelateur (               -- ce qu'il y a dedans, maintenant
   congele_le    TEXT NOT NULL,           -- AAAA-MM-JJ
   prolongation_mois INTEGER NOT NULL DEFAULT 0,  -- ajouté par « +1 mois »
   verifie_le    TEXT,                    -- dernier contrôle d'inventaire
-  ajoute_le     TEXT NOT NULL            -- date et heure de saisie
+  ajoute_le     TEXT NOT NULL,           -- date et heure de saisie
+  congelateur_id INTEGER NOT NULL DEFAULT 1  -- où il est rangé (congelateurs.id) — migration 004
+);
+
+CREATE TABLE congelateurs (              -- migration 004 (D-026)
+  id     INTEGER PRIMARY KEY,
+  nom    TEXT NOT NULL UNIQUE COLLATE NOCASE,  -- Cuisine, Garage, Cellier
+  ordre  INTEGER NOT NULL DEFAULT 0,     -- ordre d'affichage
+  masque INTEGER NOT NULL DEFAULT 0      -- 1 = retiré : plus proposé, jamais effacé (l'historique garde son nom)
 );
 
 CREATE TABLE archives (                  -- ce qui est sorti : jamais supprimé
@@ -246,7 +268,8 @@ CREATE TABLE archives (                  -- ce qui est sorti : jamais supprimé
   congele_le    TEXT NOT NULL,           -- date de congélation d'origine
   sorti_le      TEXT NOT NULL,           -- date et heure de sortie
   motif         TEXT NOT NULL DEFAULT 'consommé',  -- consommé | jeté | écart inventaire
-  statut        TEXT NOT NULL DEFAULT 'sorti'      -- sorti | restauré (« Remettre ») | supprimé (« Supprimer », erreur de saisie) | annulé (sortie défaite par « Annuler »)
+  statut        TEXT NOT NULL DEFAULT 'sorti',     -- sorti | restauré (« Remettre ») | supprimé (« Supprimer », erreur de saisie) | annulé (sortie défaite par « Annuler »)
+  congelateur_id INTEGER                 -- d'où il est sorti — migration 004
 );
 
 CREATE TABLE journal (                   -- technique : annuler / rétablir

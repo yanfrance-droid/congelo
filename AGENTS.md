@@ -25,7 +25,7 @@ La cible réelle : un foyer où personne ne prendra le temps de remplir un formu
 8. **HTTP simple, accès via Tailscale** : pas de HTTPS, pas de port ouvert sur Internet. L'appli demande une connexion au serveur (Wi-Fi maison ou Tailscale). Pas de service worker ni de mode hors connexion (impossibles sans HTTPS) : en cas de perte réseau, afficher un message clair et ne rien perdre de la saisie en cours.
 9. **Smartphone d'abord** : l'appli est conçue et optimisée pour Android et iPhone, au pouce. Le PC a accès à **toutes les fonctions** (ajout, sortie, modification, restauration, réglages), avec une mise en page adaptée à la souris et au clavier.
 10. **Rien ne disparaît** : tout ce qui sort du congélateur est archivé pour toujours dans `archives`, base des futurs KPI.
-11. **Base très simple et lisible** : 3 tables en français (`categories`, `congelateur`, `archives`), voir docs/CONNAISSANCES.md §7.
+11. **Base très simple et lisible** : 4 tables en français (`categories`, `congelateurs`, `congelateur`, `archives`), voir docs/CONNAISSANCES.md §7. Plusieurs congélateurs (D-026) : chaque produit sait où il est rangé ; avec un seul congélateur, l'appli n'en parle pas.
 12. **Sauvegardes à la pro** : locale + Nextcloud, planifiées et réglables dans l'appli (voir docs/CONNAISSANCES.md §8). Une sauvegarde ne bloque jamais l'appli ; un échec s'affiche sur l'écran principal.
 
 ## 2 bis. Deux mises en page, mêmes fonctions
@@ -81,7 +81,7 @@ congelo/
 ├── playwright.config.js   # formats testés : Android, iPhone, PC
 ├── e2e/                   # tests de bout en bout (parcours dans le navigateur)
 ├── server/                # API Fastify + SQLite
-│   ├── migrations/        # 001_init.sql, 002_poids.sql, 003_desserts_divers.sql… : appliquées au démarrage
+│   ├── migrations/        # 001_init.sql, 002_poids.sql, 003_desserts_divers.sql, 004_congelateurs.sql… : appliquées au démarrage
 │   ├── src/               # index.js (entrée), app.js (routes), service.js (métier), backup.js, db.js, crypto.js
 │   └── test/
 └── web/                   # interface web (mobile + PC)

@@ -839,9 +839,31 @@ async function viewReglages() {
   const voyantLigne = (v, nom) => `<div class="voyant ${v.etat}" data-voyant="${nom === 'Nextcloud' ? 'nextcloud' : 'local'}">${led(v, nom)}<span><b>${nom} : ${LED_TXT[v.etat]}</b>
     <br><span class="small">${esc(v.message)}${v.le && v.etat !== 'inactif' ? ` (${fmtDateTime(v.le)})` : ''}</span></span></div>`;
   const vx = b.voyants ?? { local: { etat: 'attente', message: '' }, nextcloud: { etat: 'inactif', message: '' } };
+  // Deux onglets dans la zone pouce : Général, Sauvegardes (avec ses voyants).
+  const onglet = ui.regTab ?? 'general';
+  const ongletsHtml = `<div class="chips reg-tabs" role="tablist" aria-label="Réglages">
+    <button class="chip" role="tab" data-regtab="general" aria-selected="${onglet === 'general'}" aria-pressed="${onglet === 'general'}">⚙️ Général</button>
+    <button class="chip" role="tab" data-regtab="sauvegardes" aria-selected="${onglet === 'sauvegardes'}" aria-pressed="${onglet === 'sauvegardes'}">💾 Sauvegardes ${led(vx.local, 'Locale')}${vx.nextcloud.etat !== 'inactif' ? led(vx.nextcloud, 'Nextcloud') : ''}</button>
+  </div>`;
+  const isoFichier = (f) => f.slice(8, 24).replace('_', 'T').replace(/T(\d\d)-(\d\d)$/, 'T$1:$2');
+  const ligneSauv = (x, source) => {
+    const quand = fmtDateTime(source === 'maj' ? x.le : isoFichier(x.fichier));
+    return `<div class="field-row"><span class="small"><b>${quand}</b> · ${fmtTaille(x.taille_octets)}
+      ${x.meta ? `<br><span class="muted">${x.meta.produits_au_congelateur} produits, ${x.meta.archives} archives${x.meta.nom_origine ? ` · ${esc(x.meta.nom_origine)}` : ''}</span>` : ''}</span>
+      <button class="btn" data-restore-backup="${esc(x.fichier)}" data-source="${source}" data-quand="${esc(quand)}">Restaurer</button></div>`;
+  };
+  const groupeSauv = (titre, items, source, aide = '') => (items.length ? `<h3>${titre} <span class="muted small">(${items.length})</span></h3>
+    ${aide ? `<p class="muted small" style="margin-top:0">${aide}</p>` : ''}
+    ${items.slice(0, 5).map((x) => ligneSauv(x, source)).join('')}
+    ${items.length > 5 ? `<details ${keep(`plus-${source}-${titre}`)}><summary class="small plus">Voir les ${items.length - 5} autres</summary>${items.slice(5).map((x) => ligneSauv(x, source)).join('')}</details>` : ''}` : '');
+  const DECL = { automatique: 'Sauvegarde automatique', manuel: 'Sauvegarde manuelle', avant_restauration: 'Copie avant restauration', avant_raz: 'Copie avant remise à zéro',
+    demarrage: 'Sauvegarde au démarrage', restauration: 'Restauration', telechargement: 'Copie téléchargée', import: 'Copie importée' };
+  const DEST = { local: 'serveur', nextcloud: 'Nextcloud', ordinateur: 'cet appareil', maj: 'avant mise à jour' };
+  const ligneJournal = (j) => `<tr class="${j.resultat === 'ok' ? 'ok' : 'ko'}"><td class="nowrap">${fmtDateTime(j.le)}</td>
+    <td>${j.resultat === 'ok' ? '✔' : '✖'} ${esc(DECL[j.declenchement] ?? j.declenchement)} · ${esc(DEST[j.destination] ?? j.destination)}${j.message ? `<br><span class="small ${j.resultat === 'ok' ? 'muted' : ''}">${esc(j.message)}</span>` : ''}</td></tr>`;
   const jours = ['', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
   const th = window.congeloTheme?.get() ?? 'auto';
-  v.innerHTML = `
+  v.innerHTML = `${isDesk() ? ongletsHtml : ''}${onglet === 'general' ? `
     <div class="card"><h2>Apparence</h2>
       <p class="muted small" style="margin-top:0">Réglage propre à cet appareil.</p>
       <div class="theme-choix" role="group" aria-label="Thème">
@@ -869,20 +891,37 @@ async function viewReglages() {
         <button class="btn" data-lieuretirer="${f.id}" ${f.produits || S.congelateurs.length <= 1 ? 'disabled' : ''} title="${f.produits ? 'Videz-le d\'abord (déplacer ou sortir ses produits)' : 'Retirer ce congélateur'}">Retirer</button></div>`).join('')}
       <form class="other-form" data-form="lieu-nouveau" style="margin-top:10px"><input type="text" name="nom" maxlength="30" placeholder="Nouveau congélateur…" aria-label="Nom du nouveau congélateur" autocomplete="off"><button class="btn" type="submit">＋ Ajouter</button></form></div>
 
-    <details class="card advanced" ${keep('sauvegardes', S.sauvegarde.alerte)}>
-      <summary><span><b>Sauvegardes</b> <span class="muted small">· avancé</span>
-        <span class="leds">${led(vx.local, 'Locale')}<span class="small">Locale</span>${vx.nextcloud.etat !== 'inactif' ? `${led(vx.nextcloud, 'Nextcloud')}<span class="small">Nextcloud</span>` : ''}</span><br><span class="small ${S.sauvegarde.alerte ? 'when depasse' : 'muted'}">${S.sauvegarde.alerte ? `⚠️ ${esc(S.sauvegarde.message)}` : last ? `✔ Dernière : ${fmtDateTime(last.le)}` : 'Aucune sauvegarde pour l\'instant'}</span></span></summary>
-      <p class="small ${S.sauvegarde.alerte ? '' : 'muted'}">${last ? `Dernière sauvegarde réussie : <b>${fmtDateTime(last.le)}</b> (${last.destination === 'nextcloud' ? 'Nextcloud' : 'locale'})` : 'Aucune sauvegarde pour l\'instant.'}
+` : ''}${onglet === 'sauvegardes' ? `
+    <div class="card" data-sauv="etat"><h2>État</h2>
+      ${voyantLigne(vx.local, 'Locale')}
+      ${vx.nextcloud.etat !== 'inactif' ? voyantLigne(vx.nextcloud, 'Nextcloud') : ''}
+      ${S.sauvegarde.alerte ? `<p class="small when depasse">⚠️ ${esc(S.sauvegarde.message)}</p>` : ''}
+      <p class="small muted">${last ? `Dernière sauvegarde réussie : <b>${fmtDateTime(last.le)}</b> (${last.destination === 'nextcloud' ? 'Nextcloud' : 'serveur'})` : 'Aucune sauvegarde pour l\'instant.'}
       ${b.prochaine ? `<br>Prochaine : ${fmtDateTime(b.prochaine)}` : ''}</p>
+      <div class="btn-row" style="margin-top:8px">
+        <button class="btn" data-action="backup-now">💾 Sauvegarder maintenant</button>
+        ${r.nextcloud_actif === '1' ? '<button class="btn" data-action="nc-test">🔌 Tester Nextcloud</button>' : ''}
+      </div>
+    </div>
+
+    <div class="card" data-sauv="ordinateur"><h2>Copie sur cet appareil</h2>
+      <p class="muted small" style="margin-top:0">Une copie complète (stock, historique, réglages) à garder sur un ordinateur ou une clé USB. Si le serveur et Nextcloud tombent en panne, elle permet de tout retrouver.</p>
+      <div class="btn-row">
+        <a class="btn" href="/api/sauvegardes/copie" download data-action="copie">⬇️ Télécharger une copie</a>
+        <label class="btn" for="import-fichier" tabindex="0">⬆️ Importer une copie…</label>
+        <input type="file" id="import-fichier" accept=".gz,.db,application/gzip,application/octet-stream" hidden>
+      </div>
+      <p class="muted small">Une copie importée est vérifiée puis ajoutée à la liste « Restaurer » ci-dessous : rien n'est remplacé tant que vous ne touchez pas « Restaurer ».</p>
+    </div>
+
+    <div class="card" data-sauv="planif"><h2>Sauvegardes automatiques</h2>
       ${sw('sauvegarde_auto', r.sauvegarde_auto === '1', 'Sauvegarde automatique')}
       <div class="field-row"><span>Fréquence</span><select id="freq" style="width:auto">${[['jour', 'Tous les jours'], ['semaine', 'Chaque semaine']].map(([k, l]) => `<option value="${k}" ${r.sauvegarde_frequence === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
       <div class="field-row" ${r.sauvegarde_frequence === 'semaine' ? '' : 'hidden'} id="row-jour"><span>Jour</span><select id="jour" style="width:auto">${jours.slice(1).map((j, k) => `<option value="${k + 1}" ${Number(r.sauvegarde_jour) === k + 1 ? 'selected' : ''}>${j}</option>`).join('')}</select></div>
       <div class="field-row"><span>Heure</span><input type="time" id="heure" value="${r.sauvegarde_heure}" style="width:auto"></div>
       ${sw('local_actif', r.local_actif === '1', 'Sauvegarde locale (serveur)')}
-      ${voyantLigne(vx.local, 'Locale')}
       <div class="field-row"><span>Sauvegardes locales conservées</span><input type="number" id="lkeep" min="3" max="90" value="${r.local_conservation}" style="width:90px"></div>
       ${sw('nextcloud_actif', r.nextcloud_actif === '1', 'Sauvegarde Nextcloud')}
-      ${vx.nextcloud.etat !== 'inactif' ? voyantLigne(vx.nextcloud, 'Nextcloud') : ''}
       <details class="aide" ${keep('aide-nc')}><summary>❓ Comment paramétrer la sauvegarde Nextcloud</summary>
         <ol class="small">
           <li><b>Dans Nextcloud</b> (navigateur) : votre avatar en haut à droite → <b>Paramètres personnels</b> → <b>Sécurité</b>.</li>
@@ -907,32 +946,37 @@ async function viewReglages() {
         <div class="field"><label for="nc-keep">Sauvegardes Nextcloud conservées</label><input type="number" id="nc-keep" min="3" max="365" value="${r.nextcloud_conservation}"></div>
       </div>
       <div class="btn-row" style="margin-top:10px"><button class="btn primary" data-action="save-backup">Enregistrer</button></div>
-      <div class="btn-row" style="margin-top:8px">
-        <button class="btn" data-action="backup-now">💾 Sauvegarder maintenant</button>
-        ${r.nextcloud_actif === '1' ? '<button class="btn" data-action="nc-test">🔌 Tester Nextcloud</button>' : ''}
-      </div>
+    </div>
 
+    <div class="card" data-sauv="restaurer"><h2>Restaurer</h2>
+      <p class="muted small" style="margin-top:0">Toutes les sauvegardes peuvent être restaurées. L'état actuel est sauvegardé juste avant : une restauration se défait en restaurant cette copie.</p>
+      ${groupeSauv('Sur le serveur', b.local.filter((x) => !x.fichier.includes('-import')), 'local')}
+      ${groupeSauv('Sur Nextcloud', b.nextcloud, 'nextcloud')}
+      ${groupeSauv('Copies importées', b.local.filter((x) => x.fichier.includes('-import')), 'local')}
+      ${groupeSauv('Avant les mises à jour', b.maj ?? [], 'maj', 'Faites par le script de mise à jour du serveur.')}
+      ${b.local.length + b.nextcloud.length + (b.maj ?? []).length ? '' : '<p class="muted small">Aucune sauvegarde pour l\'instant.</p>'}
       ${b.base ? `<p class="small muted" data-info="base">Base : <b>${fmtTaille(b.base.taille_octets)}</b> · ${b.base.archives} sortie${b.base.archives > 1 ? 's' : ''} archivée${b.base.archives > 1 ? 's' : ''} (gardées pour toujours)<br>Entretien automatique chaque semaine, après la sauvegarde : ${b.base.entretien_le ? `dernier le ${fmtDateTime(b.base.entretien_le)}` : 'pas encore fait'}.</p>` : ''}
+    </div>
 
-      <h3>Sauvegardes disponibles</h3>
+    <div class="card" data-sauv="journal"><h2>Journal</h2>
+      <p class="muted small" style="margin-top:0">Les ${b.journal.length} dernières opérations : sauvegardes, copies, restaurations.</p>
+      ${b.journal.length ? `<table class="journal"><tbody>${b.journal.slice(0, 10).map(ligneJournal).join('')}</tbody></table>
+        ${b.journal.length > 10 ? `<details ${keep('journal-tout')}><summary class="small plus">Voir les ${b.journal.length - 10} autres</summary><table class="journal"><tbody>${b.journal.slice(10).map(ligneJournal).join('')}</tbody></table></details>` : ''}` : '<p class="muted small">Rien pour l\'instant.</p>'}
+    </div>
 
-      ${[...b.local.map((x) => ({ ...x, source: 'local' })), ...b.nextcloud.map((x) => ({ ...x, source: 'nextcloud' }))].slice(0, 30).map((x) => `
-        <div class="field-row"><span class="small"><b>${esc(x.fichier.slice(8, 24).replace('_', ' ').replace(/-(\d\d)$/, ':$1'))}</b> · ${x.source === 'local' ? 'local' : 'Nextcloud'} · ${Math.max(1, Math.round(x.taille_octets / 1024))} Ko
-        ${x.meta ? `<br><span class="muted">${x.meta.produits_au_congelateur} produits, ${x.meta.archives} archives</span>` : ''}</span>
-        <button class="btn" data-restore-backup="${esc(x.fichier)}" data-source="${x.source}">Restaurer</button></div>`).join('') || '<p class="muted small">Aucune sauvegarde.</p>'}
-      <h3>Remise à zéro</h3>
+    <div class="card" data-sauv="raz">      <h2>Remise à zéro</h2>
       <p class="small muted">Vide le congélateur et tout l'historique (par exemple après des essais). Les réglages sont gardés. Une sauvegarde est faite juste avant.</p>
       <button class="btn danger wide" data-raz="1">Remettre l'appli à zéro…</button>
-
-      ${b.journal.length ? `<details ${keep('journal')}><summary class="small" style="min-height:48px;display:flex;align-items:center">Journal des sauvegardes</summary><ul class="small">${b.journal.map((j) => `<li>${fmtDateTime(j.le)} · ${esc(j.destination)} · ${j.resultat === 'ok' ? '✔' : '✗ ' + esc(j.message || '')}</li>`).join('')}</ul></details>` : ''}
-    </details>
-
+    </div>
     <div class="card desk-block"><h2>Exports</h2><div class="btn-row"><a class="btn" href="/api/export/stock.csv">Stock (CSV)</a><a class="btn" href="/api/export/archives.csv">Archives (CSV)</a></div></div>
+    ` : ''}
     <p class="muted small" style="text-align:center">Congélo v${esc(S.version)}</p>`;
+  setDock(ongletsHtml);
 
   window.scrollTo(0, y); // le rafraîchissement ne fait pas remonter la page
-  $('#freq').onchange = (e) => { $('#row-jour').hidden = e.target.value !== 'semaine'; };
-  v.querySelector('[data-sw="nextcloud_actif"]').onchange = (e) => { $('#nc').hidden = !e.target.checked; };
+  if ($('#freq')) $('#freq').onchange = (e) => { $('#row-jour').hidden = e.target.value !== 'semaine'; };
+  const ncSw = v.querySelector('[data-sw="nextcloud_actif"]');
+  if (ncSw) ncSw.onchange = (e) => { $('#nc').hidden = !e.target.checked; };
 }
 
 async function saveAlertes() {
@@ -969,6 +1013,7 @@ document.addEventListener('click', async (e) => {
     document.querySelectorAll('[data-theme-choix]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.themeChoix === d.themeChoix)));
     return;
   }
+  if (d.regtab) { ui.regTab = d.regtab; window.scrollTo(0, 0); viewReglages(); return; }
   if (d.view) { ui.view = d.view; ui.search = ''; window.scrollTo(0, 0); render(); return; }
   if (d.tile) {
     if (isDesk()) { ui.tile = ui.tile === d.tile ? null : d.tile; viewStock(); } else openAlert(d.tile);
@@ -1011,7 +1056,7 @@ document.addEventListener('click', async (e) => {
     return;
   }
   if (d.restoreBackup) {
-    const ok = await confirmDialog(`Restaurer la sauvegarde ${d.restoreBackup} ? Toute la base sera remplacée. L'état actuel sera d'abord sauvegardé, vous pourrez donc revenir en arrière.`, 'Restaurer');
+    const ok = await confirmDialog(`Restaurer la sauvegarde du ${d.quand || d.restoreBackup} ? Toute la base sera remplacée. L'état actuel sera d'abord sauvegardé, vous pourrez donc revenir en arrière.`, 'Restaurer');
     if (!ok) return;
     try { const r = await api('POST', '/api/sauvegardes/restaurer', { source: d.source, fichier: d.restoreBackup }, { timeout: TIMEOUT_LONG_MS }); await refresh(); toast(r.message); } catch (err) { toast(err.message, null, true); }
     return;
@@ -1034,6 +1079,9 @@ document.addEventListener('click', async (e) => {
       t.disabled = true;
       try { const r = await api('POST', '/api/sauvegardes/maintenant', undefined, { timeout: TIMEOUT_LONG_MS }); await refresh(); toast(`Sauvegarde : local ${r.local ?? '—'}${r.nextcloud ? ` · Nextcloud ${r.nextcloud}` : ''}`, null, r.local !== 'ok' && r.local !== null); } catch (err) { toast(err.message, null, true); }
       if (ui.view === 'reglages') viewReglages();
+      break;
+    case 'copie': // le navigateur télécharge le fichier ; le journal se met à jour juste après
+      setTimeout(() => { if (ui.view === 'reglages') viewReglages(); }, 2500);
       break;
     case 'nc-test':
       t.disabled = true;
@@ -1088,5 +1136,25 @@ document.addEventListener('toggle', (e) => {
 // Rafraîchissement auto : pas dans Réglages, pour ne pas effacer une saisie en cours.
 setInterval(() => { if (!document.hidden && ui.view !== 'reglages' && !$('#sheet-root .sheet') && !document.activeElement?.matches('input, select')) refresh(); }, 30000);
 matchMedia('(min-width: 1024px)').addEventListener('change', render);
+
+// Importer une copie venue d'un ordinateur : vérifiée par le serveur, puis ajoutée à la liste « Restaurer ».
+document.addEventListener('change', async (e) => {
+  if (e.target.id !== 'import-fichier' || !e.target.files?.length) return;
+  const f = e.target.files[0];
+  toast(`Vérification de ${f.name}…`);
+  try {
+    const res = await fetch('/api/sauvegardes/importer', {
+      method: 'POST', body: f, signal: AbortSignal.timeout(TIMEOUT_LONG_MS),
+      headers: { 'Content-Type': 'application/octet-stream', 'X-Nom-Fichier': encodeURIComponent(f.name), 'X-Device-Id': DEVICE },
+    });
+    const r = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(r.error || `Import refusé (${res.status}).`);
+    toast(`✔ Copie importée : ${r.produits_au_congelateur} produits, ${r.archives} archives. Elle est dans « Restaurer » → « Copies importées ».`);
+  } catch (err) {
+    toast(err.name === 'TimeoutError' ? 'Import trop long : réessayez sur le Wi-Fi de la maison.' : err.message, null, true);
+  }
+  e.target.value = '';
+  if (ui.view === 'reglages') viewReglages();
+});
 
 refresh();

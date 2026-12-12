@@ -105,7 +105,7 @@ test('smartphone : pas de bouton réservé au PC (impression, export)', async ({
 
 test('réglages : taille de la base et entretien automatique affichés', async ({ page }) => {
   await page.locator('.bottom-nav').getByRole('button', { name: 'Réglages' }).click();
-  await page.locator('details.advanced > summary').click();
+  await page.getByRole('tab', { name: /Sauvegardes/ }).click();
   const info = page.locator('[data-info="base"]');
   await expect(info).toContainText(/Base : \d/);
   await expect(info).toContainText('gardées pour toujours');
@@ -307,7 +307,7 @@ test('remise à zéro : demande une confirmation, « Annuler » n\'efface rien',
   const name = unique(info, 'Garde');
   await addOther(page, name);
   await page.locator('.bottom-nav').getByRole('button', { name: 'Réglages' }).click();
-  await page.locator('details.advanced > summary').click();
+  await page.getByRole('tab', { name: /Sauvegardes/ }).click();
   await page.getByRole('button', { name: /Remettre l'appli à zéro/ }).click();
   const d = page.locator('dialog.confirm');
   await expect(d).toContainText('Une sauvegarde est faite juste avant');
@@ -317,22 +317,22 @@ test('remise à zéro : demande une confirmation, « Annuler » n\'efface rien',
   await expect(row(page, name)).toHaveCount(1);
 });
 
-test('réglages : la section Sauvegardes reste ouverte, la saisie n\'est pas effacée', async ({ page }) => {
+test('réglages : l\'onglet Sauvegardes reste affiché, la saisie n\'est pas effacée', async ({ page }) => {
   await page.clock.install();
   await page.goto('/');
   await page.locator('.bottom-nav').getByRole('button', { name: 'Réglages' }).click();
-  const sauv = page.locator('details.advanced');
-  await sauv.locator('> summary').click();
-  await expect(sauv).toHaveAttribute('open', '');
+  const onglet = page.getByRole('tab', { name: /Sauvegardes/ });
+  await onglet.click();
+  await expect(onglet).toHaveAttribute('aria-selected', 'true');
   await page.locator('#lkeep').fill('42');
   await page.locator('#lkeep').blur();
   await page.clock.runFor(65_000); // deux rafraîchissements automatiques
-  await expect(sauv).toHaveAttribute('open', '');
+  await expect(onglet).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('#lkeep')).toHaveValue('42');
-  // Un rafraîchissement réel (retour dans l'appli) garde aussi la section ouverte.
+  // Un rafraîchissement réel (retour dans l'appli) garde aussi l'onglet.
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await expect(page.locator('[data-info="base"]')).toBeVisible();
-  await expect(page.locator('details.advanced')).toHaveAttribute('open', '');
+  await expect(onglet).toHaveAttribute('aria-selected', 'true');
 });
 
 test('thème : Auto / Clair / Sombre, gardé après rechargement', async ({ page }) => {
@@ -504,8 +504,8 @@ test('durée conseillée : affichée dès le choix du produit, sans rien saisir'
 test('sauvegardes : voyant rouge avec explication, aide Nextcloud pas à pas', async ({ page }) => {
   await page.goto('/');
   await page.locator('.bottom-nav').getByRole('button', { name: 'Réglages' }).click();
-  const sauv = page.locator('details.advanced');
-  await sauv.locator('> summary').click();
+  const sauv = page.locator('#view');
+  await page.getByRole('tab', { name: /Sauvegardes/ }).click();
   await expect(sauv.locator('[data-voyant="local"] .led')).toBeVisible();
   await expect(sauv.locator('[data-voyant="nextcloud"]')).toHaveCount(0); // désactivée : pas de voyant
   // Activer Nextcloud vers une adresse où rien ne répond : voyant rouge et explication.
@@ -518,9 +518,42 @@ test('sauvegardes : voyant rouge avec explication, aide Nextcloud pas à pas', a
   await expect(v).toHaveClass(/echec/, { timeout: 15_000 });
   await expect(v).toContainText('Nextcloud : problème');
   await expect(v).toContainText('injoignable');
-  await expect(sauv.locator('summary .led.echec')).toBeVisible(); // visible même section fermée
+  await expect(page.getByRole('tab', { name: /Sauvegardes/ }).locator('.led.echec')).toBeVisible(); // visible sur l'onglet, même depuis « Général »
   // L'aide s'ouvre et explique le mot de passe d'application.
   await sauv.getByText('Comment paramétrer la sauvegarde Nextcloud').click();
   await expect(sauv.locator('details.aide')).toContainText("Créer un nouveau mot de passe d'application");
   await expect(sauv.locator('details.aide')).toContainText('double authentification');
+});
+
+test('réglages : onglets Général / Sauvegardes dans la zone pouce', async ({ page }) => {
+  await page.locator('.bottom-nav').getByRole('button', { name: 'Réglages' }).click();
+  const tabs = page.locator('#dock .reg-tabs');
+  await expect(tabs).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Conservation' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Restaurer' })).toHaveCount(0);
+  await page.getByRole('tab', { name: /Sauvegardes/ }).click();
+  await expect(page.getByRole('heading', { name: 'Restaurer' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Journal' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Conservation' })).toHaveCount(0);
+  const box = await tabs.boundingBox();
+  expect(box.y).toBeGreaterThan(page.viewportSize().height / 2); // en bas, au pouce
+});
+
+test('copie sur l\'appareil : télécharger, réimporter, la retrouver dans « Restaurer » et le journal', async ({ page }) => {
+  await page.locator('.bottom-nav').getByRole('button', { name: 'Réglages' }).click();
+  await page.getByRole('tab', { name: /Sauvegardes/ }).click();
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name: /Télécharger une copie/ }).click()]);
+  expect(dl.suggestedFilename()).toMatch(/^congelo_[\w-]+\.db\.gz$/);
+  const fichier = await dl.path();
+  await page.locator('#import-fichier').setInputFiles({ name: 'ma-copie.db.gz', mimeType: 'application/gzip', buffer: (await import('node:fs')).readFileSync(fichier) });
+  await expect(toast(page)).toContainText('Copie importée');
+  const restaurer = page.locator('[data-sauv="restaurer"]');
+  await expect(restaurer.getByRole('heading', { name: /Copies importées/ })).toBeVisible();
+  await expect(restaurer).toContainText('ma-copie.db.gz');
+  const journal = page.locator('[data-sauv="journal"]');
+  await expect(journal).toContainText('Copie importée');
+  await expect(journal).toContainText('Copie téléchargée');
+  // Un mauvais fichier est refusé, clairement.
+  await page.locator('#import-fichier').setInputFiles({ name: 'photo.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('pas une sauvegarde') });
+  await expect(toast(page)).toContainText('pas une sauvegarde Congélo');
 });

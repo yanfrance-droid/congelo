@@ -113,6 +113,19 @@ function listLocal() {
     .sort((a, b) => b.fichier.localeCompare(a.fichier));
 }
 
+/** Copies faites par scripts/update.sh avant chaque mise à jour (base brute + éventuel journal WAL), dans le même dossier. */
+const MAJ_RE = /^avant-maj_congelo\.db\.(\d{4}-\d\d-\d\d)_(\d\d)-(\d\d)-(\d\d)$/;
+function listMaj() {
+  const dir = backupDir();
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir).filter((f) => MAJ_RE.test(f))
+    .map((f) => {
+      const [, d, h, m] = f.match(MAJ_RE);
+      return { fichier: f, taille_octets: fs.statSync(path.join(dir, f)).size, le: `${d}T${h}:${m}` };
+    })
+    .sort((a, b) => b.fichier.localeCompare(a.fichier));
+}
+
 function stamp() {
   return nowParis().slice(0, 16).replace('T', '_').replace(':', '-');
 }
@@ -165,7 +178,7 @@ export async function runBackup(declenchement = 'manuel', { forceLocal = false }
         fs.writeFileSync(path.join(dir, file), snap.gz);
         fs.writeFileSync(path.join(dir, `${snap.base}.json`), JSON.stringify(snap.meta, null, 2));
         journal(declenchement, 'local', file, snap.gz.length, 'ok');
-        prune(listLocal(), Number(r.local_conservation || 14), (f) => {
+        prune(listLocal().filter((x) => !x.fichier.includes('-import')), Number(r.local_conservation || 14), (f) => {
           fs.rmSync(path.join(dir, f), { force: true });
           fs.rmSync(path.join(dir, f.replace(/\.db\.gz$/, '.json')), { force: true });
         });
@@ -237,17 +250,86 @@ export async function listBackups() {
   if (r.nextcloud_actif === '1') {
     try { nextcloud = await ncList(ncConfig()); } catch (e) { nextcloudErreur = e.message; }
   }
-  const journalRows = getDb().prepare(`SELECT * FROM journal_sauvegardes ORDER BY id DESC LIMIT 20`).all();
+  const journalRows = getDb().prepare(`SELECT * FROM journal_sauvegardes ORDER BY id DESC LIMIT 50`).all();
   const voyants = { local: voyant('local', r.local_actif === '1'), nextcloud: voyant('nextcloud', r.nextcloud_actif === '1', nextcloudErreur) };
-  return { local: listLocal(), nextcloud, nextcloudErreur, voyants, journal: journalRows, prochaine: job?.nextRun()?.toISOString() ?? null, base: infoBase() };
+  return { local: listLocal(), maj: listMaj(), nextcloud, nextcloudErreur, voyants, journal: journalRows, prochaine: job?.nextRun()?.toISOString() ?? null, base: infoBase() };
+}
+
+// ---------- Copie sur l'ordinateur (téléchargement / import) ----------
+
+/** Copie à chaud de la base, compressée, pour l'enregistrer sur un ordinateur ou un téléphone. Rien n'est gardé sur le serveur. */
+export async function copiePourOrdinateur() {
+  try {
+    const snap = await createSnapshot();
+    journal('telechargement', 'ordinateur', `${snap.base}.db.gz`, snap.gz.length, 'ok');
+    return { fichier: `${snap.base}.db.gz`, gz: snap.gz };
+  } catch (e) {
+    journal('telechargement', 'ordinateur', null, null, 'echec', e.message);
+    throw e;
+  }
+}
+
+const SQLITE_ENTETE = Buffer.from('SQLite format 3\0');
+const IMPORT_MAX = 500 * 1024 * 1024;
+
+/**
+ * Importe une copie venue d'un ordinateur (.db.gz ou .db) : elle est vérifiée puis rangée avec les
+ * sauvegardes locales. Rien n'est remplacé : on la restaure ensuite comme les autres (avec confirmation).
+ */
+export function importerCopie(contenu, nomOrigine = '') {
+  const refus = (m) => { journal('import', 'ordinateur', String(nomOrigine).slice(0, 80) || null, null, 'echec', m); return new HttpError(400, m); };
+  if (!Buffer.isBuffer(contenu) || contenu.length === 0) throw refus('Fichier vide.');
+  let brut;
+  if (contenu.subarray(0, 16).equals(SQLITE_ENTETE)) brut = contenu;
+  else {
+    try { brut = zlib.gunzipSync(contenu, { maxOutputLength: IMPORT_MAX }); } catch { throw refus("Ce fichier n'est pas une sauvegarde Congélo (ni .db.gz, ni .db)."); }
+  }
+  if (!brut.subarray(0, 16).equals(SQLITE_ENTETE)) throw refus("Ce fichier n'est pas une sauvegarde Congélo.");
+  const dir = backupDir();
+  fs.mkdirSync(dir, { recursive: true });
+  const tmp = path.join(dir, `.import-${process.pid}-${Date.now()}.db.tmp`);
+  let meta;
+  try {
+    fs.writeFileSync(tmp, brut);
+    const check = new Database(tmp, { readonly: true });
+    try {
+      if (check.pragma('integrity_check', { simple: true }) !== 'ok') throw refus('Sauvegarde abîmée (contrôle d\'intégrité).');
+      const tables = new Set(check.prepare(`SELECT name FROM sqlite_master WHERE type = 'table'`).all().map((t) => t.name));
+      if (!tables.has('congelateur') || !tables.has('archives')) throw refus("Ce fichier n'est pas une sauvegarde Congélo (tables absentes).");
+      meta = {
+        version: null, date: nowParis(), importe: true, nom_origine: String(nomOrigine).slice(0, 120) || null,
+        produits_au_congelateur: check.prepare('SELECT COUNT(*) AS n FROM congelateur').get().n,
+        archives: check.prepare('SELECT COUNT(*) AS n FROM archives').get().n,
+      };
+    } finally {
+      check.close();
+    }
+  } catch (e) {
+    if (e instanceof HttpError) throw e;
+    throw refus(`Fichier illisible : ${e.message}`);
+  } finally {
+    fs.rmSync(tmp, { force: true });
+  }
+  let base = `${PREFIX}${stamp()}-import`;
+  let n = 1;
+  while (fs.existsSync(path.join(dir, `${base}.db.gz`))) base = `${PREFIX}${stamp()}-import${++n}`;
+  const gz = contenu.subarray(0, 16).equals(SQLITE_ENTETE) ? zlib.gzipSync(brut, { level: 9 }) : contenu;
+  meta.sha256 = crypto.createHash('sha256').update(gz).digest('hex');
+  fs.writeFileSync(path.join(dir, `${base}.db.gz`), gz);
+  fs.writeFileSync(path.join(dir, `${base}.json`), JSON.stringify(meta, null, 2));
+  journal('import', 'ordinateur', `${base}.db.gz`, gz.length, 'ok', meta.nom_origine);
+  return { ok: true, fichier: `${base}.db.gz`, produits_au_congelateur: meta.produits_au_congelateur, archives: meta.archives };
 }
 
 /** Restaure une sauvegarde : sauvegarde l'état actuel, vérifie, remplace la base, rouvre. */
 export async function restoreBackup({ source, fichier }) {
-  if (!/^congelo_[\w-]+\.db\.gz$/.test(String(fichier))) throw new HttpError(400, 'Nom de fichier invalide.');
+  const estMaj = source === 'maj';
+  if (estMaj ? !MAJ_RE.test(String(fichier)) : !/^congelo_[\w-]+\.db\.gz$/.test(String(fichier))) throw new HttpError(400, 'Nom de fichier invalide.');
   let gz;
   let expectedSha = null;
-  if (source === 'local') {
+  if (estMaj) {
+    if (!fs.existsSync(path.join(backupDir(), fichier))) throw new HttpError(404, 'Sauvegarde introuvable.');
+  } else if (source === 'local') {
     const p = path.join(backupDir(), fichier);
     if (!fs.existsSync(p)) throw new HttpError(404, 'Sauvegarde introuvable.');
     gz = fs.readFileSync(p);
@@ -267,7 +349,15 @@ export async function restoreBackup({ source, fichier }) {
   const dbPath = getDbPath();
   const candidate = `${dbPath}.restore`;
   try {
-    fs.writeFileSync(candidate, zlib.gunzipSync(gz));
+    if (estMaj) {
+      // Copie brute : la base et, s'il existe, son journal WAL copié au même moment (appliqué à l'ouverture).
+      const stampMaj = fichier.slice('avant-maj_congelo.db.'.length);
+      fs.copyFileSync(path.join(backupDir(), fichier), candidate);
+      const wal = path.join(backupDir(), `avant-maj_congelo.db-wal.${stampMaj}`);
+      if (fs.existsSync(wal)) fs.copyFileSync(wal, `${candidate}-wal`);
+    } else {
+      fs.writeFileSync(candidate, zlib.gunzipSync(gz));
+    }
     const check = new Database(candidate);
     try {
       if (check.pragma('integrity_check', { simple: true }) !== 'ok') throw new HttpError(400, 'Sauvegarde abîmée (intégrité).');
@@ -291,7 +381,10 @@ export async function restoreBackup({ source, fichier }) {
   getDb().prepare(`INSERT INTO journal_sauvegardes (le, declenchement, destination, fichier, resultat)
     VALUES (?, 'restauration', ?, ?, 'ok')`).run(nowParis(), source, fichier);
   schedule();
-  return { ok: true, message: `Sauvegarde du ${fichier.slice(8, 24).replace('_', ' à ').replace(/-(\d\d)$/, ':$1')} restaurée.` };
+  const quand = estMaj
+    ? fichier.replace(MAJ_RE, (x, d, h, m) => `${d.split('-').reverse().join('/')} à ${h}:${m} (avant mise à jour)`)
+    : fichier.slice(8, 24).replace('_', ' à ').replace(/-(\d\d)$/, ':$1');
+  return { ok: true, message: `Sauvegarde du ${quand} restaurée.` };
 }
 
 /**

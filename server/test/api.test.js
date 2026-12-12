@@ -706,3 +706,83 @@ test('voyants des sauvegardes : vert si Nextcloud répond, rouge avec explicatio
     nc.close();
   }
 });
+
+test('copie sur l\'ordinateur : télécharger, importer (vérifiée), puis restaurer ; toutes les sauvegardes se restaurent', async () => {
+  const zlib = await import('node:zlib');
+  const nom = (n) => ({ produit: n, categorie_id: 1 });
+  await call('POST', '/api/items', nom('Copie ordinateur'));
+
+  // 1. Télécharger : une copie fraîche, compressée, qui est bien une base SQLite.
+  const dl = await app.inject({ method: 'GET', url: '/api/sauvegardes/copie', headers: H() });
+  assert.equal(dl.statusCode, 200);
+  assert.match(dl.headers['content-disposition'], /attachment; filename="congelo_[\w-]+\.db\.gz"/);
+  const gz = dl.rawPayload;
+  assert.equal(zlib.gunzipSync(gz).subarray(0, 15).toString(), 'SQLite format 3');
+  const avant = (await call('GET', '/api/sauvegardes')).body;
+  assert.equal(avant.journal[0].declenchement, 'telechargement');
+  assert.equal(avant.journal[0].destination, 'ordinateur');
+
+  // 2. Le stock change, puis on importe la copie : rangée dans la liste, rien n'est remplacé.
+  await call('POST', '/api/items', nom('Après la copie'));
+  const nbAvantImport = (await state()).stock.length;
+  const importer = (payload, fichier) => app.inject({ method: 'POST', url: '/api/sauvegardes/importer', payload,
+    headers: { ...H(), 'content-type': 'application/octet-stream', 'x-nom-fichier': encodeURIComponent(fichier) } });
+  const imp = await importer(gz, 'ma copie.db.gz');
+  assert.equal(imp.statusCode, 200, imp.body);
+  const fichierImporte = imp.json().fichier;
+  assert.match(fichierImporte, /^congelo_[\w-]+-import\.db\.gz$/);
+  assert.equal((await state()).stock.length, nbAvantImport, "l'import ne remplace rien");
+  const liste = (await call('GET', '/api/sauvegardes')).body;
+  const importee = liste.local.find((x) => x.fichier === fichierImporte);
+  assert.equal(importee.meta.importe, true);
+  assert.equal(importee.meta.nom_origine, 'ma copie.db.gz');
+
+  // Une base brute (.db) est aussi acceptée ; un fichier quelconque ou abîmé est refusé, et noté au journal.
+  assert.equal((await importer(zlib.gunzipSync(gz), 'congelo.db')).statusCode, 200);
+  const refus = await importer(Buffer.from('ceci nest pas une sauvegarde'), 'photo.jpg');
+  assert.equal(refus.statusCode, 400);
+  assert.match(refus.json().error, /pas une sauvegarde Congélo/);
+  const abime = Buffer.from(gz); abime[abime.length - 20] ^= 0xff;
+  assert.equal((await importer(abime, 'abime.db.gz')).statusCode, 400);
+  const j = (await call('GET', '/api/sauvegardes')).body.journal;
+  assert.equal(j[0].declenchement, 'import');
+  assert.equal(j[0].resultat, 'echec');
+
+  // 3. Restaurer la copie importée : on retrouve l'état du téléchargement.
+  const r = await call('POST', '/api/sauvegardes/restaurer', { source: 'local', fichier: fichierImporte });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const noms = (await state()).stock.map((i) => i.produit);
+  assert.ok(noms.includes('Copie ordinateur'));
+  assert.ok(!noms.includes('Après la copie'));
+
+  // 4. Copie faite par update.sh avant une mise à jour : listée et restaurable.
+  await call('POST', '/api/items', nom('Avant mise à jour'));
+  const majFichier = 'avant-maj_congelo.db.2026-12-01_10-30-00';
+  await getDb().backup(path.join(process.env.BACKUP_DIR, majFichier));
+  await call('POST', '/api/items', nom('Après mise à jour'));
+  const maj = (await call('GET', '/api/sauvegardes')).body.maj;
+  assert.equal(maj[0].fichier, majFichier);
+  assert.equal(maj[0].le, '2026-12-01T10:30');
+  const rm = await call('POST', '/api/sauvegardes/restaurer', { source: 'maj', fichier: majFichier });
+  assert.equal(rm.status, 200, JSON.stringify(rm.body));
+  assert.match(rm.body.message, /01\/12\/2026 à 10:30 \(avant mise à jour\)/);
+  const noms2 = (await state()).stock.map((i) => i.produit);
+  assert.ok(noms2.includes('Avant mise à jour'));
+  assert.ok(!noms2.includes('Après mise à jour'));
+  assert.equal((await call('POST', '/api/sauvegardes/restaurer', { source: 'maj', fichier: '../congelo.db' })).status, 400, 'pas de chemin arbitraire');
+
+  // 5. Aucune limite : chaque sauvegarde listée a un nom accepté par la restauration.
+  const tout = (await call('GET', '/api/sauvegardes')).body;
+  assert.ok(tout.local.length >= 3);
+  for (const x of tout.local) assert.match(x.fichier, /^congelo_[\w-]+\.db\.gz$/);
+  // Les copies importées ne sont pas effacées par la rotation automatique, même très anciennes.
+  const fs2 = await import('node:fs');
+  const vieux = 'congelo_2020-01-01_08-00-import.db.gz';
+  fs2.renameSync(path.join(process.env.BACKUP_DIR, fichierImporte), path.join(process.env.BACKUP_DIR, vieux));
+  fs2.renameSync(path.join(process.env.BACKUP_DIR, fichierImporte.replace('.db.gz', '.json')), path.join(process.env.BACKUP_DIR, vieux.replace('.db.gz', '.json')));
+  await call('PUT', '/api/reglages', { sauvegarde: { local_actif: true, local_conservation: 3 } });
+  for (let k = 0; k < 4; k++) await call('POST', '/api/sauvegardes/maintenant', {});
+  const apres = (await call('GET', '/api/sauvegardes')).body.local;
+  assert.ok(apres.some((x) => x.fichier === vieux), 'copie importée gardée');
+  assert.equal(apres.filter((x) => !x.fichier.includes('-import')).length, 3, 'rotation appliquée aux autres');
+});

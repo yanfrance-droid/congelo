@@ -94,11 +94,13 @@ Toutes ces actions s'annulent. Annuler la création d'un congélateur qui contie
 
 | Méthode | Route | Effet |
 |---|---|---|
-| GET | `/api/sauvegardes` | Liste locale + Nextcloud, 20 dernières lignes du journal, `base: { taille_octets, archives, entretien_le }`, `voyants: { local, nextcloud }` avec chacun `{ etat: "ok" \| "echec" \| "attente" \| "inactif", message, le }` (Nextcloud : connexion vérifiée à chaque appel) |
+| GET | `/api/sauvegardes` | Liste locale + Nextcloud, 20 dernières lignes du journal (50 dernières lignes), `maj` (copies d'avant mise à jour), `base: { taille_octets, archives, entretien_le }`, `voyants: { local, nextcloud }` avec chacun `{ etat: "ok" \| "echec" \| "attente" \| "inactif", message, le }` (Nextcloud : connexion vérifiée à chaque appel) |
 | POST | `/api/sauvegardes/maintenant` | Sauvegarde immédiate, suivie de l'entretien de la base s'il est dû (au plus une fois par semaine) |
 | POST | `/api/sauvegardes/tester-nextcloud` | Teste l'accès WebDAV avec les réglages enregistrés |
 | POST | `/api/raz` | `{ confirmation: "RAZ" }` — sauvegarde locale puis vide congélateur, historique, inventaires et pile annuler ; garde réglages et catégories. 400 sans confirmation ; 500 et rien d'effacé si la sauvegarde échoue. Renvoie `{ produits, archives, sauvegarde, message }` |
-| POST | `/api/sauvegardes/restaurer` | `{ source: "local" \| "nextcloud", fichier }` — sauvegarde l'état actuel puis restaure ; 500 et aucun changement si cette sauvegarde préalable échoue |
+| GET | `/api/sauvegardes/copie` | Copie fraîche de la base (`application/gzip`, `congelo_AAAA-MM-JJ_HH-MM.db.gz`) à enregistrer sur l'appareil ; rien n'est gardé sur le serveur ; notée au journal (`telechargement`, destination `ordinateur`) |
+| POST | `/api/sauvegardes/importer` | Corps brut `application/octet-stream` (`.db.gz` ou `.db`, 200 Mo max), en-tête facultatif `X-Nom-Fichier` (encodé URI). Vérifiée (SQLite, intégrité, tables), rangée en `congelo_…-import.db.gz` avec les sauvegardes locales, jamais effacée par la rotation. Ne remplace rien. 400 si ce n'est pas une sauvegarde Congélo |
+| POST | `/api/sauvegardes/restaurer` | `{ source: "local" \| "nextcloud" \| "maj", fichier }` (`maj` = copie `avant-maj_congelo.db.AAAA-MM-JJ_HH-MM-SS` faite par update.sh, listée dans `maj` de `GET /api/sauvegardes`) — sauvegarde l'état actuel puis restaure ; 500 et aucun changement si cette sauvegarde préalable échoue |
 
 ## Exports (PC)
 

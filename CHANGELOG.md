@@ -8,6 +8,10 @@ Rubriques : Ajouté · Modifié · Déprécié · Supprimé · Corrigé · Sécu
 ## [Non publié]
 
 ### Ajouté
+- Réglages en deux onglets, au pouce : « Général » et « Sauvegardes » (avec ses voyants).
+- Copie sur cet appareil : télécharger une copie complète sur un ordinateur ou un téléphone, et la réimporter (vérifiée, puis proposée dans « Restaurer »).
+- Toutes les sauvegardes se restaurent : serveur, Nextcloud, copies importées et copies faites avant chaque mise à jour du serveur.
+- Journal lisible des sauvegardes, copies et restaurations (50 dernières opérations).
 - Sauvegardes : voyant vert / rouge pour la sauvegarde locale et pour Nextcloud, visible même section fermée, avec l'explication en cas de problème.
 - Aide pas à pas « Comment paramétrer la sauvegarde Nextcloud » (mot de passe d'application, adresse, utilisateur).
 

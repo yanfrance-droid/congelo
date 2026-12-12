@@ -397,6 +397,13 @@ Deux destinations, réglables dans **Réglages → Sauvegardes** (smartphone et 
 
 Boutons : **Tester la connexion** (Nextcloud) · **Sauvegarder maintenant** · **Voir les sauvegardes**.
 
+### Onglet Sauvegardes, copie sur l'appareil, restauration, journal (D-031)
+- Réglages a deux onglets, dans la zone pouce : **Général** (apparence, conservation, congélateurs) et **Sauvegardes** (avec ses voyants sur l'onglet).
+- **Copie sur cet appareil** : « ⬇️ Télécharger une copie » enregistre une copie fraîche de toute la base (`.db.gz`) sur l'ordinateur ou le téléphone. « ⬆️ Importer une copie… » la renvoie au serveur : vérifiée (base SQLite, intégrité, tables de Congélo), puis rangée dans « Restaurer » → « Copies importées ». **Rien n'est remplacé** tant qu'on ne touche pas « Restaurer » (confirmation, D-019). Les copies importées ne sont jamais effacées par la rotation automatique.
+- Une copie téléchargée ne compte pas comme sauvegarde planifiée (l'alerte « pas de sauvegarde depuis… » reste juste).
+- **Restaurer** : toutes les sauvegardes sont restaurables, sans limite — sur le serveur, sur Nextcloud, importées, et celles faites par `update.sh` **avant chaque mise à jour** (`backups/avant-maj_congelo.db.*`). Les 5 plus récentes de chaque groupe sont affichées, les autres sous « Voir les N autres ». L'état actuel est toujours sauvegardé juste avant.
+- **Journal** : les 50 dernières opérations (sauvegardes automatiques et manuelles, copies téléchargées et importées, restaurations, copies avant restauration ou remise à zéro), avec ✔ / ✖ et le message d'erreur.
+
 ### Voyants et aide (D-030)
 - Un **voyant par destination** : 🟢 vert = OK, 🔴 rouge = problème (avec l'explication en clair), gris = pas encore de sauvegarde ou désactivée. Les deux voyants sont aussi visibles sur la ligne « Sauvegardes » fermée.
 - Nextcloud : la connexion est vérifiée **en direct** à chaque ouverture des Réglages ; une dernière sauvegarde en échec reste rouge jusqu'à la prochaine réussie (« Sauvegarder maintenant »).

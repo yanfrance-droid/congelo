@@ -6,6 +6,12 @@ Statuts : Proposée · Acceptée · Remplacée.
 
 ---
 
+## D-031 — Onglet Sauvegardes, copie sur l'appareil, tout restaurable
+- **Date** : 2026-12-12 · **Statut** : Acceptée
+- **Contexte** : Réglages devenait long ; besoin d'une copie hors du serveur (règle 3-2-1) ; restaurer n'importe quelle sauvegarde, y compris celles d'avant mise à jour ; voir un journal.
+- **Décision** : deux onglets dans la zone pouce (Général / Sauvegardes), pas de 6ᵉ bouton dans la barre du bas. Téléchargement d'une copie fraîche (`db.backup()`, comme les autres sauvegardes) ; import d'un fichier qui est **vérifié puis ajouté à la liste**, la restauration restant un geste séparé avec confirmation (D-019). Les copies `avant-maj_*` d'update.sh sont listées et restaurables (base brute + WAL éventuel appliqué à l'ouverture). Plus de limite à 30 dans la liste.
+- **Écartés** : restaurer directement à l'import (trop facile de remplacer la base par erreur) ; copie automatique vers l'ordinateur (impossible sans logiciel sur le PC).
+
 ## D-030 — Voyants de sauvegarde et aide Nextcloud
 - **Date** : 2026-12-12 · **Statut** : Acceptée
 - **Contexte** : savoir d'un coup d'œil si les sauvegardes marchent ; paramétrer Nextcloud avec la double authentification sans chercher.

@@ -240,7 +240,8 @@ export function delaiAlerteSauvegarde(frequence) {
 
 function sauvegardeInfo() {
   const r = getReglages();
-  const lastOk = db().prepare(`SELECT le FROM journal_sauvegardes WHERE resultat = 'ok' AND declenchement != 'restauration' ORDER BY id DESC LIMIT 1`).get()?.le ?? null;
+  const lastOk = db().prepare(`SELECT le FROM journal_sauvegardes WHERE resultat = 'ok' AND declenchement != 'restauration'
+    AND destination != 'ordinateur' ORDER BY id DESC LIMIT 1`).get()?.le ?? null; // une copie sur l'ordinateur ne remplace pas la sauvegarde planifiée
   // Chaque destination active est vérifiée séparément : un succès Nextcloud ne masque pas un échec local.
   const destinations = [['local', r.local_actif === '1', 'locale'], ['nextcloud', r.nextcloud_actif === '1', 'Nextcloud']];
   for (const [dest, actif, nom] of destinations) {

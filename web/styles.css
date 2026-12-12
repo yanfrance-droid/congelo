@@ -501,3 +501,17 @@ details.aide summary { min-height: 48px; display: flex; align-items: center; cur
 details.aide ol { padding-left: 20px; margin: 0 0 8px; } details.aide li { margin-bottom: 6px; }
 details.aide ul { padding-left: 18px; margin: 4px 0; }
 details.aide code { font-size: .85em; background: var(--surface-2); padding: 1px 4px; border-radius: 4px; white-space: nowrap; }
+
+/* Réglages : onglets Général / Sauvegardes (zone pouce), journal, listes repliables */
+.chips.reg-tabs { display: grid; grid-template-columns: 1fr 1fr; overflow: visible; }
+.reg-tabs .chip { justify-content: center; gap: 6px; }
+.reg-tabs .led { width: 10px; height: 10px; }
+.desk .reg-tabs, body:not(.mobile) #view > .reg-tabs { max-width: 480px; margin-bottom: 12px; }
+table.journal { width: 100%; border-collapse: collapse; font-size: .85rem; }
+table.journal td { padding: 6px 6px 6px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+table.journal tr.ko td { color: var(--red); }
+table.journal td.nowrap { white-space: nowrap; color: var(--muted); }
+summary.plus { min-height: 48px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
+label.btn { cursor: pointer; }
+
+a.btn { text-decoration: none; color: inherit; display: inline-flex; align-items: center; justify-content: center; }

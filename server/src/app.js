@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { getDb } from './db.js';
 import * as svc from './service.js';
 import { encrypt } from './crypto.js';
-import { runBackup, listBackups, testerNextcloud, restoreBackup, schedule, entretienApresSauvegarde, razApresSauvegarde } from './backup.js';
+import { runBackup, listBackups, testerNextcloud, restoreBackup, schedule, entretienApresSauvegarde, razApresSauvegarde, copiePourOrdinateur, importerCopie } from './backup.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
@@ -76,6 +76,16 @@ export function buildApp({ logger = true } = {}) {
     try { return await testerNextcloud(); } catch (e) { reply.code(400); return { ok: false, error: e.message }; }
   });
   app.post('/api/sauvegardes/restaurer', async (req) => restoreBackup(req.body ?? {}));
+  // Copie sur l'ordinateur : téléchargement d'une copie fraîche, import d'un fichier (rangé avec les sauvegardes locales).
+  app.get('/api/sauvegardes/copie', async (req, reply) => {
+    const { fichier, gz } = await copiePourOrdinateur();
+    return reply.header('Content-Type', 'application/gzip')
+      .header('Content-Disposition', `attachment; filename="${fichier}"`)
+      .header('Cache-Control', 'no-store')
+      .send(gz);
+  });
+  app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer', bodyLimit: 200 * 1024 * 1024 }, (req, body, done) => done(null, body));
+  app.post('/api/sauvegardes/importer', { bodyLimit: 200 * 1024 * 1024 }, async (req) => importerCopie(req.body, req.headers['x-nom-fichier'] ? decodeURIComponent(String(req.headers['x-nom-fichier'])) : ''));
   app.post('/api/raz', async (req) => razApresSauvegarde(req.body ?? {}));
 
   const sendCsv = (reply, name, content) => reply

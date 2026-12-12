@@ -269,6 +269,18 @@ CREATE TABLE inventaires (
 - **Rien n'est effacé** : états `a_acheter` → `caddie` → `achete` (avec `range_au_congelateur`), ou `retire`. Base des suggestions et des futures statistiques. Seule la remise à zéro vide la liste.
 - La barre du bas devient **Stock · Courses · ＋ · Historique · Réglages** ; « Vérifier » passe dans la zone pouce de l'écran Stock (sur PC, il reste dans la barre latérale).
 
+## 6 ter. Bilan (D-034)
+
+Onglet « 📊 Bilan » de l'Historique (à côté de « 🕘 Sorties »), sur 3, 6 ou 12 mois (12 par défaut). Rien de nouveau n'est enregistré : tout est calculé depuis `archives` et `courses`.
+
+- **Seules les vraies sorties comptent** : `archives.statut = 'sorti'`. Une erreur corrigée (« Remettre » → `restauré`, « Supprimer » → `supprimé`) n'apparaît jamais dans le bilan.
+- **Ce mois-ci** : portions mangées (`consommé`), portions jetées (`jeté`), **gaspillage** = jetées ÷ (mangées + jetées), arrondi au pour cent, comparé au mois précédent. Les portions introuvables à la vérification (`écart inventaire`) sont citées à part, hors gaspillage : on ne sait pas si elles ont été mangées ou jetées.
+- **Mois par mois** : une colonne par mois, mangé (bleu) et jeté (orange) empilés ; le détail d'un mois s'affiche en touchant sa colonne ; « Voir les chiffres » ouvre le tableau.
+- **Les plus mangés / les plus jetés** : top 5 en portions (même produit = même nom, sans tenir compte des majuscules). Un produit jeté 2 fois ou plus donne un conseil (« en congeler moins à la fois »).
+- **Temps au congélateur** : durée moyenne entre congélation et sortie des portions mangées, par catégorie (moyenne pondérée par les portions).
+- **Courses** : nombre de fois où les courses ont été terminées (une date de fin = une fois), articles achetés, articles rangés au congélateur, top 5 des achats.
+- Couleurs : bleu / orange (paire lisible par les daltoniens, en clair et en sombre) ; chaque chiffre est aussi écrit, la couleur n'est jamais seule.
+
 ## 7. Base de données (SQLite) — simple et lisible
 
 **Principe** : 5 tables à lire, en français, une ligne = une chose concrète.
@@ -496,7 +508,7 @@ CREATE TABLE journal_sauvegardes (
 
 ## 9. Hors périmètre (volontairement)
 
-Photos, comptes utilisateurs, unités (g, kg), emplacements/tiroirs, écrans de statistiques (les données sont archivées dès la v0.1, les écrans KPI viendront plus tard), code-barres, saisie de date limite.
+Photos, comptes utilisateurs, unités (g, kg), emplacements/tiroirs, code-barres, saisie de date limite. (Les statistiques sont arrivées avec le Bilan, §6 ter.)
 Ces sujets peuvent revenir plus tard via une entrée dans `DECISIONS.md`.
 
 ## 10. Questions ouvertes

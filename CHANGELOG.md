@@ -11,6 +11,7 @@ Rubriques : Ajouté · Modifié · Déprécié · Supprimé · Corrigé · Sécu
 - Une coche de courses faite sans réseau n'est plus appliquée si la base a été restaurée entre-temps : elle est abandonnée avec un message.
 
 ### Ajouté
+- **Bilan** (Historique → « 📊 Bilan ») : portions mangées et jetées ce mois-ci, part du gaspillage, graphique mois par mois, produits les plus mangés et les plus jetés (avec un conseil), temps moyen au congélateur par catégorie, résumé des courses. Sur 3, 6 ou 12 mois.
 - **Liste de courses** (onglet « Courses ») :
   - Ajout en une touche, depuis la même grille que le congélateur ou « Autres » (lait, pain…).
   - Au magasin : une touche met l'article dans le caddie, un balayage le retire, avec « Annuler ».

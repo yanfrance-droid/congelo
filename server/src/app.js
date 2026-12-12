@@ -66,6 +66,8 @@ export function buildApp({ logger = true } = {}) {
   app.post('/api/courses/:id/retirer', async (req) => ({ ok: true, ...svc.retirerCourse(device(req), req.params.id) }));
   app.post('/api/courses/terminer', async (req) => ({ ok: true, ...svc.terminerCourses(device(req), req.body ?? {}) }));
 
+  app.get('/api/bilan', async (req) => svc.bilan(req.query));
+
   app.get('/api/reglages', async () => svc.reglagesPublics());
   app.put('/api/reglages', async (req) => {
     const r = svc.updateReglages(device(req), req.body ?? {}, { encrypt });

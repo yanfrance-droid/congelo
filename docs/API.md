@@ -61,6 +61,7 @@ Toutes ces actions s'annulent. Annuler la création d'un congélateur qui contie
 
 | Méthode | Route | Effet |
 |---|---|---|
+| GET | `/api/bilan?mois=12` | Bilan (D-034) sur 3, 6 ou 12 mois (autre valeur : 12) : `{ periode_mois, depuis, ce_mois, mois_precedent, total, mois[{mois, mange, jete, absent}], plus_manges[], plus_jetes[], duree_moyenne[{categorie_id, jours, portions}], courses{fois, articles, ranges, plus_achetes[]} }`. `ce_mois` / `total` ont `gaspillage` (% ou `null`). Sorties `statut = 'sorti'` uniquement |
 | GET | `/api/archives?categorie_id=&congelateur_id=&depuis=&jusqu=&limit=200` | Sorties, plus récentes en premier (statut `sorti` uniquement), avec `congelateur` (nom) |
 | POST | `/api/archives/:id/restaurer` | Remet au congélateur avec la date d'origine ; l'archive passe en `restauré` |
 | POST | `/api/archives/:id/supprimer` | Retire la sortie de l'historique (erreur de saisie) sans remettre le produit ; l'archive passe en `supprimé` ; annulable. 400 si déjà retirée |

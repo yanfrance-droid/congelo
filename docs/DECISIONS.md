@@ -6,6 +6,11 @@ Statuts : Proposée · Acceptée · Remplacée.
 
 ---
 
+## D-034 — Bilan : statistiques dans l'Historique
+- **Date** : 2026-12-12 · **Statut** : Acceptée
+- **Contexte** : les sorties sont archivées depuis la v0.1 pour de futurs KPI ; le foyer veut voir ce qui est mangé, jeté, acheté.
+- **Décision** : un onglet « Bilan » dans l'Historique (pas de 6ᵉ entrée dans la barre du bas, qui rendrait les boutons trop petits). Tout est calculé à la demande par `GET /api/bilan` depuis `archives` (statut `sorti`) et `courses` : aucune table ni colonne nouvelle. Graphiques en HTML/CSS sans bibliothèque ; mangé en bleu, jeté en orange (paire validée pour le daltonisme en clair et en sombre, le vert / rouge du reste de l'appli ne l'est pas), chiffres toujours écrits et tableau disponible.
+
 ## D-033 — Fin des courses sans coche par défaut ; coches hors réseau et restauration
 - **Date** : 2026-12-12 · **Statut** : Acceptée
 - **Contexte** : à la fin des courses, les surgelés étaient cochés d'avance pour le rangement ; une coche gardée hors réseau pouvait tomber sur un autre article si la base était restaurée avant son envoi (les numéros repartent de la sauvegarde).

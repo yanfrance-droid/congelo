@@ -909,3 +909,33 @@ test('restauration : une coche de courses faite sans réseau avant la restaurati
   assert.equal((await call('PATCH', `/api/courses/${id}`, { caddie: false }, 'R')).status, 200);
   await call('POST', `/api/courses/${id}/retirer`, {}, 'R');
 });
+
+test('bilan : mangé / jeté par mois, gaspillage, tops, durée moyenne, courses ; erreurs corrigées exclues', async () => {
+  const today = logic.todayParis();
+  const moisCourant = today.slice(0, 7);
+  const ilYa = (m) => logic.addMonths(today, -m);
+  const ins = getDb().prepare(`INSERT INTO archives (produit, categorie_id, quantite, congele_le, sorti_le, motif, statut, congelateur_id)
+    VALUES (?, ?, ?, ?, ?, ?, ?, 1)`);
+  const avant = (await call('GET', '/api/bilan?mois=12')).body;
+  ins.run('Bilan frites', 1, 3, ilYa(3), `${today}T12:00:00`, 'consommé', 'sorti');
+  ins.run('Bilan frites', 1, 2, ilYa(4), `${today}T12:00:00`, 'consommé', 'sorti');
+  ins.run('Bilan épinards', 1, 1, ilYa(8), `${today}T12:00:00`, 'jeté', 'sorti');
+  ins.run('Bilan restauré', 1, 9, ilYa(1), `${today}T12:00:00`, 'consommé', 'restauré');
+  ins.run('Bilan supprimé', 1, 9, ilYa(1), `${today}T12:00:00`, 'jeté', 'supprimé');
+  ins.run('Bilan ancien', 1, 4, ilYa(20), `${ilYa(14)}T12:00:00`, 'consommé', 'sorti');
+  const b = (await call('GET', '/api/bilan?mois=12')).body;
+  assert.equal(b.mois.length, 12);
+  assert.equal(b.mois.at(-1).mois, moisCourant);
+  assert.equal(b.ce_mois.mange - avant.ce_mois.mange, 5, 'restauré exclu');
+  assert.equal(b.ce_mois.jete - avant.ce_mois.jete, 1, 'supprimé exclu');
+  assert.ok(b.ce_mois.gaspillage >= 0 && b.ce_mois.gaspillage <= 100);
+  assert.ok(!b.plus_manges.some((x) => x.produit === 'Bilan ancien'), 'hors période');
+  const frites = b.plus_manges.find((x) => x.produit === 'Bilan frites');
+  assert.deepEqual([frites.portions, frites.fois], [5, 2]);
+  assert.ok(b.plus_jetes.some((x) => x.produit === 'Bilan épinards'));
+  assert.ok(b.duree_moyenne.find((d) => d.categorie_id === 1).jours > 0);
+  assert.equal((await call('GET', '/api/bilan?mois=3')).body.mois.length, 3);
+  assert.equal((await call('GET', '/api/bilan?mois=7')).body.periode_mois, 12, 'période inconnue : 12 mois');
+  assert.ok(b.courses.articles >= 0 && Array.isArray(b.courses.plus_achetes));
+  getDb().prepare(`DELETE FROM archives WHERE produit LIKE 'Bilan %'`).run(); // nettoyage du test
+});

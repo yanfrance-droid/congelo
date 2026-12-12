@@ -678,6 +678,87 @@ export function terminerCourses(device, body = {}) {
   });
 }
 
+// ---------- Bilan (statistiques, D-034) ----------
+// Seules les vraies sorties comptent : statut « sorti » (pas « restauré », « supprimé » ni « annulé »).
+
+const moisDe = (iso) => iso.slice(0, 7);
+function moisPrecedents(n, fin = todayParis()) {
+  const out = [];
+  const [y, m] = fin.split('-').map(Number);
+  for (let k = n - 1; k >= 0; k--) {
+    const d = new Date(Date.UTC(y, m - 1 - k, 1));
+    out.push(`${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`);
+  }
+  return out;
+}
+
+export function bilan(q = {}) {
+  const n = [3, 6, 12].includes(Number(q.mois)) ? Number(q.mois) : 12;
+  const mois = moisPrecedents(n);
+  const depuis = `${mois[0]}-01`;
+  const sorties = db().prepare(`SELECT a.produit, a.categorie_id, a.quantite, a.motif, a.sorti_le, a.congele_le
+    FROM archives a WHERE a.statut = 'sorti' AND a.sorti_le >= ?`).all(depuis);
+
+  const parMois = Object.fromEntries(mois.map((m) => [m, { mois: m, mange: 0, jete: 0, absent: 0 }]));
+  const cle = { 'consommé': 'mange', 'jeté': 'jete', 'écart inventaire': 'absent' };
+  for (const s of sorties) {
+    const r = parMois[moisDe(s.sorti_le)];
+    if (r && cle[s.motif]) r[cle[s.motif]] += s.quantite;
+  }
+  const ceMois = parMois[mois.at(-1)];
+  const avant = parMois[mois.at(-2)] ?? null;
+  const total = Object.values(parMois).reduce((t, r) => ({ mange: t.mange + r.mange, jete: t.jete + r.jete, absent: t.absent + r.absent }), { mange: 0, jete: 0, absent: 0 });
+  const part = (r) => (r && r.mange + r.jete ? Math.round((r.jete / (r.mange + r.jete)) * 100) : null);
+
+  const top = (motif) => {
+    const m = new Map();
+    for (const s of sorties.filter((x) => x.motif === motif)) {
+      const k = s.produit.toLowerCase();
+      const e = m.get(k) ?? { produit: s.produit, categorie_id: s.categorie_id, portions: 0, fois: 0 };
+      e.portions += s.quantite;
+      e.fois += 1;
+      m.set(k, e);
+    }
+    return [...m.values()].sort((a, b) => b.portions - a.portions || a.produit.localeCompare(b.produit, 'fr')).slice(0, 5);
+  };
+
+  const durees = {};
+  for (const s of sorties.filter((x) => x.motif === 'consommé')) {
+    const d = durees[s.categorie_id] ??= { categorie_id: s.categorie_id, jours: 0, n: 0 };
+    d.jours += daysBetween(s.congele_le, s.sorti_le.slice(0, 10)) * s.quantite;
+    d.n += s.quantite;
+  }
+
+  const achats = db().prepare(`SELECT produit, categorie_id, quantite, termine_le, range_au_congelateur FROM courses
+    WHERE etat = 'achete' AND termine_le >= ?`).all(depuis);
+  const parAchat = new Map();
+  for (const a of achats) {
+    const k = a.produit.toLowerCase();
+    const e = parAchat.get(k) ?? { produit: a.produit, categorie_id: a.categorie_id, fois: 0 };
+    e.fois += 1;
+    parAchat.set(k, e);
+  }
+
+  return {
+    periode_mois: n,
+    depuis,
+    ce_mois: { ...ceMois, gaspillage: part(ceMois) },
+    mois_precedent: avant ? { ...avant, gaspillage: part(avant) } : null,
+    total: { ...total, gaspillage: part(total) },
+    mois: Object.values(parMois),
+    plus_manges: top('consommé'),
+    plus_jetes: top('jeté'),
+    duree_moyenne: Object.values(durees).map((d) => ({ categorie_id: d.categorie_id, jours: Math.round(d.jours / d.n), portions: d.n }))
+      .sort((a, b) => b.jours - a.jours),
+    courses: {
+      fois: new Set(achats.map((a) => a.termine_le)).size,
+      articles: achats.length,
+      ranges: achats.filter((a) => a.range_au_congelateur).length,
+      plus_achetes: [...parAchat.values()].sort((a, b) => b.fois - a.fois || a.produit.localeCompare(b.produit, 'fr')).slice(0, 5),
+    },
+  };
+}
+
 // ---------- Inventaire ----------
 
 export function inventaireDemarrer(device) {

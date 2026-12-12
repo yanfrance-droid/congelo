@@ -115,3 +115,15 @@ test('courses sur PC : ajout au clavier, coche, quantité, Vérifier dans la bar
   await expect(page.getByRole('heading', { name: /Dans le caddie/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /Imprimer/ })).toBeVisible();
 });
+
+test('bilan sur PC : onglet de l\'historique, graphiques côte à côte, détail au survol', async ({ page }) => {
+  await page.locator('.sidebar').getByRole('button', { name: /Historique/ }).click();
+  await page.getByRole('tab', { name: /Bilan/ }).click();
+  await expect(page.getByRole('heading', { name: /Mois par mois/ })).toBeVisible();
+  await page.locator('.col').nth(11).hover();
+  await expect(page.locator('.bilan-tip')).toBeVisible();
+  await page.getByText('Voir les chiffres').click();
+  await expect(page.locator('details.tableau tbody tr')).toHaveCount(12);
+  const w = await page.evaluate(() => document.documentElement.scrollWidth);
+  expect(w).toBeLessThanOrEqual(1440);
+});

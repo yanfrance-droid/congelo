@@ -962,7 +962,14 @@ function openAlert(kind) {
 const MOTIFS = { 'consommé': 'Sorti', 'jeté': 'Jeté', 'écart inventaire': 'Absent à la vérification' };
 const motifTexte = (m) => MOTIFS[m] ?? m;
 
+/** Onglets de l'Historique : Sorties / Bilan (zone pouce sur smartphone, en haut sur PC). */
+const histOnglets = () => `<div class="chips reg-tabs" role="tablist" aria-label="Historique">
+  <button class="chip" role="tab" data-histtab="sorties" aria-selected="${ui.histTab !== 'bilan'}" aria-pressed="${ui.histTab !== 'bilan'}">🕘 Sorties</button>
+  <button class="chip" role="tab" data-histtab="bilan" aria-selected="${ui.histTab === 'bilan'}" aria-pressed="${ui.histTab === 'bilan'}">📊 Bilan</button>
+</div>`;
+
 async function viewHistorique() {
+  if (ui.histTab === 'bilan') return viewBilan();
   const v = $('#view');
   const q = new URLSearchParams({ limit: 300 });
   if (ui.histCat) q.set('categorie_id', ui.histCat);
@@ -973,7 +980,7 @@ async function viewHistorique() {
   if (ui.view !== 'historique') return;
   const motifs = `<div class="chips">${[['', 'Tout'], ['consommé', 'Sortis'], ['jeté', 'Jetés'], ['écart inventaire', 'Absents (vérification)']].map(([k, l]) => `<button class="chip" data-hmotif="${k}" aria-pressed="${(ui.histMotif || '') === k}">${l}</button>`).join('')}</div>`;
   if (isDesk()) {
-    v.innerHTML = `<div class="toolbar-row">${catChips(ui.histCat, 'hcat').replace('class="chips"', 'class="chips" style="padding:0"')}
+    v.innerHTML = `${histOnglets()}<div class="toolbar-row">${catChips(ui.histCat, 'hcat').replace('class="chips"', 'class="chips" style="padding:0"')}
       <label class="small muted">Depuis <input type="date" id="h-depuis" value="${ui.histDepuis || ''}" style="width:auto;min-height:40px"></label>
       <span style="flex:1"></span><a class="btn" href="/api/export/archives.csv">Export CSV</a></div>${motifs}
       ${rows.length ? `<table class="data"><thead><tr><th>Sorti le</th>${plusieursLieux() ? '<th>Congélateur</th>' : ''}<th>Catégorie</th><th>Produit</th><th>Poids</th><th>Portions</th><th>Comment</th><th>Congelé le</th><th>Resté au congélateur</th><th></th></tr></thead><tbody>
@@ -985,7 +992,7 @@ async function viewHistorique() {
   }
   const byDay = {};
   for (const a of rows) (byDay[a.sorti_le.slice(0, 10)] ??= []).push(a);
-  setDock(catChips(ui.histCat, 'hcat') + motifs.replace('class="chips"', 'class="chips" style="padding:0"'));
+  setDock(catChips(ui.histCat, 'hcat') + motifs.replace('class="chips"', 'class="chips" style="padding:0"') + histOnglets());
   v.innerHTML = (rows.length ? `<p class="muted small intro">Tout ce qui est sorti du congélateur. Une erreur ? « Remettre » si le produit est encore au congélateur, « Supprimer » pour effacer la ligne.</p>` + Object.entries(byDay).map(([d, list]) => `
     <div class="group-title">${fmtDate(d)}</div>
     <ul class="list">${list.map((a) => `<li class="row hist-row" style="cursor:default">
@@ -997,6 +1004,115 @@ async function viewHistorique() {
         <button class="btn danger" data-hsuppr="${a.id}" data-nom="${esc(a.produit)}" aria-label="Supprimer de l'historique : ${esc(a.produit)}">Supprimer</button>
       </span></li>`).join('')}</ul>`).join('')
     : '<div class="empty"><div class="big">🕘</div><p>Rien n\'est encore sorti du congélateur.</p></div>');
+}
+
+// ---------- Bilan (D-034) ----------
+// Mangé en bleu, jeté en orange : paire validée pour le daltonisme (clair et sombre). Les chiffres sont
+// toujours écrits aussi (légende, valeurs, tableau) : la couleur n'est jamais seule à porter l'information.
+const moisCourt = (m) => new Date(`${m}-15T12:00:00`).toLocaleDateString('fr-FR', { month: 'short' }).replace('.', '');
+const moisLong = (m) => new Date(`${m}-15T12:00:00`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+const pluriel = (n, mot) => `${n} ${mot}${n > 1 ? 's' : ''}`;
+
+function barresHtml(items, { valeur, libelle, serie, unite }) {
+  const max = Math.max(1, ...items.map(valeur));
+  return `<ul class="barres">${items.map((x) => `<li>
+    <span class="b-nom">${libelle(x)}</span>
+    <span class="b-piste"><span class="b-barre ${serie}" style="width:calc((100% - 84px) * ${Math.max(0.02, valeur(x) / max).toFixed(3)})"></span><span class="b-val">${unite(x)}</span></span>
+  </li>`).join('')}</ul>`;
+}
+
+function colonnesHtml(mois) {
+  const max = Math.max(1, ...mois.map((r) => r.mange + r.jete));
+  const pas = max <= 4 ? 1 : max <= 10 ? 5 : Math.ceil(max / 2 / 5) * 5; // graduations rondes
+  const haut = Math.max(pas, Math.ceil(max / pas) * pas);
+  const graduations = [];
+  for (let g = 0; g <= haut; g += pas) graduations.push(g);
+  return `<div class="cols" style="--cols:${mois.length}">
+    <div class="cols-grille" aria-hidden="true">${graduations.map((g) => `<span style="bottom:${(g / haut) * 100}%"><i>${g}</i></span>`).join('')}</div>
+    <div class="cols-zone">${mois.map((r) => {
+      const hM = (r.mange / haut) * 100;
+      const hJ = (r.jete / haut) * 100;
+      const txt = `${moisLong(r.mois)} : ${pluriel(r.mange, 'portion')} mangée${r.mange > 1 ? 's' : ''}, ${r.jete} jetée${r.jete > 1 ? 's' : ''}`;
+      return `<button class="col" data-tip="${esc(txt)}" aria-label="${esc(txt)}">
+        <span class="col-pile">${r.jete ? `<span class="seg jete ${r.mange ? '' : 'seul'}" style="height:${hJ}%"></span>` : ''}${r.mange ? `<span class="seg mange ${r.jete ? '' : 'haut'}" style="height:${hM}%"></span>` : ''}</span>
+        <span class="col-mois">${moisCourt(r.mois)}</span></button>`;
+    }).join('')}</div>
+  </div>`;
+}
+
+async function viewBilan() {
+  const v = $('#view');
+  const periode = ui.bilanMois ?? 12;
+  let b;
+  try { b = await api('GET', `/api/bilan?mois=${periode}`); } catch (e) { v.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+  if (ui.view !== 'historique' || ui.histTab !== 'bilan') return;
+  const periodes = `<div class="chips" role="group" aria-label="Période">${[3, 6, 12].map((m) => `<button class="chip" data-bilanmois="${m}" aria-pressed="${periode === m}">${m} mois</button>`).join('')}</div>`;
+  const cat = (id) => catById(id) ?? { icone: '🛒', nom: 'Autres' };
+  const cm = b.ce_mois;
+  const evol = b.mois_precedent && cm.gaspillage !== null && b.mois_precedent.gaspillage !== null
+    ? (() => { const d = cm.gaspillage - b.mois_precedent.gaspillage; return d === 0 ? 'comme le mois dernier' : `${d < 0 ? '↓' : '↑'} ${Math.abs(d)} point${Math.abs(d) > 1 ? 's' : ''} par rapport au mois dernier`; })()
+    : '';
+  const rien = !b.total.mange && !b.total.jete;
+  const conseil = b.plus_jetes[0]?.fois >= 2 ? `<p class="small conseil">💡 ${esc(b.plus_jetes[0].produit)} : jeté ${b.plus_jetes[0].fois} fois. En congeler moins à la fois, ou en plus petites portions ?</p>` : '';
+  const c = b.courses;
+  const html = rien ? `<div class="empty"><div class="big">📊</div><p>Pas encore de sorties sur ${periode} mois.<br>Le bilan se remplit tout seul au fil des sorties.</p></div>` : `
+    <div class="card bilan-card"><h2>Ce mois-ci <span class="muted small">· ${moisLong(cm.mois)}</span></h2>
+      <div class="stats">
+        <div class="stat"><span class="v">${cm.mange}</span><span class="l"><i class="pastille mange"></i>portions mangées</span></div>
+        <div class="stat"><span class="v">${cm.jete}</span><span class="l"><i class="pastille jete"></i>portions jetées</span></div>
+        <div class="stat"><span class="v">${cm.gaspillage ?? '—'}${cm.gaspillage !== null ? ' %' : ''}</span><span class="l">de gaspillage</span></div>
+      </div>
+      ${evol ? `<p class="small muted">Gaspillage : ${evol}.</p>` : ''}
+      ${cm.absent ? `<p class="small muted">Et ${pluriel(cm.absent, 'portion')} introuvable${cm.absent > 1 ? 's' : ''} à la vérification.</p>` : ''}
+    </div>
+    <div class="card bilan-card"><h2>Mois par mois <span class="muted small">· ${b.total.gaspillage ?? 0} % jeté sur ${periode} mois</span></h2>
+      <div class="legende"><span><i class="pastille mange"></i>Mangé</span><span><i class="pastille jete"></i>Jeté</span><span class="muted">en portions</span></div>
+      ${colonnesHtml(b.mois)}
+      <div class="bilan-tip" role="status" aria-live="polite" hidden></div>
+      <details class="tableau" ${ui.ouverts.has('bilan-tableau') ? 'open' : ''} data-keep="bilan-tableau"><summary class="small plus">Voir les chiffres</summary>
+        <table class="table"><thead><tr><th>Mois</th><th>Mangé</th><th>Jeté</th><th>Gaspillage</th></tr></thead><tbody>
+        ${b.mois.map((r) => `<tr><td>${moisLong(r.mois)}</td><td>${r.mange}</td><td>${r.jete}</td><td>${r.mange + r.jete ? `${Math.round((r.jete / (r.mange + r.jete)) * 100)} %` : '—'}</td></tr>`).join('')}</tbody></table></details>
+    </div>
+    <div class="bilan-grille">
+      <div class="card bilan-card"><h2>Les plus mangés</h2>
+        ${b.plus_manges.length ? barresHtml(b.plus_manges, { valeur: (x) => x.portions, libelle: (x) => `${cat(x.categorie_id).icone} ${esc(x.produit)}`, serie: 'mange', unite: (x) => pluriel(x.portions, 'portion') }) : '<p class="muted small">Rien encore.</p>'}
+      </div>
+      <div class="card bilan-card"><h2>Les plus jetés</h2>
+        ${b.plus_jetes.length ? barresHtml(b.plus_jetes, { valeur: (x) => x.portions, libelle: (x) => `${cat(x.categorie_id).icone} ${esc(x.produit)}`, serie: 'jete', unite: (x) => pluriel(x.portions, 'portion') }) + conseil : '<p class="muted small">Rien de jeté sur la période 👏</p>'}
+      </div>
+      <div class="card bilan-card"><h2>Temps au congélateur <span class="muted small">· avant d'être mangé, en moyenne</span></h2>
+        ${b.duree_moyenne.length ? barresHtml(b.duree_moyenne, { valeur: (x) => x.jours, libelle: (x) => `${cat(x.categorie_id).icone} ${esc(cat(x.categorie_id).nom)}`, serie: 'mange', unite: (x) => dureeTexte(x.jours) }) : '<p class="muted small">Rien encore.</p>'}
+      </div>
+      <div class="card bilan-card"><h2>Courses</h2>
+        ${c.articles ? `<div class="stats">
+          <div class="stat"><span class="v">${c.fois}</span><span class="l">fois les courses</span></div>
+          <div class="stat"><span class="v">${c.articles}</span><span class="l">articles achetés</span></div>
+          <div class="stat"><span class="v">${c.ranges}</span><span class="l">rangés au congélateur</span></div>
+        </div>
+        <p class="small muted" style="margin-bottom:4px">Achetés le plus souvent</p>
+        ${barresHtml(c.plus_achetes, { valeur: (x) => x.fois, libelle: (x) => `${cat(x.categorie_id).icone} ${esc(x.produit)}`, serie: 'mange', unite: (x) => `${x.fois} fois` })}` : '<p class="muted small">Aucune course terminée sur la période. Elles apparaîtront ici après « Terminer les courses ».</p>'}
+      </div>
+    </div>`;
+  if (isDesk()) {
+    v.innerHTML = `${histOnglets()}<div class="toolbar-row">${periodes.replace('class="chips"', 'class="chips" style="padding:0"')}</div>${html}`;
+  } else {
+    v.innerHTML = `<div class="list-bottom bilan">${html}</div>`;
+    setDock(periodes + histOnglets());
+  }
+  // Survol ou toucher d'une colonne : le détail du mois s'affiche (aussi au clavier).
+  const tip = v.querySelector('.bilan-tip');
+  v.querySelectorAll('.col').forEach((col) => {
+    const montrer = () => {
+      if (!tip) return;
+      v.querySelectorAll('.col.actif').forEach((x) => x.classList.remove('actif'));
+      col.classList.add('actif');
+      tip.textContent = col.dataset.tip;
+      tip.hidden = false;
+    };
+    col.addEventListener('pointerenter', montrer);
+    col.addEventListener('focus', montrer);
+    col.addEventListener('click', montrer);
+  });
 }
 
 // ---------- Vue Inventaire ----------
@@ -1305,6 +1421,8 @@ document.addEventListener('click', async (e) => {
     document.querySelectorAll('[data-theme-choix]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.themeChoix === d.themeChoix)));
     return;
   }
+  if (d.histtab) { ui.histTab = d.histtab; window.scrollTo(0, 0); viewHistorique(); return; }
+  if (d.bilanmois) { ui.bilanMois = Number(d.bilanmois); viewBilan(); return; }
   if (d.regtab) { ui.regTab = d.regtab; window.scrollTo(0, 0); viewReglages(); return; }
   if (d.view) { ui.view = d.view; ui.search = ''; window.scrollTo(0, 0); render(); return; }
   if (d.tile) {

@@ -36,7 +36,7 @@ La cible réelle : un foyer où personne ne prendra le temps de remplir un formu
 | Ajout, sortie, modification, inventaire, réglages | Oui, au pouce | Oui, souris et clavier |
 | Alertes | Résumé en haut + sections « À manger vite / Bientôt / Tranquille » (D-020) | Tuiles en grand, en haut |
 | Stock | Une colonne, triée par urgence | Tableau : recherche, tri par colonne, regroupement par catégorie, modification directe dans les cellules |
-| Historique des sorties | Onglet « Historique » | Tableau complet avec filtres par date et catégorie |
+| Historique des sorties | Onglet « Historique » (« Sorties » / « Bilan ») | Tableau complet avec filtres par date et catégorie ; « Bilan » en grille |
 | Annuler / Rétablir | Boutons ↶ ↷ dans la barre du bas | Boutons ↶ ↷ + Ctrl+Z / Ctrl+Y |
 | Liste de courses | Onglet « Courses » : une touche = dans le caddie, balayage = retirer, « Terminer » range au congélateur | Liste à cocher, quantités modifiables, ajout au clavier, impression |
 | Vérifier | Bouton « 📋 Vérifier » dans la zone pouce de l'écran Stock | Barre latérale |

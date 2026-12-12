@@ -687,3 +687,24 @@ test('courses : synchronisation entre deux téléphones, sans gêner une saisie'
   await sheet(page).getByRole('button', { name: 'Terminé' }).click();
   await expect(courseRow(page, `${name} 2`)).toHaveCount(1, { timeout: 8_000 });
 });
+
+test('bilan : onglet dans Historique, une sortie compte dans le mois, les onglets sont dans la zone pouce', async ({ page }, info) => {
+  const name = unique(info, 'Bilan');
+  await addOther(page, name);
+  await page.locator('.row-wrap', { has: row(page, name) }).getByRole('button', { name: `Sortir 1 portion : ${name}` }).click();
+  await expect(row(page, name)).toHaveCount(0);
+  await nav(page, 'Historique');
+  const onglet = page.getByRole('tab', { name: /Bilan/ });
+  const box = await onglet.boundingBox();
+  expect(box.y).toBeGreaterThan(page.viewportSize().height / 2); // pouce d'abord
+  await onglet.click();
+  await expect(page.getByRole('heading', { name: /Ce mois-ci/ })).toBeVisible();
+  await expect(page.locator('.barres', { hasText: name })).toHaveCount(1); // dans « Les plus mangés »
+  await expect(page.locator('.col')).toHaveCount(12);
+  await page.locator('.col').last().click();
+  await expect(page.locator('.bilan-tip')).toContainText('mangée');
+  await page.getByRole('button', { name: '3 mois' }).click();
+  await expect(page.locator('.col')).toHaveCount(3);
+  await page.getByRole('tab', { name: /Sorties/ }).click();
+  await expect(page.locator('.hist-row', { hasText: name })).toHaveCount(1);
+});

@@ -6,6 +6,12 @@ Statuts : Proposée · Acceptée · Remplacée.
 
 ---
 
+## D-021 — Entretien automatique : journaux techniques seulement
+- **Date** : 2026-12-12 · **Statut** : Acceptée
+- **Contexte** : question du foyer « comment maintenir la base plus tard ? ». `archives` ne pèse qu'environ 100 Ko par an et doit rester complète (règle d'or n° 10). En revanche `journal` (copie complète de chaque action pour annuler) et `journal_sauvegardes` grossissaient sans fin, sans utilité au-delà de 50 actions par appareil.
+- **Décision** : au plus une fois par semaine, juste après une sauvegarde réussie, suppression des actions abandonnées ou de plus d'un an dans `journal`, des lignes de plus d'un an dans `journal_sauvegardes` (en gardant les 100 dernières), puis `PRAGMA optimize`. Pas de `VACUUM` (inutile à ce volume, et il bloquerait la base). Aucune table métier n'est touchée.
+- **Conséquences** : on ne peut pas annuler une action de plus d'un an (de toute façon refusée en pratique par le contrôle de conflit). La taille de la base et la date du dernier entretien sont visibles dans les réglages.
+
 ## D-020 — Accueil lisible : résumé et sections au lieu des tuiles (smartphone)
 - **Date** : 2026-12-12 · **Statut** : Acceptée · **Précise** : D-018
 - **Contexte** : retour du foyer : « on ne comprend rien ». Le nombre à droite des lignes n'avait pas d'étiquette, les délais étaient abrégés (« dépassé de 31 j »), la ligne montrait la date de congélation au lieu du délai, les tuiles « Dépassé / Bientôt / OK » en bas ne ressemblaient pas à des boutons, le geste de sortie devait être expliqué par une phrase, et la fiche produit proposait 6 boutons dont deux identiques (« − » et « Sortir 1 »).

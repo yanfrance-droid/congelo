@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 import Database from 'better-sqlite3';
 import { Cron } from 'croner';
 import { getDb, getDbPath, openDb, closeDb, migrate } from './db.js';
-import { getReglages, HttpError } from './service.js';
+import { getReglages, HttpError, entretien, entretienDu, infoBase } from './service.js';
 import { decrypt } from './crypto.js';
 import { nowParis } from '../../web/logic.js';
 
@@ -201,7 +201,7 @@ export async function listBackups() {
     try { nextcloud = await ncList(ncConfig()); } catch (e) { nextcloudErreur = e.message; }
   }
   const journalRows = getDb().prepare(`SELECT * FROM journal_sauvegardes ORDER BY id DESC LIMIT 20`).all();
-  return { local: listLocal(), nextcloud, nextcloudErreur, journal: journalRows, prochaine: job?.nextRun()?.toISOString() ?? null };
+  return { local: listLocal(), nextcloud, nextcloudErreur, journal: journalRows, prochaine: job?.nextRun()?.toISOString() ?? null, base: infoBase() };
 }
 
 /** Restaure une sauvegarde : sauvegarde l'état actuel, vérifie, remplace la base, rouvre. */
@@ -256,6 +256,23 @@ export async function restoreBackup({ source, fichier }) {
   return { ok: true, message: `Sauvegarde du ${fichier.slice(8, 24).replace('_', ' à ').replace(/-(\d\d)$/, ':$1')} restaurée.` };
 }
 
+/**
+ * Entretien hebdomadaire, juste après une sauvegarde automatique réussie :
+ * ce qui est nettoyé existe donc encore dans la sauvegarde. Ne bloque jamais l'appli.
+ */
+export function entretienApresSauvegarde(r, now = new Date()) {
+  if (r?.local !== 'ok' && r?.nextcloud !== 'ok') return null;
+  if (!entretienDu(now)) return null;
+  try {
+    const res = entretien(now);
+    log.info({ ...res }, 'entretien de la base terminé');
+    return res;
+  } catch (e) {
+    log.error({ err: e.message }, 'entretien de la base en échec');
+    return null;
+  }
+}
+
 /** (Re)programme la sauvegarde automatique selon les réglages. */
 export function schedule() {
   if (job) job.stop();
@@ -265,7 +282,9 @@ export function schedule() {
   const [h, m] = (r.sauvegarde_heure || '03:00').split(':').map(Number);
   const dow = r.sauvegarde_frequence === 'semaine' ? Number(r.sauvegarde_jour || 1) % 7 : '*';
   job = new Cron(`${m} ${h} * * ${dow}`, { timezone: 'Europe/Paris', protect: true, unref: true }, () => {
-    runBackup('automatique').catch((e) => log.error({ err: e.message }, 'sauvegarde automatique en échec'));
+    runBackup('automatique')
+      .then((r) => entretienApresSauvegarde(r))
+      .catch((e) => log.error({ err: e.message }, 'sauvegarde automatique en échec'));
   });
   return job.nextRun();
 }

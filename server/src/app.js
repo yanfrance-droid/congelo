@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { getDb } from './db.js';
 import * as svc from './service.js';
 import { encrypt } from './crypto.js';
-import { runBackup, listBackups, testerNextcloud, restoreBackup, schedule } from './backup.js';
+import { runBackup, listBackups, testerNextcloud, restoreBackup, schedule, entretienApresSauvegarde } from './backup.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
@@ -62,7 +62,11 @@ export function buildApp({ logger = true } = {}) {
   });
 
   app.get('/api/sauvegardes', async () => listBackups());
-  app.post('/api/sauvegardes/maintenant', async () => runBackup('manuel'));
+  app.post('/api/sauvegardes/maintenant', async () => {
+    const r = await runBackup('manuel');
+    entretienApresSauvegarde(r); // si l'entretien hebdomadaire est dû
+    return r;
+  });
   app.post('/api/sauvegardes/tester-nextcloud', async (req, reply) => {
     try { return await testerNextcloud(); } catch (e) { reply.code(400); return { ok: false, error: e.message }; }
   });

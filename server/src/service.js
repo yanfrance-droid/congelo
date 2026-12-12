@@ -1,5 +1,6 @@
 // Opérations métier. Toute modification passe par mutate() : elle est journalisée et annulable.
-import { getDb } from './db.js';
+import fs from 'node:fs';
+import { getDb, getDbPath } from './db.js';
 import { enrichir, todayParis, nowParis, addMonths, daysBetween } from '../../web/logic.js';
 
 export class HttpError extends Error {
@@ -373,7 +374,8 @@ export function archives(q = {}) {
   if (q.depuis) { where.push('a.sorti_le >= ?'); args.push(String(q.depuis)); }
   if (q.jusqu) { where.push('a.sorti_le < ?'); args.push(addMonths(String(q.jusqu), 0) + 'T99'); }
   if (q.motif) { where.push('a.motif = ?'); args.push(String(q.motif)); }
-  const limit = Math.min(5000, parseInt(q.limit ?? 200, 10) || 200);
+  // « tout » : sans limite (export CSV). Sinon 200 par défaut, 5000 au plus (affichage).
+  const limit = q.limit === 'tout' ? -1 : Math.min(5000, parseInt(q.limit ?? 200, 10) || 200);
   return db().prepare(`SELECT a.*, c.nom AS categorie, c.icone,
       CAST(julianday(substr(a.sorti_le,1,10)) - julianday(a.congele_le) AS INTEGER) AS jours_au_congelateur
     FROM archives a JOIN categories c ON c.id = a.categorie_id
@@ -571,10 +573,58 @@ export function stockCsv() {
 }
 
 export function archivesCsv(q) {
-  return csv(archives({ ...q, limit: 5000 }), [
+  return csv(archives({ ...q, limit: 'tout' }), [
     ['sorti_le', 'Sorti le'], ['categorie', 'Catégorie'], ['produit', 'Produit'], ['quantite', 'Quantité'],
     ['motif', 'Motif'], ['congele_le', 'Congelé le'], ['jours_au_congelateur', 'Jours au congélateur'],
   ]);
 }
 
 export { daysBetween };
+
+// ---------- Entretien de la base ----------
+// Ne touche JAMAIS aux tables métier (categories, congelateur, archives) ni aux inventaires :
+// seulement aux journaux techniques, qui grossiraient sans fin.
+
+export const ENTRETIEN = {
+  intervalleJours: 7,        // au plus une fois par semaine
+  journalJours: 365,         // actions annulables de plus d'un an : supprimées
+  sauvegardesJours: 365,     // suivi des sauvegardes : 1 an…
+  sauvegardesMin: 100,       // …mais toujours au moins les 100 dernières lignes
+};
+
+/** L'entretien est-il dû ? (jamais fait, ou il y a au moins 7 jours) */
+export function entretienDu(now = new Date()) {
+  const le = getReglages().entretien_le;
+  if (!le) return true;
+  return daysBetween(le.slice(0, 10), nowParis(now).slice(0, 10)) >= ENTRETIEN.intervalleJours;
+}
+
+/** Nettoie les journaux techniques et optimise la base. Renvoie ce qui a été supprimé. */
+export function entretien(now = new Date()) {
+  const ilYa = (j) => nowParis(new Date(now.getTime() - j * 86400000));
+  const res = db().transaction(() => {
+    // Actions abandonnées (au-delà des 50 dernières par appareil, ou « rétablir » perdu) et actions trop anciennes.
+    const journal = db().prepare(`DELETE FROM journal WHERE annule = 2 OR le < ?`).run(ilYa(ENTRETIEN.journalJours)).changes;
+    const sauvegardes = db().prepare(`DELETE FROM journal_sauvegardes WHERE le < ? AND id NOT IN
+      (SELECT id FROM journal_sauvegardes ORDER BY id DESC LIMIT ${ENTRETIEN.sauvegardesMin})`).run(ilYa(ENTRETIEN.sauvegardesJours)).changes;
+    db().prepare(`INSERT INTO reglages (cle, valeur) VALUES ('entretien_le', ?)
+      ON CONFLICT(cle) DO UPDATE SET valeur = excluded.valeur`).run(nowParis(now));
+    return { journal, sauvegardes };
+  })();
+  db().pragma('optimize');
+  db().pragma('wal_checkpoint(TRUNCATE)');
+  return res;
+}
+
+/** Taille de la base et volume des archives, pour les réglages. */
+export function infoBase() {
+  const p = getDbPath();
+  const taille = ['', '-wal'].reduce((n, ext) => {
+    try { return n + fs.statSync(p + ext).size; } catch { return n; }
+  }, 0);
+  return {
+    taille_octets: taille,
+    archives: db().prepare(`SELECT COUNT(*) AS n FROM archives`).get().n,
+    entretien_le: getReglages().entretien_le || null,
+  };
+}

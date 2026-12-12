@@ -52,7 +52,7 @@ Le script :
 ```bash
 npm install
 npm run dev          # http://localhost:3002, base dans ./data (réglages dans .env.dev)
-npm test             # 17 tests : logique, API, annuler/rétablir, inventaire, sauvegardes
+npm test             # 19 tests : logique, API, annuler/rétablir, inventaire, sauvegardes
 npm run e2e:install  # une fois : navigateurs de Playwright (Chromium, WebKit)
 npm run e2e          # parcours de bout en bout : Android 360×800, iPhone 390×844, PC 1440×900
 ```

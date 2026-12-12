@@ -82,8 +82,8 @@ Réponse :
 
 | Méthode | Route | Effet |
 |---|---|---|
-| GET | `/api/sauvegardes` | Liste locale + Nextcloud, 20 dernières lignes du journal |
-| POST | `/api/sauvegardes/maintenant` | Sauvegarde immédiate |
+| GET | `/api/sauvegardes` | Liste locale + Nextcloud, 20 dernières lignes du journal, `base: { taille_octets, archives, entretien_le }` |
+| POST | `/api/sauvegardes/maintenant` | Sauvegarde immédiate, suivie de l'entretien de la base s'il est dû (au plus une fois par semaine) |
 | POST | `/api/sauvegardes/tester-nextcloud` | Teste l'accès WebDAV avec les réglages enregistrés |
 | POST | `/api/sauvegardes/restaurer` | `{ source: "local" \| "nextcloud", fichier }` — sauvegarde l'état actuel puis restaure ; 500 et aucun changement si cette sauvegarde préalable échoue |
 

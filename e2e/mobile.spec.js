@@ -88,6 +88,15 @@ test('smartphone : pas de bouton réservé au PC (impression, export)', async ({
   await expect(page.getByRole('link', { name: /CSV/ })).toBeHidden();
 });
 
+test('réglages : taille de la base et entretien automatique affichés', async ({ page }) => {
+  await page.locator('.bottom-nav').getByRole('button', { name: 'Réglages' }).click();
+  await page.locator('details.advanced > summary').click();
+  const info = page.locator('[data-info="base"]');
+  await expect(info).toContainText(/Base : \d/);
+  await expect(info).toContainText('gardées pour toujours');
+  await expect(info).toContainText('Entretien automatique chaque semaine');
+});
+
 const CONTROLS = 'button:visible, a:visible, input:visible, select:visible, summary:visible';
 
 /** Commandes de #app situées dans la moitié haute (hors lignes du stock, qui défilent). */

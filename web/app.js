@@ -669,6 +669,8 @@ function printSheet() {
 }
 
 // ---------- Vue Réglages ----------
+const fmtTaille = (o) => (o < 1024 * 1024 ? `${Math.max(1, Math.round(o / 1024))} Ko` : `${(o / 1024 / 1024).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} Mo`);
+
 async function viewReglages() {
   const v = $('#view');
   let r;
@@ -709,6 +711,8 @@ async function viewReglages() {
         <button class="btn" data-action="backup-now">💾 Sauvegarder maintenant</button>
         ${r.nextcloud_actif === '1' ? '<button class="btn" data-action="nc-test">🔌 Tester Nextcloud</button>' : ''}
       </div>
+
+      ${b.base ? `<p class="small muted" data-info="base">Base : <b>${fmtTaille(b.base.taille_octets)}</b> · ${b.base.archives} sortie${b.base.archives > 1 ? 's' : ''} archivée${b.base.archives > 1 ? 's' : ''} (gardées pour toujours)<br>Entretien automatique chaque semaine, après la sauvegarde : ${b.base.entretien_le ? `dernier le ${fmtDateTime(b.base.entretien_le)}` : 'pas encore fait'}.</p>` : ''}
 
       <h3>Sauvegardes disponibles</h3>
       ${b.nextcloudErreur ? `<p class="small" style="color:var(--red)">Nextcloud : ${esc(b.nextcloudErreur)}</p>` : ''}

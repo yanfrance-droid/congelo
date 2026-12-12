@@ -299,3 +299,64 @@ test('restauration annulée si l\'état actuel ne peut pas être sauvegardé ava
     for (const p of pieges) fs.rmSync(p, { recursive: true, force: true });
   }
 });
+
+test('entretien : nettoie les journaux techniques, jamais les archives', async () => {
+  const { entretien, entretienDu, getReglages } = await import('../src/service.js');
+  const { entretienApresSauvegarde } = await import('../src/backup.js');
+  const db = getDb();
+  const vieux = '2024-01-01T10:00:00';
+  // Une vraie sortie archivée, puis des lignes techniques anciennes ou abandonnées.
+  const add = await call('POST', '/api/items', { produit: 'Entretien', categorie_id: 1 }, 'E');
+  await call('POST', `/api/items/${add.body.id}/sortie`, { quantite: 'tout' }, 'E');
+  const archivesAvant = db.prepare('SELECT COUNT(*) AS n FROM archives').get().n;
+  const ins = db.prepare(`INSERT INTO journal (le, appareil, action, libelle, avant, apres, annule) VALUES (?, 'X', 'test', 't', '{}', '{}', ?)`);
+  ins.run(vieux, 0); ins.run(logic.nowParis(), 2); ins.run(logic.nowParis(), 0);
+  const insS = db.prepare(`INSERT INTO journal_sauvegardes (le, declenchement, destination, resultat) VALUES (?, 'test', 'local', 'ok')`);
+  for (let i = 0; i < 120; i++) insS.run(vieux);
+  insS.run(logic.nowParis());
+
+  // Pas d'entretien si aucune sauvegarde n'a réussi.
+  db.prepare(`DELETE FROM reglages WHERE cle = 'entretien_le'`).run();
+  assert.equal(entretienApresSauvegarde({ local: 'disque plein', nextcloud: null }), null);
+  assert.equal(entretienDu(), true);
+
+  const res = entretienApresSauvegarde({ local: 'ok', nextcloud: null });
+  assert.ok(res.journal >= 2, 'vieille action et action abandonnée supprimées');
+  assert.equal(db.prepare(`SELECT COUNT(*) AS n FROM journal WHERE appareil = 'X'`).get().n, 1, 'action récente gardée');
+  assert.equal(db.prepare(`SELECT COUNT(*) AS n FROM journal WHERE annule = 2`).get().n, 0);
+  // Au moins les 100 dernières lignes de suivi sont gardées, même anciennes.
+  // (les 100 dernières = la ligne récente + 99 anciennes ; les lignes récentes des autres tests restent aussi)
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM journal_sauvegardes WHERE le = ?').get(vieux).n, 99);
+  assert.ok(db.prepare('SELECT COUNT(*) AS n FROM journal_sauvegardes').get().n >= 100);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM archives').get().n, archivesAvant, 'archives intactes');
+  assert.ok(getReglages().entretien_le);
+
+  // Au plus une fois par semaine.
+  assert.equal(entretienDu(), false);
+  assert.equal(entretienApresSauvegarde({ local: 'ok' }), null);
+  assert.equal(entretienDu(new Date(Date.now() + 8 * 86400000)), true);
+  assert.ok(entretien());
+
+  // L'annulation marche toujours après l'entretien.
+  const add2 = await call('POST', '/api/items', { produit: 'Après entretien', categorie_id: 1 }, 'E');
+  assert.equal((await call('POST', '/api/undo', {}, 'E')).status, 200);
+  assert.ok(!(await state('E')).stock.some((i) => i.id === add2.body.id));
+
+  // Les réglages affichent la taille et la date d'entretien.
+  const s = (await call('GET', '/api/sauvegardes')).body;
+  assert.ok(s.base.taille_octets > 0);
+  assert.equal(s.base.archives, archivesAvant);
+  assert.ok(s.base.entretien_le);
+});
+
+test('export CSV des archives : complet, sans limite de 5000 lignes', async () => {
+  const db = getDb();
+  const ins = db.prepare(`INSERT INTO archives (produit, categorie_id, quantite, congele_le, sorti_le, motif) VALUES ('Masse', 1, 1, '2025-01-01', '2025-06-01T12:00:00', 'consommé')`);
+  db.transaction(() => { for (let i = 0; i < 5100; i++) ins.run(); })();
+  const total = db.prepare(`SELECT COUNT(*) AS n FROM archives WHERE statut = 'sorti'`).get().n;
+  const res = await app.inject({ method: 'GET', url: '/api/export/archives.csv', headers: H() });
+  const lignes = res.body.trim().split('\n').length - 1; // moins l'en-tête
+  assert.equal(lignes, total);
+  // L'écran Historique reste limité (pas de liste géante).
+  assert.equal((await call('GET', '/api/archives?limit=999999')).body.length, 5000);
+});

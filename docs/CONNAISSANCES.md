@@ -332,6 +332,16 @@ En cas d'échec Nextcloud (serveur arrêté, mot de passe changé), la sauvegard
 - **Bandeau d'alerte sur l'écran principal** si la dernière sauvegarde d'une destination active (locale ou Nextcloud, vérifiées séparément) a échoué, ou si aucune sauvegarde n'a réussi depuis plus de **48 h** (fréquence quotidienne) ou **8 jours** (fréquence hebdomadaire). C'est la seule alerte de sauvegarde visible au quotidien.
 - Table lisible `journal_sauvegardes` : date, déclenchement (automatique / manuel / avant restauration), destination, fichier, taille, résultat, message d'erreur.
 
+### Entretien automatique de la base
+- **Une fois par semaine au plus**, juste après une sauvegarde **réussie** (automatique ou « Sauvegarder maintenant ») : ce qui est nettoyé existe donc encore dans la sauvegarde. Sans aucune sauvegarde réussie, pas d'entretien.
+- Ne nettoie que les journaux techniques :
+  - `journal` (annuler / rétablir) : actions abandonnées (au-delà des 50 dernières par appareil, ou « rétablir » perdu) et actions de plus d'un an ;
+  - `journal_sauvegardes` : lignes de plus d'un an, en gardant toujours les 100 dernières.
+- **Ne touche jamais** `categories`, `congelateur`, `archives` ni `inventaires` : l'historique des sorties est gardé pour toujours (règle d'or n° 10). Volume attendu : environ 100 Ko par an pour `archives`, sans conséquence pour SQLite.
+- Puis `PRAGMA optimize` et remise à zéro du fichier WAL. Date du dernier entretien : réglage `entretien_le`.
+- Si la sauvegarde automatique est désactivée, l'entretien ne se fait qu'après « Sauvegarder maintenant ».
+- **Réglages → Sauvegardes** affiche la taille de la base, le nombre de sorties archivées et la date du dernier entretien.
+
 ### Restauration
 - Depuis **Réglages → Sauvegardes → Voir les sauvegardes** : liste des sauvegardes locales et Nextcloud, avec date, taille et contenu (nombre de produits et d'archives).
 - « Restaurer » demande une confirmation (seule confirmation de l'appli, car l'action remplace toute la base).

@@ -8,6 +8,8 @@ Rubriques : Ajouté · Modifié · Déprécié · Supprimé · Corrigé · Sécu
 ## [Non publié]
 
 ### Ajouté
+- Entretien automatique de la base, une fois par semaine après une sauvegarde réussie : nettoie les journaux techniques (annuler / rétablir, suivi des sauvegardes) et optimise la base. L'historique des sorties n'est jamais touché.
+- Réglages → Sauvegardes : taille de la base, nombre de sorties archivées et date du dernier entretien.
 - Tests de bout en bout Playwright (`npm run e2e`) : ajout en 2 touches, balayage et « Annuler », zone pouce, cibles de 48 px, bandeaux, perte de réseau, inventaire (Android, iPhone) ; tableau modifiable, Ctrl+Z / Ctrl+Y, historique et restauration, export CSV (PC).
 - `npm run dev` fonctionne aussi sous Windows (réglages dans `.env.dev`).
 
@@ -25,6 +27,7 @@ Rubriques : Ajouté · Modifié · Déprécié · Supprimé · Corrigé · Sécu
 - L'appli affiche « Le serveur ne répond pas » au bout de 15 s au lieu d'attendre indéfiniment (3 min pour les sauvegardes).
 
 ### Corrigé
+- L'export CSV de l'historique s'arrêtait à 5 000 lignes sans prévenir : il contient maintenant tout l'historique.
 - Smartphone : les boutons réservés au PC (« Imprimer la feuille d'inventaire », « Export CSV ») apparaissaient dans l'écran Inventaire.
 - Smartphone : choisir un mois ou une date précise de congélation était impossible (le panneau se fermait dès l'ouverture du calendrier, surtout sur iPhone). Le choix se valide maintenant avec « Utiliser : <date> ».
 - `update.sh` : en cas de retour à la version précédente, la base d'avant la mise à jour est remise en place (une migration pouvait la rendre illisible pour l'ancienne version).

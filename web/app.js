@@ -1,5 +1,5 @@
 // Congélo — interface (smartphone d'abord, PC ensuite). Aucune dépendance.
-import { texteRestant, todayParis, addMonths, portions, STATUTS, dureeTexte } from './logic.js';
+import { texteRestant, todayParis, addMonths, portions, STATUTS, dureeTexte, poidsTexte, portionsPoids, POIDS_RAPIDES } from './logic.js';
 
 // ---------- Utilitaires ----------
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -39,7 +39,7 @@ const ui = {
 const VIEWS = [
   { id: 'stock', label: 'Stock', ico: '🧊' },
   { id: 'historique', label: 'Historique', ico: '🕘' },
-  { id: 'inventaire', label: 'Inventaire', ico: '📋' },
+  { id: 'inventaire', label: 'Vérifier', ico: '📋' },
   { id: 'reglages', label: 'Réglages', ico: '⚙️' },
 ];
 
@@ -205,9 +205,9 @@ function renderBanners() {
   if (S.sauvegarde.alerte) b.push(`<div class="banner err"><span>⚠️ ${esc(S.sauvegarde.message)}</span><button data-view="reglages">Voir</button></div>`);
   if (S.inventaire.enCours && ui.view !== 'inventaire') {
     const p = S.inventaire.progression;
-    b.push(`<div class="banner info"><span>📋 Inventaire en cours : ${p.faits} / ${p.total}</span><button data-view="inventaire">Reprendre</button></div>`);
+    b.push(`<div class="banner info"><span>📋 Vérification en cours : ${p.faits} / ${p.total}</span><button data-view="inventaire">Reprendre</button></div>`);
   } else if (S.inventaire.rappel && ui.view === 'stock') {
-    b.push(`<div class="banner info"><span>📋 Pas d'inventaire depuis un moment</span><button data-action="inv-start">Le faire</button></div>`);
+    b.push(`<div class="banner info"><span>📋 Le congélateur n'a pas été vérifié depuis un moment</span><button data-view="inventaire">Vérifier</button></div>`);
   }
   bannersHtml = b.join('');
   $('#banners').innerHTML = isDesk() ? bannersHtml : '';
@@ -248,10 +248,10 @@ function rowHtml(i) {
   const c = catById(i.categorie_id);
   return `<li class="row-wrap"><div class="swipe-hint">Sortir 1 →</div>
     <div class="row stock-row" data-swipe="${i.id}">
-      <button class="row-main" data-item="${i.id}" aria-label="${esc(i.produit)}, ${portions(i.quantite)}, ${texteRestant(i.jours_restants)} : ouvrir la fiche">
+      <button class="row-main" data-item="${i.id}" aria-label="${esc(i.produit)}, ${portionsPoids(i.quantite, i.poids_g)}, ${texteRestant(i.jours_restants)} : ouvrir la fiche">
         <span class="cat" aria-hidden="true">${c.icone}</span>
         <span class="main"><span class="name">${esc(i.produit)}${i.prolongation_mois ? ' <span title="déjà gardé plus longtemps">⏳</span>' : ''}</span>
-          <span class="sub"><b>${portions(i.quantite)}</b> · <span class="when ${i.statut}">${texteRestant(i.jours_restants)}</span></span></span>
+          <span class="sub"><b>${portionsPoids(i.quantite, i.poids_g)}</b> · <span class="when ${i.statut}">${texteRestant(i.jours_restants)}</span></span></span>
       </button>
       <button class="row-out" data-out="${i.id}" aria-label="Sortir 1 portion : ${esc(i.produit)}">Sortir 1</button>
     </div></li>`;
@@ -303,8 +303,8 @@ function viewStock() {
 function viewStockDesk(items) {
   const { col, dir } = ui.sort;
   const sorted = [...items].sort((a, b) => {
-    const va = col === 'categorie' ? catById(a.categorie_id).nom : a[col];
-    const vb = col === 'categorie' ? catById(b.categorie_id).nom : b[col];
+    const va = col === 'categorie' ? catById(a.categorie_id).nom : (a[col] ?? 0);
+    const vb = col === 'categorie' ? catById(b.categorie_id).nom : (b[col] ?? 0);
     return (typeof va === 'number' ? va - vb : String(va).localeCompare(String(vb), 'fr')) * dir;
   });
   const th = (c, l) => `<th><button data-sort="${c}">${l}${col === c ? (dir > 0 ? ' ▲' : ' ▼') : ''}</button></th>`;
@@ -315,12 +315,13 @@ function viewStockDesk(items) {
       <span style="flex:1"></span>
       <a class="btn" href="/api/export/stock.csv">Export CSV</a>
     </div>
-    ${sorted.length ? `<table class="data"><thead><tr>${th('categorie', 'Catégorie')}${th('produit', 'Produit')}${th('quantite', 'Qté')}${th('congele_le', 'Congelé le')}${th('date_limite', 'À consommer avant')}<th>État</th><th></th></tr></thead><tbody>
+    ${sorted.length ? `<table class="data"><thead><tr>${th('categorie', 'Catégorie')}${th('produit', 'Produit')}${th('poids_g', 'Poids (g)')}${th('quantite', 'Qté')}${th('congele_le', 'Congelé le')}${th('date_limite', 'À consommer avant')}<th>État</th><th></th></tr></thead><tbody>
     ${sorted.map((i) => {
       const c = catById(i.categorie_id);
       return `<tr data-row="${i.id}">
         <td>${c.icone} ${esc(c.nom)}</td>
         <td><input type="text" value="${esc(i.produit)}" data-edit="produit" aria-label="Produit" style="width:100%"></td>
+        <td><input type="number" min="1" max="20000" value="${i.poids_g ?? ''}" data-edit="poids_g" aria-label="Poids du paquet en grammes" placeholder="—" style="width:90px"></td>
         <td><input type="number" min="1" max="99" value="${i.quantite}" data-edit="quantite" aria-label="Quantité" style="width:70px"></td>
         <td><input type="date" value="${i.congele_le}" max="${S.today}" data-edit="congele_le" aria-label="Congelé le"></td>
         <td>${fmtDate(i.date_limite)}${i.prolongation_mois ? ` <span class="muted small">(+${i.prolongation_mois} mois)</span>` : ''}</td>
@@ -375,18 +376,27 @@ function openAdd({ inventaire = false, etat = {} } = {}) {
   let cat = etat.cat ?? (ui.cat || S.categories[0].id);
   let qty = etat.qty ?? 1;
   let sel = etat.sel ?? null; // produit choisi, pas encore ajouté
+  let poids = etat.poids ?? null; // poids d'un paquet en grammes, facultatif
+  let poidsAutre = etat.poidsAutre ?? false; // champ « autre poids » ouvert
   const counts = {};
   let closeTimer;
 
   const dateLabel = () => (ui.addDate ? `📅 Congelé le ${fmtDate(ui.addDate)} · changer` : "📅 Congelé aujourd'hui · changer");
   const html = () => `
-    <h2>${inventaire ? 'Ajouter un produit oublié' : 'Ajouter au congélateur'}</h2>
+    <h2>${inventaire ? 'Ajouter un produit trouvé' : 'Ajouter au congélateur'}</h2>
     <p class="add-step">1. Catégorie</p>
     <div class="cat-tabs">${S.categories.map((c) => `<button class="cat-tab" data-c="${c.id}" aria-pressed="${c.id === cat}"><span class="e">${c.icone}</span>${esc(c.nom)}</button>`).join('')}</div>
     <p class="add-step">2. Produit</p>
     <div class="prod-grid">${(S.habituels[cat] || []).map((p) => `<button class="prod" data-p="${esc(p)}" aria-pressed="${sel === p}">${esc(p)}${counts[cat + p] ? `<span class="count">×${counts[cat + p]}</span>` : ''}</button>`).join('')}</div>
     <form class="other-form" data-a="other"><input type="text" name="nom" placeholder="Autre produit (${esc(catById(cat).nom.toLowerCase())})…" maxlength="60" autocomplete="off" aria-label="Autre produit"><button class="btn" type="submit">Choisir</button></form>
-    <p class="add-step">3. Portions et date</p>
+    <p class="add-step">3. Poids d'un paquet <span class="muted">(facultatif)</span></p>
+    <div class="chips poids" role="group" aria-label="Poids d'un paquet">
+      <button class="chip" data-poids="" aria-pressed="${!poids && !poidsAutre}">Sans</button>
+      ${POIDS_RAPIDES.map((g) => `<button class="chip" data-poids="${g}" aria-pressed="${poids === g && !poidsAutre}">${poidsTexte(g)}</button>`).join('')}
+      <button class="chip" data-poids="autre" aria-pressed="${poidsAutre}">Autre…</button>
+    </div>
+    ${poidsAutre ? `<div class="other-form"><input type="number" id="poids-autre" min="1" max="20000" inputmode="numeric" placeholder="Poids en grammes, ex. 750" value="${poids ?? ''}" aria-label="Autre poids en grammes"></div>` : ''}
+    <p class="add-step">4. Portions et date</p>
     <div class="add-opts">
       <div class="stepper" role="group" aria-label="Nombre de portions">
         <button data-q="-1" aria-label="Une portion de moins" ${qty <= 1 ? 'disabled' : ''}>−</button>
@@ -395,13 +405,13 @@ function openAdd({ inventaire = false, etat = {} } = {}) {
       </div>
       <button class="date-pill ${ui.addDate ? 'other' : ''}" data-a="date">${dateLabel()}</button>
     </div>
-    <button class="btn primary wide add-go" data-a="go" ${sel ? '' : 'disabled'}>${sel ? `＋ Ajouter ${esc(sel)} (${portions(qty)})` : 'Choisissez un produit'}</button>
+    <button class="btn primary wide add-go" data-a="go" ${sel ? '' : 'disabled'}>${sel ? `＋ Ajouter ${esc(sel)} (${portionsPoids(qty, poids)})` : 'Choisissez un produit'}</button>
     <div class="btn-row" style="margin-top:8px"><button class="btn wide" data-a="close">Terminé</button></div>`;
 
   const sheet = openSheet(html());
   const redraw = () => { const top = sheet.scrollTop; sheet.innerHTML = '<div class="grab"></div>' + html(); sheet.scrollTop = top; };
   const showGo = () => sheet.querySelector('[data-a="go"]')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-  const scheduleClose = () => { clearTimeout(closeTimer); if (!inventaire && !isDesk()) closeTimer = setTimeout(closeSheet, 3500); };
+  const scheduleClose = () => { clearTimeout(closeTimer); if (!inventaire && !isDesk()) closeTimer = setTimeout(closeSheet, 8000); };
   const choose = (produit) => {
     clearTimeout(closeTimer);
     const p = produit.charAt(0).toUpperCase() + produit.slice(1);
@@ -414,11 +424,12 @@ function openAdd({ inventaire = false, etat = {} } = {}) {
     clearTimeout(closeTimer);
     const produit = sel;
     const n = qty;
+    const g = poids;
     try {
-      await act('POST', '/api/items', { produit, categorie_id: cat, quantite: n, congele_le: ui.addDate || undefined, inventaire },
-        n > 1 ? `Ajouté : ${n} × ${produit}` : `Ajouté : ${produit}`);
+      await act('POST', '/api/items', { produit, categorie_id: cat, quantite: n, congele_le: ui.addDate || undefined, poids_g: g, inventaire },
+        `Ajouté : ${n > 1 ? `${n} × ` : ''}${produit}${g ? ` (${poidsTexte(g)})` : ''}`);
       counts[cat + produit] = (counts[cat + produit] || 0) + n;
-      sel = null;
+      // Le produit et le poids restent choisis : pour un autre paquet (ex. 200 g après 500 g), il suffit de changer le poids.
       qty = 1;
       if ($('#sheet-root .sheet')) { redraw(); scheduleClose(); }
     } catch { /* message déjà affiché, le choix reste */ }
@@ -429,15 +440,31 @@ function openAdd({ inventaire = false, etat = {} } = {}) {
     if (!t) return;
     if (t.dataset.c) { cat = Number(t.dataset.c); sel = null; clearTimeout(closeTimer); redraw(); }
     else if (t.dataset.q) { qty = Math.max(1, Math.min(99, qty + Number(t.dataset.q))); clearTimeout(closeTimer); redraw(); }
+    else if (t.dataset.poids !== undefined) {
+      clearTimeout(closeTimer);
+      poidsAutre = t.dataset.poids === 'autre';
+      poids = poidsAutre ? poids : (Number(t.dataset.poids) || null);
+      redraw();
+      if (poidsAutre) $('#poids-autre')?.focus();
+    }
     else if (t.dataset.p) choose(t.dataset.p);
     else if (t.dataset.a === 'go') add();
     else if (t.dataset.a === 'close') closeSheet();
-    else if (t.dataset.a === 'date') openDatePicker(() => openAdd({ inventaire, etat: { cat, qty, sel } }));
+    else if (t.dataset.a === 'date') openDatePicker(() => openAdd({ inventaire, etat: { cat, qty, sel, poids, poidsAutre } }));
   });
   sheet.addEventListener('submit', (e) => {
     e.preventDefault();
-    const nom = e.target.nom.value.trim();
+    const nom = e.target.nom?.value.trim();
     if (nom) { sel = null; choose(nom); }
+  });
+  // Autre poids : mis à jour en tapant, sans redessiner (le clavier reste ouvert) ; seul le bouton « Ajouter » change.
+  sheet.addEventListener('input', (e) => {
+    if (e.target.id !== 'poids-autre') return;
+    clearTimeout(closeTimer);
+    const g = Math.round(Number(e.target.value));
+    poids = g >= 1 && g <= 20000 ? g : null;
+    const go = sheet.querySelector('[data-a="go"]');
+    if (go && sel) go.textContent = `＋ Ajouter ${sel} (${portionsPoids(qty, poids)})`;
   });
 }
 
@@ -485,13 +512,14 @@ function openItem(id) {
   const plusieurs = i.quantite > 1;
   const sheet = openSheet(`
     <h2>${c.icone} ${esc(i.produit)}</h2>
-    <p class="facts"><b>${portions(i.quantite)}</b> · à manger avant le <b>${fmtDate(i.date_limite)}</b>
+    <p class="facts"><b>${portionsPoids(i.quantite, i.poids_g)}</b> · à manger avant le <b>${fmtDate(i.date_limite)}</b>
       <br><span class="when ${i.statut}">${texteRestant(i.jours_restants)}</span>${i.prolongation_mois ? ` · <span class="muted">déjà gardé ${i.prolongation_mois} mois de plus</span>` : ''}
       <br><span class="muted small">Congelé le ${fmtDate(i.congele_le)} · ${esc(c.nom)}</span></p>
-    <details class="field"><summary class="small" style="min-height:48px;display:flex;align-items:center">✏️ Corriger une erreur (nom, catégorie, date, nombre de portions)</summary>
+    <details class="field"><summary class="small" style="min-height:48px;display:flex;align-items:center">✏️ Corriger une erreur (nom, catégorie, date, portions, poids)</summary>
       <div class="field"><label for="ed-nom">Nom</label><input type="text" id="ed-nom" value="${esc(i.produit)}" maxlength="60"></div>
       <div class="field"><label for="ed-cat">Catégorie</label><select id="ed-cat">${S.categories.map((x) => `<option value="${x.id}" ${x.id === i.categorie_id ? 'selected' : ''}>${x.icone} ${esc(x.nom)}</option>`).join('')}</select></div>
       <div class="field"><label for="ed-date">Date de congélation</label><input type="date" id="ed-date" value="${i.congele_le}" max="${S.today}"></div>
+      <div class="field"><label for="ed-poids">Poids d'un paquet en grammes (vide si inconnu)</label><input type="number" id="ed-poids" value="${i.poids_g ?? ''}" min="1" max="20000" inputmode="numeric" placeholder="ex. 500"></div>
       <div class="field"><label for="ed-qty">Nombre de portions</label><input type="number" id="ed-qty" value="${i.quantite}" min="1" max="99" inputmode="numeric"></div>
       <button class="btn primary wide" data-a="save">Enregistrer la correction</button></details>
     <div class="actions-col">
@@ -512,7 +540,7 @@ function openItem(id) {
       if (a === 'prolonger') { await act('POST', `/api/items/${id}/prolonger`, {}, `${i.produit} : gardé 1 mois de plus`); return openItem(id); }
       if (a === 'save') {
         await act('PATCH', `/api/items/${id}`, {
-          produit: $('#ed-nom').value, categorie_id: Number($('#ed-cat').value), congele_le: $('#ed-date').value, quantite: Number($('#ed-qty').value),
+          produit: $('#ed-nom').value, categorie_id: Number($('#ed-cat').value), congele_le: $('#ed-date').value, quantite: Number($('#ed-qty').value), poids_g: $('#ed-poids').value || null,
         }, 'Correction enregistrée');
         closeSheet();
       }
@@ -529,7 +557,7 @@ function openAlert(kind) {
     <h2>${titre} · ${items.length}</h2>
     <div class="list">${items.map((i) => {
       const c = catById(i.categorie_id);
-      return `<div class="alert-item"><div class="top"><span><b>${c.icone} ${esc(i.produit)}</b> · ${portions(i.quantite)}${i.prolongation_mois ? ' ⏳' : ''}<br><span class="when ${i.statut} small">${texteRestant(i.jours_restants)}</span></span></div>
+      return `<div class="alert-item"><div class="top"><span><b>${c.icone} ${esc(i.produit)}</b> · ${portionsPoids(i.quantite, i.poids_g)}${i.prolongation_mois ? ' ⏳' : ''}<br><span class="when ${i.statut} small">${texteRestant(i.jours_restants)}</span></span></div>
         <div class="btn-row"><button class="btn good" data-a="conso" data-id="${i.id}">✔ Sorti</button><button class="btn warn" data-a="plus1" data-id="${i.id}">⏳ Garder 1 mois</button><button class="btn danger" data-a="jete" data-id="${i.id}">🗑 Jeté</button></div></div>`;
     }).join('')}</div>
     ${kind === 'depasse' && items.length > 1 ? `<h3>Les ${items.length} d'un coup</h3><div class="btn-row"><button class="btn good" data-a="all-conso">✔ Tout sorti</button><button class="btn danger" data-a="all-jete">🗑 Tout jeté</button></div>` : ''}`);
@@ -550,7 +578,7 @@ function openAlert(kind) {
 }
 
 // ---------- Vue Historique ----------
-const MOTIFS = { 'consommé': 'Sorti', 'jeté': 'Jeté', 'écart inventaire': "Absent à l'inventaire" };
+const MOTIFS = { 'consommé': 'Sorti', 'jeté': 'Jeté', 'écart inventaire': 'Absent à la vérification' };
 const motifTexte = (m) => MOTIFS[m] ?? m;
 
 async function viewHistorique() {
@@ -562,13 +590,13 @@ async function viewHistorique() {
   let rows;
   try { rows = await api('GET', `/api/archives?${q}`); } catch (e) { v.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
   if (ui.view !== 'historique') return;
-  const motifs = `<div class="chips">${[['', 'Tout'], ['consommé', 'Sortis'], ['jeté', 'Jetés'], ['écart inventaire', "Absents à l'inventaire"]].map(([k, l]) => `<button class="chip" data-hmotif="${k}" aria-pressed="${(ui.histMotif || '') === k}">${l}</button>`).join('')}</div>`;
+  const motifs = `<div class="chips">${[['', 'Tout'], ['consommé', 'Sortis'], ['jeté', 'Jetés'], ['écart inventaire', 'Absents (vérification)']].map(([k, l]) => `<button class="chip" data-hmotif="${k}" aria-pressed="${(ui.histMotif || '') === k}">${l}</button>`).join('')}</div>`;
   if (isDesk()) {
     v.innerHTML = `<div class="toolbar-row">${catChips(ui.histCat, 'hcat').replace('class="chips"', 'class="chips" style="padding:0"')}
       <label class="small muted">Depuis <input type="date" id="h-depuis" value="${ui.histDepuis || ''}" style="width:auto;min-height:40px"></label>
       <span style="flex:1"></span><a class="btn" href="/api/export/archives.csv">Export CSV</a></div>${motifs}
-      ${rows.length ? `<table class="data"><thead><tr><th>Sorti le</th><th>Catégorie</th><th>Produit</th><th>Portions</th><th>Comment</th><th>Congelé le</th><th>Resté au congélateur</th><th></th></tr></thead><tbody>
-      ${rows.map((a) => `<tr><td>${fmtDateTime(a.sorti_le)}</td><td>${a.icone} ${esc(a.categorie)}</td><td>${esc(a.produit)}</td><td>${a.quantite}</td><td>${esc(motifTexte(a.motif))}</td><td>${fmtDate(a.congele_le)}</td><td>${dureeTexte(a.jours_au_congelateur)}</td>
+      ${rows.length ? `<table class="data"><thead><tr><th>Sorti le</th><th>Catégorie</th><th>Produit</th><th>Poids</th><th>Portions</th><th>Comment</th><th>Congelé le</th><th>Resté au congélateur</th><th></th></tr></thead><tbody>
+      ${rows.map((a) => `<tr><td>${fmtDateTime(a.sorti_le)}</td><td>${a.icone} ${esc(a.categorie)}</td><td>${esc(a.produit)}</td><td>${poidsTexte(a.poids_g)}</td><td>${a.quantite}</td><td>${esc(motifTexte(a.motif))}</td><td>${fmtDate(a.congele_le)}</td><td>${dureeTexte(a.jours_au_congelateur)}</td>
         <td class="actions"><button class="btn" data-restore="${a.id}" title="Le produit revient au congélateur avec sa date de congélation">Remettre</button>
           <button class="btn danger" data-hsuppr="${a.id}" data-nom="${esc(a.produit)}" title="Erreur de saisie : la ligne disparaît de l'historique, le produit ne revient pas">Supprimer</button></td></tr>`).join('')}</tbody></table>` : '<div class="empty">Aucune sortie pour ce filtre.</div>'}`;
     $('#h-depuis').onchange = (e) => { ui.histDepuis = e.target.value || null; viewHistorique(); };
@@ -581,7 +609,7 @@ async function viewHistorique() {
     <div class="group-title">${fmtDate(d)}</div>
     <ul class="list">${list.map((a) => `<li class="row hist-row" style="cursor:default">
       <span class="cat" aria-hidden="true">${a.icone}</span>
-      <span class="main"><span class="name">${esc(a.produit)} · ${portions(a.quantite)}</span>
+      <span class="main"><span class="name">${esc(a.produit)} · ${portionsPoids(a.quantite, a.poids_g)}</span>
       <span class="sub">${esc(motifTexte(a.motif))} · resté ${dureeTexte(a.jours_au_congelateur)} au congélateur</span></span>
       <span class="hist-actions">
         <button class="btn" data-restore="${a.id}" aria-label="Remettre au congélateur : ${esc(a.produit)}">Remettre</button>
@@ -600,14 +628,22 @@ function viewInventaire() {
       return { c, n: items.length, q: items.reduce((s, i) => s + i.quantite, 0), alert: items.filter((i) => i.statut !== 'ok').length };
     });
     v.innerHTML = `
-      <div class="card"><h2>Faire l'inventaire</h2>
-        <p class="muted small">Vérifiez le congélateur catégorie par catégorie, une touche par produit. ${inv.dernier ? `Dernier inventaire : ${fmtDateTime(inv.dernier)}.` : 'Aucun inventaire fait pour l\'instant.'}</p>
-        <button class="btn primary wide desk-block" data-action="inv-start">📋 Commencer l'inventaire</button></div>
+      <div class="card explain"><h2>Vérifier le congélateur</h2>
+        <p><b>À quoi ça sert ?</b> À remettre l'appli d'accord avec ce qu'il y a vraiment dans le congélateur, par exemple quand quelqu'un a pris un produit sans le noter.</p>
+        <p><b>Comment ?</b> Ouvrez le congélateur. L'appli montre les produits d'une catégorie ; pour chacun, touchez :</p>
+        <ul class="small">
+          <li><b>✔ Il y est</b> : rien ne change ;</li>
+          <li><b>−1 / +1</b> : il y a une portion de moins ou de plus ;</li>
+          <li><b>✗ Absent</b> : il n'y est plus (il passe dans l'historique).</li>
+        </ul>
+        <p class="small">« Tout bon » valide une catégorie d'un coup. Comptez 5 minutes. Ce n'est pas obligatoire : faites-le de temps en temps.</p>
+        <p class="muted small">${inv.dernier ? `Dernière vérification : ${fmtDateTime(inv.dernier)}.` : 'Jamais vérifié pour l\'instant.'}</p>
+        <button class="btn primary wide desk-block" data-action="inv-start">📋 Commencer la vérification</button></div>
       <div class="card"><h2>Contenu par catégorie</h2>
         ${per.map((p) => `<div class="cat-summary"><span class="e">${p.c.icone}</span><span class="main"><b>${esc(p.c.nom)}</b><br><span class="muted small">${p.n} produit${p.n > 1 ? 's' : ''} · ${p.q} portion${p.q > 1 ? 's' : ''}</span></span>${p.alert ? `<span class="rest bientot" style="font-size:.78rem;font-weight:700;padding:3px 8px;border-radius:999px">${p.alert} à manger bientôt</span>` : ''}</div>`).join('')}
         <p class="small" style="margin-bottom:0"><b>Total : ${S.stock.length} produits, ${S.stock.reduce((s, i) => s + i.quantite, 0)} portions</b></p></div>
-      <div class="desk-only btn-row"><button class="btn" data-action="print">🖨 Imprimer la feuille d'inventaire</button><a class="btn" href="/api/export/stock.csv">Export CSV</a></div>`;
-    setDock(`<button class="btn primary wide" data-action="inv-start">📋 Commencer l'inventaire</button>`);
+      <div class="desk-only btn-row"><button class="btn" data-action="print">🖨 Imprimer la feuille de vérification</button><a class="btn" href="/api/export/stock.csv">Export CSV</a></div>`;
+    setDock(`<button class="btn primary wide" data-action="inv-start">📋 Commencer la vérification</button>`);
     return;
   }
   const debut = inv.enCours.debut;
@@ -623,7 +659,7 @@ function viewInventaire() {
       return `<button class="cat-tab" data-invcat="${c.id}" aria-pressed="${c.id === cat}"><span class="e">${c.icone}</span>${ok}/${all.length}</button>`;
     }).join('')}</div>`;
   const itemsHtml = items.map((i) => `<div class="inv-item ${i.done ? 'done' : ''}">
-      <span class="main"><b>${esc(i.produit)}</b> · ${portions(i.quantite)}<span class="sub muted small">congelé le ${fmtDate(i.congele_le)}</span></span>
+      <span class="main"><b>${esc(i.produit)}</b> · ${portionsPoids(i.quantite, i.poids_g)}<span class="sub muted small">congelé le ${fmtDate(i.congele_le)}</span></span>
       ${i.done ? '<span class="inv-done">✔ vérifié</span>' : `<span class="inv-actions">
         <button class="btn good" data-inv="present" data-id="${i.id}" aria-label="Présent">✔ Il y est</button>
         <button class="btn" data-inv="moins" data-id="${i.id}" aria-label="Une de moins">−1</button>
@@ -632,15 +668,15 @@ function viewInventaire() {
     </div>`).join('') || '<div class="empty small">Aucun produit dans cette catégorie.</div>';
   const actionsHtml = `<div class="btn-row">
       <button class="btn good" data-action="inv-catok" ${items.some((i) => !i.done) ? '' : 'disabled'}>✔ Tout bon</button>
-      <button class="btn" data-action="inv-oublie">＋ Oublié</button>
+      <button class="btn" data-action="inv-oublie">＋ Pas dans la liste</button>
       <button class="btn primary" data-action="inv-finish">Terminer</button>
     </div>`;
   v.innerHTML = `
-    <div class="card"><b>Inventaire en cours</b> <span class="muted small">depuis ${fmtDateTime(debut)}</span>
+    <div class="card"><b>Vérification en cours</b> <span class="muted small">depuis ${fmtDateTime(debut)}</span>
       <div class="progress" aria-label="Progression"><div style="width:${pct}%"></div></div>
       <span class="small">${p.faits} / ${p.total} vérifiés</span></div>
     <div class="list-bottom">
-    <p class="muted small">Pour chaque produit : <b>Il y est</b>, ou corrigez le nombre de portions (<b>−1 / +1</b>), ou <b>Absent</b> s'il n'est plus là.</p>
+    <p class="muted small">Regardez dans le congélateur. Pour chaque produit : <b>Il y est</b>, <b>−1 / +1</b> si le nombre de portions a changé, ou <b>Absent</b> s'il n'est plus là. Un produit trouvé mais absent de la liste : « ＋ Pas dans la liste ».</p>
     <div class="list">${itemsHtml}</div></div>
     <div class="desk-block">${tabsHtml}${actionsHtml}</div>`;
   setDock(tabsHtml + actionsHtml);
@@ -662,9 +698,9 @@ async function invFinish() {
     await refresh();
     const s = r.resume;
     const depasses = S.stock.filter((i) => i.statut === 'depasse');
-    openSheet(`<h2>Inventaire terminé ✔</h2>
+    openSheet(`<h2>Vérification terminée ✔</h2>
       <div class="stats"><div><b>${s.verifies}</b>vérifiés</div><div><b>${s.corriges}</b>corrigés</div><div><b>${s.absents}</b>absents</div><div><b>${s.ajoutes}</b>ajoutés</div></div>
-      ${r.ecarts.length ? `<h3>Écarts</h3><ul class="small">${r.ecarts.map((e) => `<li>${esc(e.produit)} × ${e.quantite}</li>`).join('')}</ul><p class="muted small">Chaque écart reste annulable depuis l'historique.</p>` : ''}
+      ${r.ecarts.length ? `<h3>Écarts</h3><ul class="small">${r.ecarts.map((e) => `<li>${esc(e.produit)} × ${e.quantite}</li>`).join('')}</ul><p class="muted small">Les produits absents sont dans l'historique (« Remettre » en cas d'erreur).</p>` : ''}
       ${r.nonVerifies ? `<p class="small">${r.nonVerifies} produit(s) non vérifié(s) ont été laissés tels quels.</p>` : ''}
       ${depasses.length ? `<button class="btn danger wide" data-a="dep">🔴 ${depasses.length} produit(s) dépassé(s) à traiter</button>` : ''}
       <button class="btn primary wide" style="margin-top:8px" data-a="ok">Fermer</button>`)
@@ -679,7 +715,7 @@ async function invFinish() {
 function printSheet() {
   let el = $('#print-area');
   if (!el) { el = document.createElement('div'); el.id = 'print-area'; el.className = 'print-only'; document.body.append(el); }
-  el.innerHTML = `<h1>Inventaire du congélateur — ${fmtDate(S.today)}</h1>` + S.categories.map((c) => {
+  el.innerHTML = `<h1>Vérification du congélateur — ${fmtDate(S.today)}</h1>` + S.categories.map((c) => {
     const items = S.stock.filter((i) => i.categorie_id === c.id);
     return `<h2>${c.icone} ${esc(c.nom)} (${items.length})</h2><table><thead><tr><th>✔</th><th>Produit</th><th>Qté</th><th>Qté réelle</th><th>Congelé le</th><th>À consommer avant</th></tr></thead><tbody>
       ${items.map((i) => `<tr><td><span class="box"></span></td><td>${esc(i.produit)}</td><td>${i.quantite}</td><td></td><td>${fmtDate(i.congele_le)}</td><td>${fmtDate(i.date_limite)}</td></tr>`).join('') || '<tr><td colspan="6">—</td></tr>'}</tbody></table>`;
@@ -704,7 +740,7 @@ async function viewReglages() {
       <p class="muted small" style="margin-top:0">Combien de mois chaque catégorie se garde au congélateur. La date « à manger avant » se calcule toute seule.</p>
       ${r.categories.map((c) => `<div class="field-row"><span>${c.icone} ${esc(c.nom)}</span><span class="unit"><input type="number" min="1" max="36" value="${c.duree_mois}" data-duree="${c.id}" style="width:80px" aria-label="Durée ${esc(c.nom)} en mois"> mois</span></div>`).join('')}
       <div class="field-row"><span>Classer en « ${STATUTS.bientot} » quand il reste moins de</span><span class="unit"><input type="number" id="seuil" min="1" max="180" value="${r.seuil_alerte_jours}" style="width:80px" aria-label="Seuil Bientôt en jours"> jours</span></div>
-      <div class="field-row"><span>Rappeler de faire l'inventaire tous les <span class="muted small">(0 = jamais)</span></span><span class="unit"><input type="number" id="rappel" min="0" max="12" value="${r.inventaire_rappel_mois}" style="width:80px" aria-label="Rappel d'inventaire en mois"> mois</span></div>
+      <div class="field-row"><span>Rappeler de vérifier le congélateur tous les <span class="muted small">(0 = jamais)</span></span><span class="unit"><input type="number" id="rappel" min="0" max="12" value="${r.inventaire_rappel_mois}" style="width:80px" aria-label="Rappel de vérification en mois"> mois</span></div>
       <button class="btn primary wide" data-action="save-alertes" style="margin-top:10px">Enregistrer</button></div>
 
     <details class="card advanced" ${S.sauvegarde.alerte ? 'open' : ''}>
@@ -828,7 +864,7 @@ document.addEventListener('click', async (e) => {
     case 'redo': doRedo(); break;
     case 'retry': refresh(); break;
     case 'inv-start':
-      await act('POST', '/api/inventaire/demarrer', {}, 'Inventaire commencé', { undo: false }).catch(() => {});
+      await act('POST', '/api/inventaire/demarrer', {}, 'Vérification commencée', { undo: false }).catch(() => {});
       ui.view = 'inventaire'; ui.invCat = S.categories[0].id; render(); break;
     case 'inv-catok': act('POST', '/api/inventaire/categorie-ok', { categorie_id: ui.invCat || S.categories[0].id }, 'Catégorie vérifiée').catch(() => {}); break;
     case 'inv-oublie': ui.addDate = ui.addDate || null; openAdd({ inventaire: true }); break;
@@ -854,7 +890,7 @@ document.addEventListener('change', (e) => {
   if (!inp) return;
   const id = Number(inp.closest('tr').dataset.row);
   const field = inp.dataset.edit;
-  const value = field === 'quantite' ? Number(inp.value) : inp.value;
+  const value = field === 'quantite' ? Number(inp.value) : field === 'poids_g' ? (inp.value === '' ? null : Number(inp.value)) : inp.value;
   act('PATCH', `/api/items/${id}`, { [field]: value }, 'Modifié').catch(() => refresh());
 });
 

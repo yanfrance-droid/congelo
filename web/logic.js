@@ -36,6 +36,22 @@ export function portions(n) {
   return `${n} portion${n > 1 ? 's' : ''}`;
 }
 
+/** Poids d'un paquet : « 500 g », « 1 kg », « 1,5 kg ». */
+export function poidsTexte(g) {
+  if (!g) return '';
+  // Espace insécable : « 500 g » ne se coupe jamais en fin de ligne.
+  if (g < 1000) return `${g}\u00a0g`;
+  return `${String(Math.round(g / 100) / 10).replace('.', ',')}\u00a0kg`;
+}
+
+/** « 2 portions », ou « 2 portions de 500 g » quand le poids du paquet est connu. */
+export function portionsPoids(n, g) {
+  return g ? `${portions(n)} de ${poidsTexte(g)}` : portions(n);
+}
+
+/** Poids proposés en un toucher dans le panneau d'ajout (facultatif). */
+export const POIDS_RAPIDES = [100, 200, 250, 500, 1000];
+
 const jours = (n) => `${n} jour${n > 1 ? 's' : ''}`;
 
 /** Texte court en mots simples : « 5 jours de retard », « à manger aujourd'hui », « encore 12 jours », « encore 3 mois ». */

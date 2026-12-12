@@ -48,6 +48,11 @@ test('logique : date limite, statut, texte', () => {
   assert.equal(logic.portions(1), '1 portion');
   assert.equal(logic.portions(3), '3 portions');
   assert.equal(logic.dureeTexte(150), '5 mois');
+  assert.equal(logic.poidsTexte(500), '500\u00a0g');
+  assert.equal(logic.poidsTexte(1000), '1\u00a0kg');
+  assert.equal(logic.poidsTexte(1500), '1,5\u00a0kg');
+  assert.equal(logic.portionsPoids(2, 500), '2 portions de 500\u00a0g');
+  assert.equal(logic.portionsPoids(1, null), '1 portion');
 });
 
 test('health renvoie la version', async () => {
@@ -173,7 +178,7 @@ test('réglages : durées, seuil, mot de passe jamais renvoyé', async () => {
 test('export CSV : BOM, séparateur point-virgule', async () => {
   const r = await app.inject({ method: 'GET', url: '/api/export/stock.csv' });
   assert.equal(r.statusCode, 200);
-  assert.ok(r.body.startsWith('﻿Catégorie;Produit;Quantité'));
+  assert.ok(r.body.startsWith('﻿Catégorie;Produit;Poids du paquet (g);Quantité'));
 });
 
 test('sauvegarde locale puis restauration', async () => {
@@ -430,4 +435,50 @@ test('remise à zéro : confirmation obligatoire, sauvegarde avant, réglages ga
   const back = await call('POST', '/api/sauvegardes/restaurer', { source: 'local', fichier: r.body.sauvegarde });
   assert.equal(back.status, 200);
   assert.equal(getDb().prepare('SELECT COUNT(*) AS n FROM archives').get().n, archivesAvant);
+});
+
+test('poids par paquet : facultatif, une ligne par poids, suit la sortie et le retour', async () => {
+  const db = getDb();
+  assert.equal(db.pragma('user_version', { simple: true }), 2, 'migration 002 appliquée');
+  const nom = 'Viande hachée test';
+  const a = await call('POST', '/api/items', { produit: nom, categorie_id: 3, poids_g: 500 }, 'P');
+  const b = await call('POST', '/api/items', { produit: nom, categorie_id: 3, poids_g: 200, quantite: 2 }, 'P');
+  const c = await call('POST', '/api/items', { produit: nom, categorie_id: 3, poids_g: 500 }, 'P');
+  const d = await call('POST', '/api/items', { produit: nom, categorie_id: 3 }, 'P');
+  assert.notEqual(a.body.id, b.body.id, '500 g et 200 g : deux lignes');
+  assert.equal(a.body.id, c.body.id, '500 g deux fois : même ligne');
+  assert.notEqual(a.body.id, d.body.id, 'sans poids : autre ligne');
+  const lignes = (await state('P')).stock.filter((i) => i.produit === nom);
+  assert.deepEqual(lignes.map((i) => [i.poids_g, i.quantite]).sort(), [[200, 2], [500, 2], [null, 1]].sort());
+
+  // Poids invalide refusé.
+  assert.equal((await call('POST', '/api/items', { produit: nom, categorie_id: 3, poids_g: 0 }, 'P')).status, 400);
+  assert.equal((await call('POST', '/api/items', { produit: nom, categorie_id: 3, poids_g: 'abc' }, 'P')).status, 400);
+
+  // La sortie garde le poids dans l'historique, « Remettre » le rend.
+  await call('POST', `/api/items/${b.body.id}/sortie`, {}, 'P');
+  const arch = (await call('GET', '/api/archives?limit=5')).body.find((x) => x.produit === nom);
+  assert.equal(arch.poids_g, 200);
+  await call('POST', `/api/archives/${arch.id}/restaurer`, {}, 'P');
+  assert.equal((await state('P')).stock.find((i) => i.id === b.body.id).quantite, 2);
+
+  // Correction du poids, puis effacement (inconnu).
+  await call('PATCH', `/api/items/${d.body.id}`, { poids_g: 750 }, 'P');
+  assert.equal(db.prepare('SELECT poids_g FROM congelateur WHERE id = ?').get(d.body.id).poids_g, 750);
+  await call('PATCH', `/api/items/${d.body.id}`, { poids_g: null }, 'P');
+  assert.equal(db.prepare('SELECT poids_g FROM congelateur WHERE id = ?').get(d.body.id).poids_g, null);
+
+  // Statistiques en grammes.
+  await call('POST', `/api/items/${a.body.id}/sortie`, { quantite: 'tout', motif: 'jeté' }, 'P');
+  const kpi = db.prepare(`SELECT SUM(jetes_g) AS g FROM kpi_sorties_par_mois`).get().g;
+  assert.ok(kpi >= 1000);
+
+  // Une action journalisée avant la migration (sans la colonne poids_g) reste annulable.
+  const add = await call('POST', '/api/items', { produit: 'Ancien format', categorie_id: 1 }, 'Q');
+  const j = db.prepare(`SELECT id, apres FROM journal WHERE appareil = 'Q' ORDER BY id DESC LIMIT 1`).get();
+  const apres = JSON.parse(j.apres);
+  for (const row of Object.values(apres.congelateur)) delete row.poids_g;
+  db.prepare('UPDATE journal SET apres = ? WHERE id = ?').run(JSON.stringify(apres), j.id);
+  assert.equal((await call('POST', '/api/undo', {}, 'Q')).status, 200);
+  assert.ok(!(await state('Q')).stock.some((i) => i.id === add.body.id));
 });

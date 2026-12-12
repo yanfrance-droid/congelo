@@ -42,7 +42,7 @@ test('ajout : « + », choisir le produit (rien n\'est ajouté), puis « Ajouter
   await expect(toast(page)).toContainText('Ajouté : Petits pois');
   await expect(toast(page).getByRole('button', { name: 'Annuler' })).toBeVisible();
   // Le panneau se ferme tout seul : aucune touche de plus n'est nécessaire.
-  await expect(sheet(page)).toHaveCount(0, { timeout: 6000 });
+  await expect(sheet(page)).toHaveCount(0, { timeout: 11000 });
   await expect(row(page, 'Petits pois').first()).toContainText('portion');
 });
 
@@ -94,7 +94,7 @@ test('fiche produit : 4 actions claires, sans doublon', async ({ page }, info) =
 });
 
 test('smartphone : pas de bouton réservé au PC (impression, export)', async ({ page }) => {
-  await page.locator('.bottom-nav').getByRole('button', { name: 'Inventaire' }).click();
+  await page.locator('.bottom-nav').getByRole('button', { name: 'Vérifier' }).click();
   await expect(page.getByRole('heading', { name: 'Contenu par catégorie' })).toBeVisible();
   await expect(page.getByRole('button', { name: /Imprimer/ })).toBeHidden();
   await expect(page.getByRole('link', { name: /Export CSV/ })).toBeHidden();
@@ -164,7 +164,7 @@ test('cibles d\'au moins 48 px sur tous les écrans', async ({ page }, info) => 
   await sheet(page).locator('summary').click(); // dépliage « Corriger »
   await collect('panneau produit', '#sheet-root');
   await page.keyboard.press('Escape');
-  for (const v of ['Historique', 'Inventaire', 'Réglages']) {
+  for (const v of ['Historique', 'Vérifier', 'Réglages']) {
     await page.locator('.bottom-nav').getByRole('button', { name: v }).click();
     await page.waitForLoadState('networkidle');
     await collect(v, '#app');
@@ -177,7 +177,7 @@ test('bandeau (inventaire en cours) : dans la zone pouce, pas en haut', async ({
   await request.post('/api/inventaire/demarrer', { headers: H, data: {} });
   try {
     await page.reload();
-    const banner = page.locator('.banner', { hasText: 'Inventaire en cours' });
+    const banner = page.locator('.banner', { hasText: 'Vérification en cours' });
     await expect(banner).toBeVisible();
     await expect(page.locator('#dock .banner')).toHaveCount(1);
     expect(await controlsInTopHalf(page)).toEqual([]);
@@ -242,15 +242,15 @@ test('perte du réseau : message clair, la saisie en cours reste ouverte', async
 
 test('inventaire : une touche par produit, puis résumé', async ({ page }, info) => {
   await addOther(page, unique(info, 'Inventaire'));
-  await page.locator('.bottom-nav').getByRole('button', { name: 'Inventaire' }).click();
-  await page.getByRole('button', { name: /Commencer l'inventaire/ }).click();
-  await expect(page.getByText('Inventaire en cours')).toBeVisible();
+  await page.locator('.bottom-nav').getByRole('button', { name: 'Vérifier' }).click();
+  await page.getByRole('button', { name: /Commencer la vérification/ }).click();
+  await expect(page.getByText('Vérification en cours')).toBeVisible();
 
   const present = page.getByRole('button', { name: 'Présent' }).first();
   await present.click();
   await expect(toast(page)).toContainText('Présent :');
   await page.getByRole('button', { name: 'Terminer' }).click();
-  await expect(sheet(page).getByRole('heading', { name: /Inventaire terminé/ })).toBeVisible();
+  await expect(sheet(page).getByRole('heading', { name: /Vérification terminée/ })).toBeVisible();
   await expect(sheet(page)).toContainText('vérifiés');
   await sheet(page).getByRole('button', { name: 'Fermer' }).click();
 });
@@ -315,4 +315,35 @@ test('remise à zéro : demande une confirmation, « Annuler » n\'efface rien',
   await expect(d).toHaveCount(0);
   await page.locator('.bottom-nav').getByRole('button', { name: 'Stock' }).click();
   await expect(row(page, name)).toHaveCount(1);
+});
+
+test('vérifier le congélateur : l\'écran explique à quoi ça sert', async ({ page }) => {
+  await page.locator('.bottom-nav').getByRole('button', { name: 'Vérifier' }).click();
+  await expect(page.getByRole('heading', { name: 'Vérifier le congélateur' })).toBeVisible();
+  await expect(page.locator('.explain')).toContainText('À quoi ça sert ?');
+  await expect(page.locator('.explain')).toContainText('Il y est');
+  await expect(page.locator('#dock').getByRole('button', { name: /Commencer la vérification/ })).toBeVisible();
+});
+
+test('poids par paquet : 500 g puis 200 g du même produit, deux lignes', async ({ page }, info) => {
+  const name = unique(info, 'Hachée');
+  await page.getByRole('button', { name: 'Ajouter un produit' }).click();
+  await sheet(page).getByRole('textbox', { name: 'Autre produit' }).fill(name);
+  await sheet(page).getByRole('button', { name: 'Choisir', exact: true }).click();
+  const go = sheet(page).locator('[data-a="go"]');
+  await expect(go).toContainText('(1 portion)'); // sans poids par défaut
+  await sheet(page).getByRole('button', { name: '500 g', exact: true }).click();
+  await expect(go).toContainText('(1 portion de 500 g)');
+  await go.click();
+  await expect(toast(page)).toContainText(`Ajouté : ${name} (500 g)`);
+  // Le produit reste choisi : on change juste le poids pour le 2e paquet.
+  await sheet(page).getByRole('button', { name: 'Autre…' }).click();
+  await sheet(page).getByRole('spinbutton', { name: 'Autre poids en grammes' }).fill('750');
+  await expect(go).toContainText('(1 portion de 750 g)');
+  await go.click();
+  await expect(toast(page)).toContainText(`Ajouté : ${name} (750 g)`);
+  await sheet(page).getByRole('button', { name: 'Terminé' }).click();
+  await expect(row(page, name)).toHaveCount(2);
+  await expect(row(page, name).filter({ hasText: '1 portion de 500 g' })).toHaveCount(1);
+  await expect(row(page, name).filter({ hasText: '1 portion de 750 g' })).toHaveCount(1);
 });

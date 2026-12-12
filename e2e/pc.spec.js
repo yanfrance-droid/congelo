@@ -69,8 +69,8 @@ test('export CSV : point-virgule, UTF-8 avec BOM', async ({ page, request }) => 
   const res = await request.get('/api/export/stock.csv');
   expect(res.headers()['content-type']).toContain('text/csv');
   const body = (await res.body()).toString('utf8');
-  expect(body.startsWith('﻿Catégorie;Produit;Quantité')).toBe(true);
-  expect(body).toContain(`;${name};1;`);
+  expect(body.startsWith('﻿Catégorie;Produit;Poids du paquet (g);Quantité')).toBe(true);
+  expect(body).toContain(`;${name};;1;`);
 });
 
 test('réglages : version affichée', async ({ page }) => {

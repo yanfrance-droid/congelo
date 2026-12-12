@@ -5,7 +5,8 @@ Gestion du congélateur familial, au pouce. Ajouter en choisissant puis en valid
 ## Fonctionnalités (v0.1)
 
 - Ajout « + » → choisir le produit → « Ajouter » ; date du jour par défaut, plusieurs portions d'un coup si besoin.
-- Inventaire complet guidé, catégorie par catégorie (Présent / − + / Absent / Oublié), reprise possible, résumé des écarts.
+- « Vérifier le congélateur » (inventaire guidé), catégorie par catégorie (Il y est / −1 +1 / Absent / Pas dans la liste), expliqué à l'écran, reprise possible, résumé des écarts.
+- Poids facultatif par paquet (500 g, 200 g…) : une ligne par poids, statistiques possibles en kilos.
 - Vue inventaire organisée par catégorie et feuille imprimable sur PC.
 - Saisie de l'existant avec une autre date de congélation.
 - Accueil clair : « 3 produits à manger vite », puis le stock en sections À manger vite / Bientôt / Tranquille, calculées selon la durée de conservation de chaque catégorie.
@@ -53,7 +54,7 @@ Le script :
 ```bash
 npm install
 npm run dev          # http://localhost:3002, base dans ./data (réglages dans .env.dev)
-npm test             # 21 tests : logique, API, annuler/rétablir, inventaire, sauvegardes
+npm test             # 22 tests : logique, API, annuler/rétablir, inventaire, sauvegardes
 npm run e2e:install  # une fois : navigateurs de Playwright (Chromium, WebKit)
 npm run e2e          # parcours de bout en bout : Android 360×800, iPhone 390×844, PC 1440×900
 ```

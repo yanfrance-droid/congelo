@@ -6,6 +6,12 @@ Statuts : Proposée · Acceptée · Remplacée.
 
 ---
 
+## D-023 — Poids facultatif par paquet ; « Vérifier » au lieu d'« inventaire »
+- **Date** : 2026-12-12 · **Statut** : Acceptée
+- **Contexte** : le foyer congèle souvent un même produit en paquets de tailles différentes (500 g + 200 g) et veut sortir le bon. Par ailleurs, « Commencer l'inventaire » n'était pas compris.
+- **Décision** : colonne `poids_g` (grammes d'un paquet, NULL = inconnu) dans `congelateur` et `archives` (migration 002) ; choix rapide facultatif dans l'ajout ; une ligne de stock par poids. Dans l'interface, l'inventaire devient « Vérifier le congélateur », avec une explication à l'écran ; noms de base et d'API inchangés.
+- **Conséquences** : aucune étape obligatoire en plus ; statistiques en grammes possibles (`consommes_g`, `jetes_g`). Les actions journalisées avant la migration restent annulables (une colonne absente vaut NULL dans le contrôle de conflit). Les produits existants restent « sans poids ».
+
 ## D-022 — Ajout « choisir puis valider », « Supprimer » dans l'historique, remise à zéro
 - **Date** : 2026-12-12 · **Statut** : Acceptée · **Remplace** : la règle d’or n° 2 « 2 touches » · **Précise** : D-004, D-019, règle d'or n° 10
 - **Contexte** : retour du foyer : toucher un produit l'ajoutait aussitôt, « sans laisser le choix » ; pour corriger une erreur, il faut pouvoir supprimer une ligne de l'historique ; il faut pouvoir remettre l'appli à zéro (après des essais).

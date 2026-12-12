@@ -249,6 +249,9 @@ details.advanced > summary::-webkit-details-marker { display: none; }
 .hist-row { flex-wrap: wrap; }
 .hist-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; width: 100%; }
 .hist-actions .btn { min-height: 48px; }
+/* Poids d'un paquet : tous les choix visibles, sur deux lignes. */
+.chips.poids { display: grid; grid-template-columns: repeat(4, 1fr); overflow: visible; padding: 0 0 4px; }
+.chips.poids .chip { padding: 6px 4px; text-align: center; }
 .add-go { min-height: 56px; font-size: 1.05rem; margin-top: 10px; }
 .add-go:disabled { opacity: .55; }
 .prod .count {

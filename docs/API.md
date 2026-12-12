@@ -40,8 +40,8 @@ Réponse :
 
 | Méthode | Route | Corps | Effet |
 |---|---|---|---|
-| POST | `/api/items` | `{ produit, categorie_id, quantite=1, congele_le=aujourd'hui }` | Ajoute ; si même produit, catégorie et date existent déjà, augmente la quantité |
-| PATCH | `/api/items/:id` | `{ produit?, quantite?, congele_le?, categorie_id? }` | Modifie |
+| POST | `/api/items` | `{ produit, categorie_id, quantite=1, congele_le=aujourd'hui, poids_g=null }` | Ajoute ; si même produit, catégorie, date et poids existent déjà, augmente la quantité. `poids_g` : grammes d'un paquet, 1 à 20000, facultatif (400 sinon) |
+| PATCH | `/api/items/:id` | `{ produit?, quantite?, congele_le?, categorie_id?, poids_g? }` | Modifie (`poids_g: null` efface le poids) |
 | POST | `/api/items/:id/sortie` | `{ quantite=1 \| "tout", motif="consommé" }` | Sort et archive (`motif` : `consommé`, `jeté`) |
 | POST | `/api/items/:id/prolonger` | `{ mois=1 }` | Repousse la date limite |
 | POST | `/api/sorties` | `{ ids: [..], motif }` | « Tout traiter » : sort toute la quantité de chaque produit |

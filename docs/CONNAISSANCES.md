@@ -93,12 +93,14 @@ Corriger une erreur (nom, catégorie, date de congélation, nombre de portions) 
   4. Retour automatique à aujourd'hui à la fermeture de l'appli ou via « Revenir à aujourd'hui ».
 - Une date de congélation ne peut pas être dans le futur.
 
-## 4 bis. Inventaire complet
+## 4 bis. Vérifier le congélateur (inventaire complet)
 
 But : que l'appli corresponde **exactement** au contenu réel du congélateur, en quelques minutes, en touchant le moins possible.
 
-### Lancer un inventaire
-- Bouton **« Faire l'inventaire »** dans le menu (smartphone et PC).
+Dans l'interface, le mot « inventaire » est remplacé par **« Vérifier »** (onglet « Vérifier », « Commencer la vérification », « Vérification en cours », « Vérification terminée ») : le mot n'était pas compris. L'écran explique en clair à quoi ça sert et comment faire, avant le bouton. En base et dans l'API, les noms restent `inventaires`, `/api/inventaire/…`, motif `écart inventaire` (affiché « Absent à la vérification »).
+
+### Lancer une vérification
+- Onglet **« Vérifier »** dans la barre du bas (smartphone) ou le menu (PC), puis « Commencer la vérification ».
 - La date du dernier inventaire est affichée ; un bandeau discret le propose si le dernier date de plus de 3 mois (réglable : 1, 3, 6 mois ou jamais).
 - Un inventaire commencé **peut être interrompu et repris** plus tard : la progression est conservée.
 
@@ -153,6 +155,14 @@ CREATE TABLE inventaires (
 - Le panneau se lit de haut en bas : « 1. Catégorie », « 2. Produit » (et « Autre produit » + « Choisir »), « 3. Portions et date », puis « Ajouter … » et « Terminé ». Après le choix d'un produit, le bouton « Ajouter » est amené à l'écran.
 - Compteur de portions **facultatif** (− / +, 1 par défaut, 99 au plus). Après chaque ajout, il revient à 1 et le choix est vidé. Le choix est gardé pendant le choix de la date et en cas d'échec réseau (il suffit de revalider).
 - Ajouter plusieurs fois le même produit incrémente la quantité de la même saisie.
+
+### Poids d'un paquet (facultatif, D-023)
+- Étape « 3. Poids d'un paquet (facultatif) » : Sans (par défaut), 100 g, 200 g, 250 g, 500 g, 1 kg, ou « Autre… » (champ en grammes, 1 g à 20 kg).
+- **Une ligne par poids** : même produit, même date et même poids = même ligne (la quantité augmente) ; un autre poids, ou pas de poids, = une autre ligne. « Sortir 1 » sort donc toujours un paquet connu.
+- Affichage : « 2 portions de 500 g » (« 1,5 kg » au-delà de 1 000 g), sur les lignes, la fiche, l'historique, la vérification ; colonne « Poids (g) » modifiable sur PC ; colonne « Poids du paquet (g) » dans les exports CSV.
+- Après un ajout, le produit et le poids restent choisis (le panneau reste ouvert 8 s, plus tant qu'on le touche) : pour congeler 500 g + 200 g, « Ajouter » avec 500 g, puis 200 g et « Ajouter ».
+- Le poids se corrige dans « Corriger une erreur » (vide = inconnu). Il suit la sortie dans `archives` et revient avec « Remettre ».
+- KPI : `kpi_sorties_par_mois` ajoute `consommes_g` et `jetes_g` (somme quantité × poids des seules sorties au poids connu ; vide si aucun poids connu).
 - « Autre produit » : un seul champ texte, puis « Choisir » ; le produit devient ensuite un produit habituel de sa catégorie.
 - Les produits habituels sont triés par fréquence d'utilisation.
 - Retour visuel : vibration courte + bandeau « Ajouté · Annuler » (5 s).
@@ -214,7 +224,8 @@ CREATE TABLE congelateur (               -- ce qu'il y a dedans, maintenant
   id            INTEGER PRIMARY KEY,
   produit       TEXT NOT NULL,           -- « Steak haché »
   categorie_id  INTEGER NOT NULL REFERENCES categories(id),
-  quantite      INTEGER NOT NULL CHECK (quantite > 0),
+  quantite      INTEGER NOT NULL CHECK (quantite > 0),  -- nombre de paquets (portions)
+  poids_g       INTEGER,                 -- poids d'UN paquet en grammes, facultatif (NULL = inconnu) — migration 002
   congele_le    TEXT NOT NULL,           -- AAAA-MM-JJ
   prolongation_mois INTEGER NOT NULL DEFAULT 0,  -- ajouté par « +1 mois »
   verifie_le    TEXT,                    -- dernier contrôle d'inventaire
@@ -226,6 +237,7 @@ CREATE TABLE archives (                  -- ce qui est sorti : jamais supprimé
   produit       TEXT NOT NULL,
   categorie_id  INTEGER NOT NULL REFERENCES categories(id),
   quantite      INTEGER NOT NULL,        -- quantité sortie
+  poids_g       INTEGER,                 -- poids d'un paquet, repris du congélateur (NULL = inconnu)
   congele_le    TEXT NOT NULL,           -- date de congélation d'origine
   sorti_le      TEXT NOT NULL,           -- date et heure de sortie
   motif         TEXT NOT NULL DEFAULT 'consommé',  -- consommé | jeté | écart inventaire

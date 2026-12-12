@@ -17,7 +17,8 @@ La cible réelle : un foyer où personne ne prendra le temps de remplir un formu
 2. **3 touches pour ajouter** un produit habituel : « + », le produit (simple choix, rien n'est encore ajouté), puis « Ajouter … » qui valide (D-022). Portions et date sont facultatives. Ne jamais ajouter d'autre étape obligatoire.
 3. **1 geste pour sortir** (balayage). Pas de boîte de confirmation : on propose « Annuler » à la place.
 4. **Date du jour par défaut** pour la congélation. Le mode inventaire permet une autre date (voir docs/CONNAISSANCES.md §4).
-   L'inventaire complet (§4 bis) se fait en une touche par produit, catégorie par catégorie.
+   La vérification du congélateur (inventaire complet, §4 bis) se fait en une touche par produit, catégorie par catégorie. Dans l'interface, on dit « Vérifier », jamais « inventaire ».
+   Le poids d'un paquet est facultatif (D-023) : jamais obligatoire dans l'ajout.
 5. **Droit à l'erreur** : toute action est réversible — annuler / rétablir (undo / redo), et restauration depuis l'historique avec la date d'origine.
 6. **Pas de photo, pas de compte, pas de saisie de date limite.** La date limite est toujours calculée.
 7. **Stock partagé** : une seule base sur le serveur, tous les téléphones du foyer voient la même chose.
@@ -80,7 +81,7 @@ congelo/
 ├── playwright.config.js   # formats testés : Android, iPhone, PC
 ├── e2e/                   # tests de bout en bout (parcours dans le navigateur)
 ├── server/                # API Fastify + SQLite
-│   ├── migrations/        # 001_init.sql, 002_… : appliquées au démarrage
+│   ├── migrations/        # 001_init.sql, 002_poids.sql… : appliquées au démarrage
 │   ├── src/               # index.js (entrée), app.js (routes), service.js (métier), backup.js, db.js, crypto.js
 │   └── test/
 └── web/                   # interface web (mobile + PC)

@@ -84,7 +84,10 @@ export function mutate(device, action, libelle, fn) {
 }
 
 function sameRow(a, b) {
-  return JSON.stringify(a) === JSON.stringify(b);
+  if (a === null || b === null) return a === b;
+  // Une colonne absente vaut NULL : une action faite avant l'ajout d'une colonne (migration) reste annulable.
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+  return [...keys].every((k) => (a[k] ?? null) === (b[k] ?? null));
 }
 
 function applyState(target, expected) {
@@ -264,20 +267,29 @@ function itemOrThrow(id) {
   return i;
 }
 
-function insertItem(ctx, { produit, categorie_id, quantite, congele_le, verifie_le = null }) {
+function insertItem(ctx, { produit, categorie_id, quantite, congele_le, poids_g = null, verifie_le = null }) {
+  // Même produit, même date et même poids de paquet : on ajoute au même lot. Un autre poids = une autre ligne.
   const existing = db().prepare(`SELECT * FROM congelateur WHERE lower(produit) = lower(?) AND categorie_id = ?
-    AND congele_le = ? AND prolongation_mois = 0`).get(produit, categorie_id, congele_le);
+    AND congele_le = ? AND prolongation_mois = 0 AND poids_g IS ?`).get(produit, categorie_id, congele_le, poids_g);
   if (existing) {
     ctx.touch('congelateur', existing.id);
     db().prepare(`UPDATE congelateur SET quantite = quantite + ?, verifie_le = COALESCE(?, verifie_le) WHERE id = ?`)
       .run(quantite, verifie_le, existing.id);
     return existing.id;
   }
-  const info = db().prepare(`INSERT INTO congelateur (produit, categorie_id, quantite, congele_le, ajoute_le, verifie_le)
-    VALUES (?, ?, ?, ?, ?, ?)`).run(produit, categorie_id, quantite, congele_le, nowParis(), verifie_le);
+  const info = db().prepare(`INSERT INTO congelateur (produit, categorie_id, quantite, congele_le, poids_g, ajoute_le, verifie_le)
+    VALUES (?, ?, ?, ?, ?, ?, ?)`).run(produit, categorie_id, quantite, congele_le, poids_g, nowParis(), verifie_le);
   const id = Number(info.lastInsertRowid);
   ctx.touchNew('congelateur', id);
   return id;
+}
+
+/** Poids facultatif d'un paquet, en grammes : vide = non renseigné. */
+function checkPoids(v) {
+  if (v === undefined || v === null || v === '') return null;
+  const g = Number(v);
+  if (!Number.isInteger(g) || g < 1 || g > 20000) throw new HttpError(400, 'Poids invalide (1 g à 20 kg).');
+  return g;
 }
 
 export function addItem(device, body) {
@@ -285,9 +297,10 @@ export function addItem(device, body) {
   const categorie_id = categorieOrThrow(Number(body.categorie_id)).id;
   const quantite = Math.max(1, Math.min(99, parseInt(body.quantite ?? 1, 10) || 1));
   const congele_le = checkDate(body.congele_le ?? todayParis());
+  const poids_g = checkPoids(body.poids_g);
   const inv = body.inventaire ? inventaireInfo().enCours : null;
   return mutate(device, 'ajout', `Ajout ${produit}`, (ctx) => {
-    const id = insertItem(ctx, { produit, categorie_id, quantite, congele_le, verifie_le: inv ? nowParis() : null });
+    const id = insertItem(ctx, { produit, categorie_id, quantite, congele_le, poids_g, verifie_le: inv ? nowParis() : null });
     if (inv) {
       ctx.touch('inventaires', inv.id);
       db().prepare(`UPDATE inventaires SET ajoutes = ajoutes + 1 WHERE id = ?`).run(inv.id);
@@ -302,6 +315,7 @@ export function updateItem(device, id, body) {
   if (body.produit !== undefined) next.produit = cleanName(body.produit);
   if (body.categorie_id !== undefined) next.categorie_id = categorieOrThrow(Number(body.categorie_id)).id;
   if (body.congele_le !== undefined) next.congele_le = checkDate(body.congele_le);
+  if (body.poids_g !== undefined) next.poids_g = checkPoids(body.poids_g);
   if (body.quantite !== undefined) {
     const q = parseInt(body.quantite, 10);
     if (!(q >= 1 && q <= 99)) throw new HttpError(400, 'Quantité invalide (1 à 99). Pour sortir un produit, utilisez « Sortir ».');
@@ -309,8 +323,8 @@ export function updateItem(device, id, body) {
   }
   return mutate(device, 'modification', `Modification ${next.produit}`, (ctx) => {
     ctx.touch('congelateur', item.id);
-    db().prepare(`UPDATE congelateur SET produit = ?, categorie_id = ?, congele_le = ?, quantite = ? WHERE id = ?`)
-      .run(next.produit, next.categorie_id, next.congele_le, next.quantite, item.id);
+    db().prepare(`UPDATE congelateur SET produit = ?, categorie_id = ?, congele_le = ?, quantite = ?, poids_g = ? WHERE id = ?`)
+      .run(next.produit, next.categorie_id, next.congele_le, next.quantite, next.poids_g ?? null, item.id);
     return { id: item.id };
   });
 }
@@ -325,8 +339,8 @@ function sortirItem(ctx, item, quantite, motif) {
   } else {
     db().prepare(`UPDATE congelateur SET quantite = quantite - ? WHERE id = ?`).run(q, item.id);
   }
-  const info = db().prepare(`INSERT INTO archives (produit, categorie_id, quantite, congele_le, sorti_le, motif)
-    VALUES (?, ?, ?, ?, ?, ?)`).run(item.produit, item.categorie_id, q, item.congele_le, nowParis(), motif);
+  const info = db().prepare(`INSERT INTO archives (produit, categorie_id, quantite, congele_le, poids_g, sorti_le, motif)
+    VALUES (?, ?, ?, ?, ?, ?, ?)`).run(item.produit, item.categorie_id, q, item.congele_le, item.poids_g ?? null, nowParis(), motif);
   ctx.touchNew('archives', Number(info.lastInsertRowid));
   return q;
 }
@@ -389,7 +403,7 @@ export function restaurer(device, id) {
   return mutate(device, 'restauration', `Restauration ${a.produit}`, (ctx) => {
     ctx.touch('archives', a.id);
     db().prepare(`UPDATE archives SET statut = 'restauré' WHERE id = ?`).run(a.id);
-    const itemId = insertItem(ctx, { produit: a.produit, categorie_id: a.categorie_id, quantite: a.quantite, congele_le: a.congele_le });
+    const itemId = insertItem(ctx, { produit: a.produit, categorie_id: a.categorie_id, quantite: a.quantite, congele_le: a.congele_le, poids_g: a.poids_g ?? null });
     return { id: itemId };
   });
 }
@@ -468,8 +482,8 @@ export function inventaireVerifier(device, body = {}) {
       }
       if (q < item.quantite) {
         // La différence est archivée comme écart pour garder la trace.
-        db().prepare(`INSERT INTO archives (produit, categorie_id, quantite, congele_le, sorti_le, motif)
-          VALUES (?, ?, ?, ?, ?, 'écart inventaire')`).run(item.produit, item.categorie_id, item.quantite - q, item.congele_le, nowParis());
+        db().prepare(`INSERT INTO archives (produit, categorie_id, quantite, congele_le, poids_g, sorti_le, motif)
+          VALUES (?, ?, ?, ?, ?, ?, 'écart inventaire')`).run(item.produit, item.categorie_id, item.quantite - q, item.congele_le, item.poids_g ?? null, nowParis());
         ctx.touchNew('archives', Number(db().prepare('SELECT last_insert_rowid() AS id').get().id));
       }
       db().prepare(`UPDATE congelateur SET quantite = ?, verifie_le = ? WHERE id = ?`).run(q, nowParis(), item.id);
@@ -599,14 +613,14 @@ function csv(rows, cols) {
 export function stockCsv() {
   const cats = Object.fromEntries(categories().map((c) => [c.id, c.nom]));
   return csv(stock().map((i) => ({ ...i, categorie: cats[i.categorie_id] })), [
-    ['categorie', 'Catégorie'], ['produit', 'Produit'], ['quantite', 'Quantité'], ['congele_le', 'Congelé le'],
+    ['categorie', 'Catégorie'], ['produit', 'Produit'], ['poids_g', 'Poids du paquet (g)'], ['quantite', 'Quantité'], ['congele_le', 'Congelé le'],
     ['date_limite', 'À consommer avant'], ['jours_restants', 'Jours restants'], ['prolongation_mois', 'Prolongation (mois)'],
   ]);
 }
 
 export function archivesCsv(q) {
   return csv(archives({ ...q, limit: 'tout' }), [
-    ['sorti_le', 'Sorti le'], ['categorie', 'Catégorie'], ['produit', 'Produit'], ['quantite', 'Quantité'],
+    ['sorti_le', 'Sorti le'], ['categorie', 'Catégorie'], ['produit', 'Produit'], ['poids_g', 'Poids du paquet (g)'], ['quantite', 'Quantité'],
     ['motif', 'Motif'], ['congele_le', 'Congelé le'], ['jours_au_congelateur', 'Jours au congélateur'],
   ]);
 }

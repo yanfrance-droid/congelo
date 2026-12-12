@@ -97,3 +97,21 @@ test('accueil PC : quatre tuiles, le tableau tient dans la largeur', async ({ pa
   const deborde = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
   expect(deborde).toBe(false);
 });
+
+test('courses sur PC : ajout au clavier, coche, quantité, Vérifier dans la barre latérale', async ({ page }) => {
+  const name = `Clavier ${Date.now() % 100000}`;
+  await expect(page.locator('.sidebar').getByRole('button', { name: 'Vérifier' })).toBeVisible();
+  await page.locator('.sidebar').getByRole('button', { name: /Courses/ }).click();
+  const champ = page.getByRole('textbox', { name: 'Article à ajouter' });
+  await champ.fill(name);
+  await champ.press('Enter');
+  await expect(toast(page)).toContainText(`Ajouté aux courses : ${name}`);
+  await expect(champ).toBeFocused(); // on peut enchaîner au clavier
+  await expect(page.locator('.sidebar .badge')).toBeVisible(); // nombre d'articles à acheter
+  await page.getByRole('spinbutton', { name: `Quantité de ${name}` }).fill('3');
+  await page.getByRole('spinbutton', { name: `Quantité de ${name}` }).blur();
+  await expect(toast(page)).toContainText('Quantité modifiée');
+  await page.getByRole('checkbox', { name: `${name} dans le caddie` }).check();
+  await expect(page.getByRole('heading', { name: /Dans le caddie/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Imprimer/ })).toBeVisible();
+});

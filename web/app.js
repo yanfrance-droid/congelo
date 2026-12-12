@@ -41,8 +41,9 @@ const ui = {
 
 const VIEWS = [
   { id: 'stock', label: 'Stock', ico: '🧊' },
+  { id: 'courses', label: 'Courses', ico: '🛒' },
   { id: 'historique', label: 'Historique', ico: '🕘' },
-  { id: 'inventaire', label: 'Vérifier', ico: '📋' },
+  { id: 'inventaire', label: 'Vérifier', ico: '📋', pcSeulement: true }, // smartphone : bouton dans le Stock
   { id: 'reglages', label: 'Réglages', ico: '⚙️' },
 ];
 
@@ -63,11 +64,13 @@ async function api(method, url, body, { timeout = TIMEOUT_MS } = {}) {
   } catch (e) {
     setOnline(false);
     if (e?.name === 'TimeoutError') {
-      throw new Error(method === 'GET'
+      throw Object.assign(new Error(method === 'GET'
         ? 'Le serveur ne répond pas. Vérifiez le Wi-Fi ou Tailscale, puis réessayez.'
-        : "Le serveur ne répond pas : l'action a peut-être été enregistrée. Vérifiez la liste avant de recommencer.");
+        : "Le serveur ne répond pas : l'action a peut-être été enregistrée. Vérifiez la liste avant de recommencer."), { reseau: true });
     }
-    throw new Error('Pas de connexion au serveur. Vérifiez le Wi-Fi ou Tailscale, puis réessayez.');
+    const err = new Error('Pas de connexion au serveur. Vérifiez le Wi-Fi ou Tailscale, puis réessayez.');
+    err.reseau = true;
+    throw err;
   }
   setOnline(true);
   const data = res.headers.get('content-type')?.includes('json') ? await res.json() : await res.text();
@@ -90,11 +93,19 @@ async function refresh() {
 
 /** Exécute une action, rafraîchit, affiche le bandeau avec « Annuler ». */
 async function act(method, url, body, message, { undo = true } = {}) {
+  const sortie = url.match(/^\/api\/items\/(\d+)\/sortie$/);
+  const item = sortie ? S?.stock.find((i) => i.id === Number(sortie[1])) : null;
   try {
     const r = await api(method, url, body);
     vibrate();
     await refresh();
-    if (message) toast(message, undo ? { label: 'Annuler', fn: doUndo } : null);
+    const actions = undo ? [{ label: 'Annuler', fn: doUndo }] : [];
+    // Dernier paquet sorti (pas jeté) : une touche pour l'ajouter à la liste de courses (D-032).
+    if (item && r?.reste === 0 && !r.sur_liste && body?.motif !== 'jeté') {
+      actions.unshift({ label: '🛒 Courses', fn: () => ajouterAuxCourses({ produit: item.produit, categorie_id: item.categorie_id, origine: 'dernier' }) });
+      message = `${message} · c'était le dernier`;
+    }
+    if (message) toast(message, actions);
     return r;
   } catch (e) {
     toast(e.message, null, true);
@@ -121,13 +132,14 @@ async function doRedo() {
 let toastTimer;
 function toast(text, action = null, error = false) {
   const t = $('#toast');
+  const actions = (Array.isArray(action) ? action : [action]).filter(Boolean);
   t.className = error ? 'error' : '';
-  t.innerHTML = `<span>${esc(text)}</span>${action ? `<button type="button">${esc(action.label)}</button>` : ''}`;
+  t.innerHTML = `<span>${esc(text)}</span>${actions.map((a, k) => `<button type="button" data-t="${k}">${esc(a.label)}</button>`).join('')}`;
   t.hidden = false;
   // Panneau ouvert : le panneau se décale vers le haut de la hauteur du message (voir styles.css).
   document.documentElement.style.setProperty('--toast-h', `${t.offsetHeight}px`);
   document.body.classList.add('toast-on');
-  if (action) t.querySelector('button').onclick = () => { hideToast(); action.fn(); };
+  t.querySelectorAll('button').forEach((b) => { b.onclick = () => { hideToast(); actions[Number(b.dataset.t)].fn(); }; });
   clearTimeout(toastTimer);
   toastTimer = setTimeout(hideToast, error ? 6000 : 5000);
 }
@@ -218,10 +230,13 @@ function render() {
   $('#view-title').textContent = ui.view === 'stock' ? 'Mon congélateur' : title;
   document.title = `Congélo — ${title}`;
 
-  const nav = (btn) => VIEWS.map((v) => btn(v)).join('');
-  $('.side-nav').innerHTML = nav((v) => `<button data-view="${v.id}" ${ui.view === v.id ? 'aria-current="page"' : ''}><span aria-hidden="true">${v.ico}</span>${v.label}</button>`);
-  const mob = VIEWS.map((v) => `<button data-view="${v.id}" ${ui.view === v.id ? 'aria-current="page"' : ''}><span class="ico" aria-hidden="true">${v.ico}</span>${v.label}</button>`);
+  const nbCourses = S.courses?.liste.filter((c) => c.etat === 'a_acheter').length ?? 0;
+  const badge = (v) => (v.id === 'courses' && nbCourses ? `<span class="badge" aria-label="${nbCourses} à acheter">${nbCourses}</span>` : '');
+  $('.side-nav').innerHTML = VIEWS.map((v) => `<button data-view="${v.id}" ${ui.view === v.id ? 'aria-current="page"' : ''}><span aria-hidden="true">${v.ico}</span>${v.label}${badge(v)}</button>`).join('');
+  const mob = VIEWS.filter((v) => !v.pcSeulement).map((v) => `<button data-view="${v.id}" ${ui.view === v.id ? 'aria-current="page"' : ''}><span class="ico" aria-hidden="true">${v.ico}${badge(v)}</span>${v.label}</button>`);
   mob.splice(2, 0, '<span class="spacer"></span>');
+  const fab = $('.fab');
+  if (fab) fab.setAttribute('aria-label', ui.view === 'courses' ? 'Ajouter aux courses' : 'Ajouter un produit');
   $('.bottom-nav').innerHTML = mob.join('');
 
   document.querySelectorAll('[data-action="undo"]').forEach((b) => { b.disabled = !S.undo.canUndo; b.title = S.undo.undoLabel ? `Annuler : ${S.undo.undoLabel}` : 'Rien à annuler'; });
@@ -229,7 +244,7 @@ function render() {
 
   renderBanners();
   setDock('');
-  ({ stock: viewStock, historique: viewHistorique, inventaire: viewInventaire, reglages: viewReglages })[ui.view]();
+  ({ stock: viewStock, courses: viewCourses, historique: viewHistorique, inventaire: viewInventaire, reglages: viewReglages })[ui.view]();
 }
 
 function renderBanners() {
@@ -338,7 +353,8 @@ function viewStock() {
     list = `<ul class="list">${sections}</ul>`;
   }
   v.innerHTML = `<div class="list-bottom">${S.stock.length ? resumeHtml() : ''}${list}</div>`;
-  setDock((plusieursLieux() ? lieuChips(ui.lieu, 'lieu') : '') + catChips(ui.cat, 'cat').replace('<button class="chip"', `${undoChip()}<button class="chip"`));
+  setDock((plusieursLieux() ? lieuChips(ui.lieu, 'lieu') : '') + catChips(ui.cat, 'cat')
+    .replace('<button class="chip"', `${undoChip()}<button class="chip verif-chip" data-view="inventaire" aria-label="Vérifier le congélateur">📋 Vérifier</button><button class="chip"`));
   bindSwipes(v);
 }
 
@@ -381,7 +397,8 @@ function viewStockDesk(items) {
 }
 
 // Balayage vers la gauche = sortir 1 unité.
-function bindSwipes(root) {
+let swipeEnCours = false; // la synchronisation attend la fin d'un balayage
+function bindSwipes(root, onSwipe = sortirParBalayage) {
   root.querySelectorAll('.row[data-swipe]').forEach((row) => {
     let x0 = null;
     let y0 = null;
@@ -391,17 +408,17 @@ function bindSwipes(root) {
     row.addEventListener('pointermove', (e) => {
       if (x0 === null) return;
       const ddx = e.clientX - x0;
-      if (!moved && Math.abs(ddx) > 10 && Math.abs(ddx) > Math.abs(e.clientY - y0)) { moved = true; row.setPointerCapture(e.pointerId); }
+      if (!moved && Math.abs(ddx) > 10 && Math.abs(ddx) > Math.abs(e.clientY - y0)) { moved = true; swipeEnCours = true; row.setPointerCapture(e.pointerId); }
       if (moved) { dx = Math.min(0, ddx); row.style.transition = 'none'; row.style.transform = `translateX(${dx}px)`; }
     });
     const end = () => {
       if (x0 === null) return;
       row.style.transition = '';
       const id = Number(row.dataset.swipe);
+      swipeEnCours = false;
       if (moved && dx < -90) {
         row.style.transform = 'translateX(-100%)';
-        const item = S.stock.find((i) => i.id === id);
-        act('POST', `/api/items/${id}/sortie`, {}, `Sorti : 1 × ${item.produit}`).catch(() => { row.style.transform = ''; });
+        onSwipe(id, row);
       } else {
         row.style.transform = '';
       }
@@ -410,6 +427,279 @@ function bindSwipes(root) {
     };
     row.addEventListener('pointerup', end);
     row.addEventListener('pointercancel', end);
+  });
+}
+
+function sortirParBalayage(id, row) {
+  const item = S.stock.find((i) => i.id === id);
+  act('POST', `/api/items/${id}/sortie`, {}, `Sorti : 1 × ${item.produit}`).catch(() => { row.style.transform = ''; });
+}
+
+// ---------- Liste de courses (D-032) ----------
+// Une touche : dans le caddie (ou retour). Balayage : retirer, avec « Annuler ». Rien n'est effacé.
+// Sans réseau, les coches sont gardées sur le téléphone et envoyées dès que le serveur répond.
+const HORS = { id: 'hors', icone: '🛒', nom: 'Autres' }; // articles hors congélateur
+const COURANTS_HORS = ['Lait', 'Pain', 'Œufs', 'Beurre', 'Yaourts', 'Fruits', 'Légumes frais', 'Fromage', 'Café', 'Eau', 'Papier toilette', 'Lessive'];
+const ATTENTE_KEY = 'congelo.courses.attente';
+function coursesEnAttente() { try { return JSON.parse(localStorage.getItem(ATTENTE_KEY) || '[]'); } catch { return []; } }
+function memoriserAttente(l) { try { localStorage.setItem(ATTENTE_KEY, JSON.stringify(l)); } catch { /* stockage indisponible */ } }
+
+/** La liste telle qu'affichée : celle du serveur, plus les coches pas encore envoyées. */
+function listeCourses() {
+  const attente = new Map(coursesEnAttente().map((a) => [a.id, a.caddie]));
+  return (S.courses?.liste ?? []).map((c) => (attente.has(c.id) ? { ...c, etat: attente.get(c.id) ? 'caddie' : 'a_acheter', enAttente: true } : c));
+}
+
+async function ajouterAuxCourses({ produit, categorie_id = null, quantite = 1, origine = 'manuel' }, { silencieux = false } = {}) {
+  try {
+    const r = await api('POST', '/api/courses', { produit, categorie_id, quantite, origine });
+    vibrate();
+    await refresh();
+    if (!silencieux) toast(r.deja && origine !== 'manuel' ? `${produit} est déjà sur la liste` : `🛒 Ajouté aux courses : ${produit}`, r.deja && origine !== 'manuel' ? null : { label: 'Annuler', fn: doUndo });
+    return r;
+  } catch (e) { toast(e.message, null, true); throw e; }
+}
+
+async function cocherCourse(id, caddie) {
+  vibrate(caddie ? 25 : 10);
+  const attente = coursesEnAttente().filter((a) => a.id !== id);
+  attente.push({ id, caddie });
+  memoriserAttente(attente); // affiché tout de suite, même sans réseau
+  if (ui.view === 'courses') viewCourses();
+  await envoyerAttente();
+}
+
+let envoiEnCours = false;
+/** Envoie les coches gardées sur le téléphone. S'arrête à la première coupure : on réessaiera. */
+async function envoyerAttente() {
+  if (envoiEnCours) return;
+  envoiEnCours = true;
+  let envoye = false;
+  try {
+    for (const a of coursesEnAttente()) {
+      try {
+        await api('PATCH', `/api/courses/${a.id}`, { caddie: a.caddie });
+      } catch (e) {
+        if (e.reseau) break; // pas de réseau : la coche reste en attente
+        // Article retiré ou terminé sur un autre téléphone : la coche n'a plus d'objet.
+      }
+      memoriserAttente(coursesEnAttente().filter((x) => !(x.id === a.id && x.caddie === a.caddie)));
+      envoye = true;
+    }
+  } finally {
+    envoiEnCours = false;
+  }
+  if (envoye) await syncCourses(true);
+  else if (ui.view === 'courses') viewCourses();
+}
+
+function retirerCourse(id, row) {
+  const c = listeCourses().find((x) => x.id === id);
+  act('POST', `/api/courses/${id}/retirer`, {}, `Retiré des courses : ${c?.produit ?? ''}`).catch(() => { if (row) row.style.transform = ''; });
+}
+
+/** Synchronisation pendant les courses : légère, et jamais pendant une saisie, un balayage ou un panneau ouvert. */
+let dernierCourses = '';
+async function syncCourses(force = false) {
+  if (coursesEnAttente().length && !force) await envoyerAttente();
+  let r;
+  try { r = await api('GET', '/api/courses'); } catch { return; }
+  const sig = JSON.stringify([r.liste, r.suggestions]);
+  S.courses = { liste: r.liste, suggestions: r.suggestions, caddie: r.caddie };
+  S.undo = r.undo;
+  // Rien de nouveau depuis le dernier affichage : on ne touche pas à l'écran.
+  // (dernierCourses n'avance qu'à l'affichage : un changement reçu pendant une saisie s'affiche ensuite.)
+  if (!force && sig === dernierCourses) return;
+  // Champ d'ajout PC vide et sélectionné : on peut redessiner, puis on lui rend la main.
+  const champPc = document.activeElement?.matches('[data-form="course-pc"] input[name="nom"]') && !document.activeElement.value;
+  const occupe = $('#sheet-root .sheet') || swipeEnCours || (document.activeElement?.matches('input, select, textarea') && !champPc);
+  if (ui.view === 'courses' && !occupe) {
+    render();
+    if (champPc) $('[data-form="course-pc"] input[name="nom"]')?.focus();
+  }
+}
+
+const SUGG_MASQUEES_KEY = 'congelo.courses.masquees';
+function suggestionsVisibles() {
+  let masquees = {};
+  try { masquees = JSON.parse(localStorage.getItem(SUGG_MASQUEES_KEY) || '{}'); } catch { /* stockage indisponible */ }
+  const limite = Date.now() - 7 * 864e5; // une suggestion écartée revient au bout d'une semaine
+  return (S.courses?.suggestions ?? []).filter((x) => !(masquees[x.produit.toLowerCase()] > limite));
+}
+function masquerSuggestion(produit) {
+  let m = {};
+  try { m = JSON.parse(localStorage.getItem(SUGG_MASQUEES_KEY) || '{}'); } catch { /* stockage indisponible */ }
+  m[produit.toLowerCase()] = Date.now();
+  try { localStorage.setItem(SUGG_MASQUEES_KEY, JSON.stringify(m)); } catch { /* stockage indisponible */ }
+}
+
+const catCourse = (c) => (c.categorie_id ? catById(c.categorie_id) : HORS);
+function courseRowHtml(c, { avecCat = false } = {}) {
+  const k = catCourse(c);
+  const meta = [avecCat ? `${k.icone} ${esc(k.nom)}` : '', c.origine === 'dernier' ? 'plus au congélateur' : '', c.enAttente ? '⏳ pas encore envoyé' : ''].filter(Boolean).join(' · ');
+  const dans = c.etat === 'caddie';
+  return `<li class="row-wrap"><div class="swipe-hint retirer">Retirer →</div>
+    <div class="row course-row ${dans ? 'dans' : ''}" data-swipe="${c.id}">
+      <button class="row-main" data-course="${c.id}" aria-pressed="${dans}" aria-label="${esc(c.produit)}${c.quantite > 1 ? `, ${c.quantite}` : ''} : ${dans ? 'remettre à acheter' : 'mettre dans le caddie'}">
+        <span class="check" aria-hidden="true">${dans ? '✓' : ''}</span>
+        <span class="main"><span class="name">${esc(c.produit)}${c.quantite > 1 ? ` <b class="qte">× ${c.quantite}</b>` : ''}</span>
+          ${meta ? `<span class="meta">${meta}</span>` : ''}</span>
+      </button>
+    </div></li>`;
+}
+
+function viewCourses() {
+  const v = $('#view');
+  const liste = listeCourses();
+  const aAcheter = liste.filter((c) => c.etat === 'a_acheter');
+  const caddie = liste.filter((c) => c.etat === 'caddie');
+  const attente = coursesEnAttente().length;
+  dernierCourses = JSON.stringify([S.courses?.liste, S.courses?.suggestions]);
+  if (isDesk()) return viewCoursesDesk(v, aAcheter, caddie, attente);
+  const sugg = suggestionsVisibles();
+  const total = liste.length;
+  let html;
+  if (!total) {
+    html = `<div class="empty"><div class="big">🛒</div><p>La liste est vide.<br>Touchez <b>＋</b> pour ajouter un article${sugg.length ? ',<br>ou une suggestion en bas' : ''}.</p></div>`;
+  } else {
+    const groupes = [...new Set(aAcheter.map((c) => c.categorie_id ?? 'hors'))];
+    html = `<div class="courses-resume" aria-live="polite">
+        <div class="barre"><span style="width:${Math.round((caddie.length / total) * 100)}%"></span></div>
+        <p class="small"><b>${caddie.length} / ${total}</b> dans le caddie${aAcheter.length ? ` · encore ${aAcheter.length}` : ' · tout y est 🎉'}${attente ? ` · <span class="attente">⏳ ${attente} coche${attente > 1 ? 's' : ''} en attente de réseau</span>` : ''}</p>
+      </div>
+      <ul class="list courses">
+        ${groupes.map((g) => {
+          const k = g === 'hors' ? HORS : catById(g);
+          return `<li class="section-title"><span>${k.icone} <b>${esc(k.nom)}</b></span></li>${aAcheter.filter((c) => (c.categorie_id ?? 'hors') === g).map((c) => courseRowHtml(c)).join('')}`;
+        }).join('')}
+        ${caddie.length ? `<li class="section-title caddie-titre"><span>🛒 <b>Dans le caddie</b> <span class="muted">· ${caddie.length}</span></span></li>${caddie.map((c) => courseRowHtml(c, { avecCat: true })).join('')}` : ''}
+      </ul>`;
+  }
+  v.innerHTML = `<div class="list-bottom">${html}</div>`;
+  const suggHtml = sugg.length ? `<div class="chips sugg" role="group" aria-label="Suggestions">${sugg.map((x, k) => `<button class="chip sugg-chip" data-sugg="${k}" title="${x.raison === 'fini' ? 'Plus au congélateur' : "Plus qu'un paquet"}">＋ ${esc(x.produit)} <span class="muted">· ${x.raison === 'fini' ? 'fini' : 'presque'}</span></button>`).join('')}</div>` : '';
+  setDock(`${suggHtml}<div class="courses-dock">${undoChip()}<button class="btn primary wide" data-action="courses-fin" ${caddie.length ? '' : 'disabled'}>${caddie.length ? `✓ Terminer les courses (${caddie.length})` : 'Cochez ce qui est dans le caddie'}</button></div>`);
+  bindSwipes(v, retirerCourse);
+}
+
+/** PC : liste à cocher, quantités modifiables, ajout au clavier, suggestions, impression. */
+function viewCoursesDesk(v, aAcheter, caddie, attente) {
+  const sugg = suggestionsVisibles();
+  const ligne = (c) => {
+    const k = catCourse(c);
+    return `<tr class="${c.etat === 'caddie' ? 'dans' : ''}">
+      <td><input type="checkbox" data-coche="${c.id}" ${c.etat === 'caddie' ? 'checked' : ''} aria-label="${esc(c.produit)} dans le caddie"></td>
+      <td class="nom">${esc(c.produit)}</td>
+      <td><input type="number" min="1" max="99" value="${c.quantite}" data-cqte="${c.id}" aria-label="Quantité de ${esc(c.produit)}" style="width:70px"></td>
+      <td class="muted">${k.icone} ${esc(k.nom)}</td>
+      <td><button class="btn" data-cretirer="${c.id}" aria-label="Retirer ${esc(c.produit)}">Retirer</button></td></tr>`;
+  };
+  v.innerHTML = `<div class="courses-desk">
+    <div class="card">
+      <form class="other-form" data-form="course-pc">
+        <input type="text" name="nom" maxlength="60" placeholder="Ajouter un article… (Entrée)" aria-label="Article à ajouter" autocomplete="off">
+        <select name="cat" aria-label="Catégorie">${[...S.categories, HORS].map((c) => `<option value="${c.id}" ${c.id === 'hors' ? 'selected' : ''}>${c.icone} ${esc(c.nom)}</option>`).join('')}</select>
+        <button class="btn primary">＋ Ajouter</button>
+      </form>
+      ${sugg.length ? `<div class="chips sugg" style="margin-top:10px">${sugg.map((x, k) => `<button class="chip sugg-chip" data-sugg="${k}">＋ ${esc(x.produit)} <span class="muted">· ${x.raison === 'fini' ? 'fini' : 'presque'}</span></button>`).join('')}</div>` : ''}
+    </div>
+    <div class="card">
+      <div class="desk-bar"><h2>À acheter <span class="muted small">(${aAcheter.length})</span></h2>
+        <div class="btn-row"><button class="btn" data-action="courses-print">🖨 Imprimer</button>
+        <button class="btn primary" data-action="courses-fin" ${caddie.length ? '' : 'disabled'}>✓ Terminer les courses${caddie.length ? ` (${caddie.length})` : ''}</button></div></div>
+      ${attente ? `<p class="small attente">⏳ ${attente} coche(s) en attente de réseau</p>` : ''}
+      ${aAcheter.length ? `<table class="table courses-table"><tbody>${aAcheter.map(ligne).join('')}</tbody></table>` : '<p class="muted">Rien à acheter.</p>'}
+      ${caddie.length ? `<h3>🛒 Dans le caddie (${caddie.length})</h3><table class="table courses-table"><tbody>${caddie.map(ligne).join('')}</tbody></table>` : ''}
+    </div></div>`;
+}
+
+function printCourses() {
+  let el = $('#print-area');
+  if (!el) { el = document.createElement('div'); el.id = 'print-area'; el.className = 'print-only'; document.body.append(el); }
+  const liste = listeCourses().filter((c) => c.etat === 'a_acheter');
+  const groupes = [...new Set(liste.map((c) => c.categorie_id ?? 'hors'))];
+  el.innerHTML = `<h1>Liste de courses — ${fmtDate(S.today)}</h1>` + groupes.map((g) => {
+    const k = g === 'hors' ? HORS : catById(g);
+    return `<h2>${k.icone} ${esc(k.nom)}</h2><table><tbody>${liste.filter((c) => (c.categorie_id ?? 'hors') === g)
+      .map((c) => `<tr><td style="width:30px"><span class="box"></span></td><td>${esc(c.produit)}</td><td style="width:60px">${c.quantite > 1 ? `× ${c.quantite}` : ''}</td></tr>`).join('')}</tbody></table>`;
+  }).join('');
+  window.print();
+}
+
+/** Ajout aux courses : une touche sur un produit l'ajoute aussitôt (retoucher = un de plus). */
+function openCourseAdd() {
+  let cat = ui.courseCat ?? 'hors';
+  const surListe = () => new Map(listeCourses().filter((c) => c.etat === 'a_acheter').map((c) => [c.produit.toLowerCase(), c.quantite]));
+  const produits = () => (cat === 'hors' ? COURANTS_HORS : (S.habituels[cat] || []));
+  const html = () => {
+    const l = surListe();
+    const k = cat === 'hors' ? HORS : catById(cat);
+    return `<h2>Ajouter aux courses</h2>
+    <p class="add-step">Une touche ajoute l'article · retoucher en ajoute un de plus</p>
+    <div class="cat-tabs">${[...S.categories, HORS].map((c) => `<button class="cat-tab" data-c="${c.id}" aria-pressed="${String(c.id) === String(cat)}"><span class="e">${c.icone}</span>${esc(c.nom)}</button>`).join('')}</div>
+    <div class="prod-grid">${produits().map((p) => {
+      const n = l.get(p.toLowerCase());
+      return `<button class="prod ${n ? 'sur-liste' : ''}" data-p="${esc(p)}" aria-pressed="${!!n}">${esc(p)}${n ? `<span class="count">✓${n > 1 ? ` ×${n}` : ''}</span>` : ''}</button>`;
+    }).join('')}</div>
+    <form class="other-form" data-a="other"><input type="text" name="nom" placeholder="Autre article (${esc(k.nom.toLowerCase())})…" maxlength="60" autocomplete="off" aria-label="Autre article"><button class="btn" type="submit">Ajouter</button></form>
+    <div class="btn-row" style="margin-top:12px"><button class="btn primary wide" data-a="close">Terminé</button></div>`;
+  };
+  const sheet = openSheet(html());
+  const redraw = () => { const top = sheet.scrollTop; sheet.innerHTML = '<div class="grab"></div>' + html(); sheet.scrollTop = top; };
+  const ajoute = async (produit) => {
+    const p = produit.charAt(0).toUpperCase() + produit.slice(1);
+    try {
+      await ajouterAuxCourses({ produit: p, categorie_id: cat === 'hors' ? null : Number(cat) });
+      if ($('#sheet-root .sheet')) redraw();
+    } catch { /* message déjà affiché */ }
+  };
+  sheet.addEventListener('click', (e) => {
+    const t = e.target.closest('button');
+    if (!t) return;
+    if (t.dataset.c) { cat = t.dataset.c === 'hors' ? 'hors' : Number(t.dataset.c); ui.courseCat = cat; redraw(); return; }
+    if (t.dataset.p) { ajoute(t.dataset.p); return; }
+    if (t.dataset.a === 'close') closeSheet();
+  });
+  sheet.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const nom = e.target.nom.value.trim();
+    if (nom) { ajoute(nom); e.target.nom.value = ''; }
+  });
+}
+
+/** Fin des courses : ce qui va au congélateur est proposé, déjà coché ; une touche range tout. */
+function openCoursesFin() {
+  const caddie = listeCourses().filter((c) => c.etat === 'caddie');
+  if (!caddie.length) return;
+  const congelables = caddie.filter((c) => c.categorie_id);
+  const choisis = new Set(congelables.map((c) => c.id));
+  let lieu = lieuParDefaut();
+  const html = () => `<h2>Fin des courses 🎉</h2>
+    <p class="small muted" style="margin-top:0">${caddie.length} article${caddie.length > 1 ? 's' : ''} dans le caddie.${congelables.length ? ' Rangez au congélateur ce qui y va : congelé aujourd\'hui, rien à saisir.' : ''}</p>
+    ${congelables.length ? `<p class="add-step">À ranger au congélateur</p>
+      <ul class="fin-liste">${congelables.map((c) => `<li><button class="fin-item" data-fin="${c.id}" aria-pressed="${choisis.has(c.id)}">
+        <span class="check" aria-hidden="true">${choisis.has(c.id) ? '✓' : ''}</span>${catById(c.categorie_id).icone} ${esc(c.produit)}${c.quantite > 1 ? ` <b>× ${c.quantite}</b>` : ''}</button></li>`).join('')}</ul>
+      ${plusieursLieux() ? `<p class="add-step">Dans quel congélateur ?</p>${lieuChips(lieu, 'finlieu', { tous: false, label: 'Dans quel congélateur' })}` : ''}` : ''}
+    <button class="btn primary wide" data-a="fin">${choisis.size ? `✓ Terminer et ranger ${choisis.size} produit${choisis.size > 1 ? 's' : ''}` : '✓ Terminer les courses'}</button>
+    <div class="btn-row" style="margin-top:8px"><button class="btn wide" data-a="close">Pas encore</button></div>`;
+  const sheet = openSheet(html());
+  const redraw = () => { sheet.innerHTML = '<div class="grab"></div>' + html(); };
+  sheet.addEventListener('click', async (e) => {
+    const t = e.target.closest('button');
+    if (!t) return;
+    if (t.dataset.fin) { const id = Number(t.dataset.fin); if (choisis.has(id)) choisis.delete(id); else choisis.add(id); redraw(); return; }
+    if (t.dataset.finlieu) { lieu = Number(t.dataset.finlieu); redraw(); return; }
+    if (t.dataset.a === 'close') { closeSheet(); return; }
+    if (t.dataset.a === 'fin') {
+      t.disabled = true;
+      if (coursesEnAttente().length) await envoyerAttente();
+      const n = choisis.size;
+      try {
+        await act('POST', '/api/courses/terminer', { ranger: [...choisis], congelateur_id: lieu },
+          `🎉 Courses terminées${n ? ` : ${n} produit${n > 1 ? 's' : ''} rangé${n > 1 ? 's' : ''} au congélateur${plusieursLieux() ? ` (${lieuNom(lieu)})` : ''}` : ''}`);
+        if (n) memoriserLieu(lieu);
+        closeSheet();
+      } catch { t.disabled = false; }
+    }
   });
 }
 
@@ -1031,6 +1321,13 @@ document.addEventListener('click', async (e) => {
     openItem(Number(d.item));
     return;
   }
+  if (d.course) { const c = listeCourses().find((x) => x.id === Number(d.course)); if (c) cocherCourse(c.id, c.etat !== 'caddie'); return; }
+  if (d.cretirer) { retirerCourse(Number(d.cretirer)); return; }
+  if (d.sugg !== undefined) {
+    const x = suggestionsVisibles()[Number(d.sugg)];
+    if (x) ajouterAuxCourses({ produit: x.produit, categorie_id: x.categorie_id, origine: 'suggestion' }).catch(() => {});
+    return;
+  }
   if (d.out) { const i = S.stock.find((x) => x.id === Number(d.out)); act('POST', `/api/items/${d.out}/sortie`, {}, `Sorti : 1 × ${i.produit}`).catch(() => {}); return; }
   if (d.inv) { invVerifier(Number(d.id), d.inv); return; }
   if (d.restore) {
@@ -1062,7 +1359,9 @@ document.addEventListener('click', async (e) => {
     return;
   }
   switch (d.action) {
-    case 'add': openAdd(); break;
+    case 'add': if (ui.view === 'courses') openCourseAdd(); else openAdd(); break;
+    case 'courses-fin': openCoursesFin(); break;
+    case 'courses-print': printCourses(); break;
     case 'undo': doUndo(); break;
     case 'redo': doRedo(); break;
     case 'retry': refresh(); break;
@@ -1090,6 +1389,24 @@ document.addEventListener('click', async (e) => {
       break;
     default:
   }
+});
+
+// Courses sur PC : ajout au clavier, coche et quantité dans le tableau.
+document.addEventListener('submit', async (e) => {
+  if (e.target.dataset.form !== 'course-pc') return;
+  e.preventDefault();
+  const f = e.target;
+  const nom = f.nom.value.trim();
+  if (!nom) return;
+  try {
+    await ajouterAuxCourses({ produit: nom.charAt(0).toUpperCase() + nom.slice(1), categorie_id: f.cat.value === 'hors' ? null : Number(f.cat.value) });
+    $('[data-form="course-pc"] input[name="nom"]')?.focus();
+  } catch { /* message déjà affiché */ }
+});
+document.addEventListener('change', (e) => {
+  const d = e.target.dataset ?? {};
+  if (d.coche) cocherCourse(Number(d.coche), e.target.checked);
+  if (d.cqte) act('PATCH', `/api/courses/${d.cqte}`, { quantite: Number(e.target.value) }, 'Quantité modifiée').catch(() => refresh());
 });
 
 // Réglages → Mes congélateurs : nouveau congélateur, et renommer (à la sortie du champ).
@@ -1134,7 +1451,10 @@ document.addEventListener('toggle', (e) => {
   if (k) (e.target.open ? ui.ouverts.add(k) : ui.ouverts.delete(k));
 }, true);
 // Rafraîchissement auto : pas dans Réglages, pour ne pas effacer une saisie en cours.
-setInterval(() => { if (!document.hidden && ui.view !== 'reglages' && !$('#sheet-root .sheet') && !document.activeElement?.matches('input, select')) refresh(); }, 30000);
+// Pendant les courses, la liste se synchronise toutes les 5 s (deux personnes dans le magasin) ; sinon toutes les 30 s.
+setInterval(() => { if (!document.hidden && ui.view === 'courses') syncCourses(); }, 5000);
+window.addEventListener('online', () => { if (coursesEnAttente().length) envoyerAttente(); });
+setInterval(() => { if (!document.hidden && ui.view !== 'reglages' && ui.view !== 'courses' && !$('#sheet-root .sheet') && !document.activeElement?.matches('input, select')) refresh(); }, 30000);
 matchMedia('(min-width: 1024px)').addEventListener('change', render);
 
 // Importer une copie venue d'un ordinateur : vérifiée par le serveur, puis ajoutée à la liste « Restaurer ».

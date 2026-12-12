@@ -59,6 +59,13 @@ export function buildApp({ logger = true } = {}) {
   app.post('/api/inventaire/categorie-ok', async (req) => ({ ok: true, ...svc.inventaireCategorieOk(device(req), req.body ?? {}) }));
   app.post('/api/inventaire/terminer', async (req) => ({ ok: true, ...svc.inventaireTerminer(device(req)) }));
 
+  // Liste de courses (D-032). GET léger pour la synchronisation pendant les courses.
+  app.get('/api/courses', async (req) => ({ ...svc.coursesInfo(), undo: svc.undoInfoPublic(device(req)) }));
+  app.post('/api/courses', async (req) => ({ ok: true, ...svc.ajouterCourse(device(req), req.body ?? {}) }));
+  app.patch('/api/courses/:id', async (req) => ({ ok: true, ...svc.modifierCourse(device(req), req.params.id, req.body ?? {}) }));
+  app.post('/api/courses/:id/retirer', async (req) => ({ ok: true, ...svc.retirerCourse(device(req), req.params.id) }));
+  app.post('/api/courses/terminer', async (req) => ({ ok: true, ...svc.terminerCourses(device(req), req.body ?? {}) }));
+
   app.get('/api/reglages', async () => svc.reglagesPublics());
   app.put('/api/reglages', async (req) => {
     const r = svc.updateReglages(device(req), req.body ?? {}, { encrypt });

@@ -8,6 +8,18 @@ Rubriques : Ajouté · Modifié · Déprécié · Supprimé · Corrigé · Sécu
 ## [Non publié]
 
 ### Ajouté
+- **Liste de courses** (onglet « Courses ») :
+  - Ajout en une touche, depuis la même grille que le congélateur ou « Autres » (lait, pain…).
+  - Au magasin : une touche met l'article dans le caddie, un balayage le retire, avec « Annuler ».
+  - Proposition « 🛒 Courses » quand on sort le dernier paquet d'un produit, et suggestions d'après ce que le foyer consomme.
+  - « Terminer les courses » range en une touche les achats au congélateur, congelés aujourd'hui.
+  - Synchronisée entre les téléphones toutes les 5 s, sans gêner une saisie. Les coches sont gardées sans réseau et envoyées ensuite.
+  - Sur PC : liste à cocher, quantités modifiables, ajout au clavier, impression.
+
+### Modifié
+- Barre du bas : « Courses » remplace « Vérifier », désormais dans la zone pouce de l'écran Stock (toujours dans la barre latérale sur PC).
+
+### Ajouté
 - Réglages en deux onglets, au pouce : « Général » et « Sauvegardes » (avec ses voyants).
 - Copie sur cet appareil : télécharger une copie complète sur un ordinateur ou un téléphone, et la réimporter (vérifiée, puis proposée dans « Restaurer »).
 - Toutes les sauvegardes se restaurent : serveur, Nextcloud, copies importées et copies faites avant chaque mise à jour du serveur.

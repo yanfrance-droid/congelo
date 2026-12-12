@@ -83,6 +83,18 @@ Toutes ces actions s'annulent. Annuler la création d'un congélateur qui contie
 | POST | `/api/inventaire/categorie-ok` | `{ categorie_id, congelateur_id? }` | « Tout est bon » pour la catégorie (dans ce congélateur seulement si `congelateur_id`) |
 | POST | `/api/inventaire/terminer` | — | Clôture et renvoie le résumé |
 
+## Liste de courses (D-032)
+
+| Méthode | Route | Corps | Effet |
+|---|---|---|---|
+| GET | `/api/courses` | — | `{ liste, suggestions, caddie, undo }` — léger, pour la synchronisation toutes les 5 s. `liste` : articles `a_acheter` puis `caddie` ; `suggestions` : `{ produit, categorie_id, raison: "fini" \| "presque", consommations }` |
+| POST | `/api/courses` | `{ produit, categorie_id?: number \| null, quantite?, origine?: "manuel" \| "dernier" \| "suggestion" }` | Ajoute ; déjà « à acheter » : quantité ajoutée (manuel) ou rien (`deja: true`). `categorie_id` null = hors congélateur |
+| PATCH | `/api/courses/:id` | `{ caddie?: boolean, quantite? }` | Coche / décoche (idempotent : peut être renvoyé après une coupure), change la quantité. 404 si l'article n'est plus sur la liste |
+| POST | `/api/courses/:id/retirer` | — | Retire (état `retire`, la ligne reste) |
+| POST | `/api/courses/terminer` | `{ ranger: [id…], congelateur_id? }` | Caddie → acheté ; les articles de `ranger` (avec catégorie) entrent au congélateur, congelés aujourd'hui. 400 si caddie vide ou article non rangeable. Une seule action à annuler |
+
+`/api/state` contient aussi `courses` (même forme), et `POST /api/items/:id/sortie` renvoie `reste` (paquets restants de ce produit) et `sur_liste` : l'interface propose les courses quand `reste = 0`.
+
 ## Réglages
 
 | Méthode | Route | Effet |

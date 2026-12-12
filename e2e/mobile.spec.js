@@ -21,6 +21,12 @@ async function addOther(page, name) {
   await expect(sheet(page)).toHaveCount(0);
 }
 
+/** « Vérifier » est dans la zone pouce de l'écran Stock (la barre du bas a laissé sa place à « Courses »). */
+async function ouvrirVerifier(page) {
+  await page.locator('.bottom-nav').getByRole('button', { name: 'Stock' }).click();
+  await page.locator('#dock').getByRole('button', { name: 'Vérifier le congélateur' }).click();
+}
+
 const row = (page, name) => page.locator('button.row-main', { has: page.locator('.name', { hasText: name }) });
 
 test('ajout : « + », choisir le produit (rien n\'est ajouté), puis « Ajouter » valide', async ({ page }) => {
@@ -94,7 +100,7 @@ test('fiche produit : 4 actions claires, sans doublon', async ({ page }, info) =
 });
 
 test('smartphone : pas de bouton réservé au PC (impression, export)', async ({ page }) => {
-  await page.locator('.bottom-nav').getByRole('button', { name: 'Vérifier' }).click();
+  await ouvrirVerifier(page);
   await expect(page.getByRole('heading', { name: 'Contenu par catégorie' })).toBeVisible();
   await expect(page.getByRole('button', { name: /Imprimer/ })).toBeHidden();
   await expect(page.getByRole('link', { name: /Export CSV/ })).toBeHidden();
@@ -164,11 +170,14 @@ test('cibles d\'au moins 48 px sur tous les écrans', async ({ page }, info) => 
   await sheet(page).locator('summary').click(); // dépliage « Corriger »
   await collect('panneau produit', '#sheet-root');
   await page.keyboard.press('Escape');
-  for (const v of ['Historique', 'Vérifier', 'Réglages']) {
-    await page.locator('.bottom-nav').getByRole('button', { name: v }).click();
+  for (const v of ['Courses', 'Historique', 'Réglages']) {
+    await page.locator('.bottom-nav').getByRole('button', { name: new RegExp(v) }).click();
     await page.waitForLoadState('networkidle');
     await collect(v, '#app');
   }
+  await ouvrirVerifier(page);
+  await page.waitForLoadState('networkidle');
+  await collect('Vérifier', '#app');
   expect(petites, 'cibles de moins de 48 px').toEqual({});
 });
 
@@ -242,7 +251,7 @@ test('perte du réseau : message clair, la saisie en cours reste ouverte', async
 
 test('inventaire : une touche par produit, puis résumé', async ({ page }, info) => {
   await addOther(page, unique(info, 'Inventaire'));
-  await page.locator('.bottom-nav').getByRole('button', { name: 'Vérifier' }).click();
+  await ouvrirVerifier(page);
   await page.getByRole('button', { name: /Commencer la vérification/ }).click();
   await expect(page.getByText('Vérification en cours')).toBeVisible();
 
@@ -357,7 +366,7 @@ test('thème : Auto / Clair / Sombre, gardé après rechargement', async ({ page
 });
 
 test('vérifier le congélateur : l\'écran explique à quoi ça sert', async ({ page }) => {
-  await page.locator('.bottom-nav').getByRole('button', { name: 'Vérifier' }).click();
+  await ouvrirVerifier(page);
   await expect(page.getByRole('heading', { name: 'Vérifier le congélateur' })).toBeVisible();
   await expect(page.locator('.explain')).toContainText('À quoi ça sert ?');
   await expect(page.locator('.explain')).toContainText('Il y est');
@@ -454,7 +463,7 @@ test('vérifier : un congélateur à la fois', async ({ page }, info) => {
   const c = unique(info, 'VerifCuisine');
   await addOther(page, c);
   await page.request.post('/api/items', { headers: { 'x-device-id': 'e2e' }, data: { produit: g, categorie_id: 1, congelateur_id: 2 } });
-  await page.locator('.bottom-nav').getByRole('button', { name: 'Vérifier' }).click();
+  await ouvrirVerifier(page);
   await dock(page).getByRole('button', { name: /Commencer la vérification/ }).click();
   const choix = dock(page).getByRole('group', { name: 'Congélateur vérifié' });
   await choix.getByRole('button', { name: /Garage/ }).click();
@@ -556,4 +565,101 @@ test('copie sur l\'appareil : télécharger, réimporter, la retrouver dans « R
   // Un mauvais fichier est refusé, clairement.
   await page.locator('#import-fichier').setInputFiles({ name: 'photo.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('pas une sauvegarde') });
   await expect(toast(page)).toContainText('pas une sauvegarde Congélo');
+});
+
+// ---------- Liste de courses (D-032) ----------
+const nav = (page, v) => page.locator('.bottom-nav').getByRole('button', { name: new RegExp(v) }).click();
+const courseRow = (page, name) => page.locator('[data-course]', { has: page.locator('.name', { hasText: name }) });
+
+test('courses : ajout en une touche, coche « dans le caddie », balayage pour retirer, « Annuler »', async ({ page }, info) => {
+  const autre = unique(info, 'Jus');
+  await nav(page, 'Courses');
+  await page.getByRole('button', { name: 'Ajouter aux courses' }).click();
+  await sheet(page).locator('.cat-tab', { hasText: 'Autres' }).click();
+  await sheet(page).locator('[data-p="Lait"]').click(); // une touche = ajouté
+  await expect(toast(page)).toContainText('Ajouté aux courses : Lait');
+  await expect(sheet(page).locator('[data-p="Lait"] .count')).toContainText('✓');
+  await sheet(page).getByRole('textbox', { name: 'Autre article' }).fill(autre);
+  await sheet(page).getByRole('button', { name: 'Ajouter', exact: true }).click();
+  await expect(toast(page)).toContainText(autre);
+  await sheet(page).getByRole('button', { name: 'Terminé' }).click();
+
+  await expect(courseRow(page, autre)).toHaveAttribute('aria-pressed', 'false');
+  await courseRow(page, autre).click();
+  await expect(courseRow(page, autre)).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.caddie-titre')).toBeVisible();
+  await expect(page.locator('#dock').getByRole('button', { name: /Terminer les courses \(\d+\)/ })).toBeEnabled();
+  await courseRow(page, autre).click(); // retour « à acheter »
+  await expect(courseRow(page, autre)).toHaveAttribute('aria-pressed', 'false');
+
+  // Balayage vers la gauche : retiré, avec « Annuler ».
+  const box = await courseRow(page, autre).boundingBox();
+  await page.mouse.move(box.x + box.width - 20, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 40, box.y + box.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await expect(toast(page)).toContainText(`Retiré des courses : ${autre}`);
+  await expect(courseRow(page, autre)).toHaveCount(0);
+  await toast(page).getByRole('button', { name: 'Annuler' }).click();
+  await expect(courseRow(page, autre)).toHaveCount(1);
+  expect(await controlsInTopHalf(page)).toEqual([]);
+});
+
+test('courses : « Terminer » range au congélateur ce qui y va, en une touche', async ({ page, request }, info) => {
+  const steak = unique(info, 'Steak courses');
+  const H = { 'x-device-id': 'e2e' };
+  const r1 = await (await request.post('/api/courses', { headers: H, data: { produit: steak, categorie_id: 3, quantite: 2 } })).json();
+  const r2 = await (await request.post('/api/courses', { headers: H, data: { produit: unique(info, 'Lait fin'), categorie_id: null } })).json();
+  await nav(page, 'Courses');
+  for (const id of [r1.id, r2.id]) await page.locator(`[data-course="${id}"]`).click();
+  await page.locator('#dock').getByRole('button', { name: /Terminer les courses/ }).click();
+  await expect(sheet(page).locator('.fin-item')).toHaveCount(1); // le lait ne va pas au congélateur
+  await expect(sheet(page).locator('.fin-item')).toHaveAttribute('aria-pressed', 'true');
+  await sheet(page).getByRole('button', { name: 'Terminer et ranger 1 produit' }).click();
+  await expect(toast(page)).toContainText('Courses terminées : 1 produit rangé');
+  await expect(page.locator(`[data-course="${r1.id}"]`)).toHaveCount(0);
+  await nav(page, 'Stock');
+  await expect(row(page, steak)).toContainText('2 portions');
+  // « Annuler » défait tout : le steak quitte le congélateur et revient dans le caddie.
+  await page.locator('#dock .undo-chip').click();
+  await expect(row(page, steak)).toHaveCount(0);
+});
+
+test('courses : le dernier paquet sorti propose « 🛒 Courses » ; les coches sont gardées sans réseau', async ({ page, context }, info) => {
+  const name = unique(info, 'Dernier');
+  await addOther(page, name);
+  await row(page, name).locator('xpath=..').getByRole('button', { name: /Sortir 1/ }).click();
+  await expect(toast(page)).toContainText("c'était le dernier");
+  await toast(page).getByRole('button', { name: '🛒 Courses' }).click();
+  await expect(toast(page)).toContainText(`Ajouté aux courses : ${name}`);
+  await nav(page, 'Courses');
+  await expect(courseRow(page, name)).toContainText('plus au congélateur');
+
+  // Coupure réseau au magasin : la coche s'affiche et attend.
+  await context.setOffline(true);
+  await courseRow(page, name).click();
+  await expect(courseRow(page, name)).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.courses-resume')).toContainText('en attente de réseau');
+  await context.setOffline(false);
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect(page.locator('.courses-resume')).not.toContainText('en attente', { timeout: 10_000 });
+  // Elle est bien arrivée sur le serveur.
+  const l = await (await page.request.get('/api/courses')).json();
+  expect(l.liste.find((c) => c.produit === name).etat).toBe('caddie');
+});
+
+test('courses : synchronisation entre deux téléphones, sans gêner une saisie', async ({ page, browser }, info) => {
+  const name = unique(info, 'Synchro');
+  await nav(page, 'Courses');
+  // Un autre téléphone ajoute un article : il apparaît ici en quelques secondes.
+  await page.request.post('/api/courses', { headers: { 'x-device-id': 'autre-tel' }, data: { produit: name } });
+  await expect(courseRow(page, name)).toHaveCount(1, { timeout: 8_000 });
+  // Panneau d'ajout ouvert avec une saisie en cours : la synchronisation ne l'efface pas.
+  await page.getByRole('button', { name: 'Ajouter aux courses' }).click();
+  await sheet(page).getByRole('textbox', { name: 'Autre article' }).fill('en cours de saisie');
+  await page.request.post('/api/courses', { headers: { 'x-device-id': 'autre-tel' }, data: { produit: `${name} 2` } });
+  await page.waitForTimeout(6_000);
+  await expect(sheet(page).getByRole('textbox', { name: 'Autre article' })).toHaveValue('en cours de saisie');
+  await sheet(page).getByRole('button', { name: 'Terminé' }).click();
+  await expect(courseRow(page, `${name} 2`)).toHaveCount(1, { timeout: 8_000 });
 });

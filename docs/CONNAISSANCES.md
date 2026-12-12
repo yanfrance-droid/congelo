@@ -253,9 +253,25 @@ CREATE TABLE inventaires (
 
 **Sécurité alimentaire** : « Remettre » corrige une erreur de saisie. Un aliment réellement décongelé ne se recongèle pas tel quel ; s'il est cuisiné ensuite, il s'ajoute comme une nouvelle denrée, à la date du jour.
 
+## 6 bis. Liste de courses (D-032)
+
+**But** : ne plus oublier ce qui manque, et ne rien ressaisir en rentrant.
+
+- **Ajouter** :
+  - en sortant le **dernier paquet** d'un produit (consommé, pas jeté), le message propose « 🛒 Courses » : une touche ;
+  - **suggestions** en bas de l'écran Courses : produits consommés au moins 2 fois en 6 mois et finis (« fini »), ou réduits à 1 paquet après au moins 3 consommations (« presque ») ; une suggestion écartée revient au bout d'une semaine (réglage propre au téléphone) ;
+  - le **＋** de l'écran Courses : même grille que le congélateur, plus « 🛒 Autres » (lait, pain… hors congélateur). **Une touche ajoute** ; retoucher en ajoute un de plus.
+  - Un article déjà « à acheter » n'est pas doublé : l'ajout manuel augmente sa quantité, une proposition automatique ne change rien.
+- **Au magasin** : une touche = **dans le caddie** (coché, barré, en bas de la liste) ; retoucher = remis à acheter. **Balayage** vers la gauche = retiré, avec « Annuler ». Barre de progression « 3 / 8 dans le caddie ».
+- **Sans réseau** : la coche s'affiche tout de suite, est gardée sur le téléphone et part dès que le serveur répond (« ⏳ en attente de réseau »). Une coche sur un article retiré ailleurs entre-temps est abandonnée.
+- **Synchronisation** : toutes les 5 s sur l'écran Courses (deux personnes au magasin). L'écran n'est redessiné que si la liste a changé, et jamais pendant une saisie, un balayage ou un panneau ouvert : le changement s'affiche juste après.
+- **Terminer les courses** : tout ce qui est dans le caddie est **acheté**. Les articles du congélateur (avec une catégorie) sont proposés, déjà cochés, pour être **rangés en une touche** : congelés aujourd'hui, dans le congélateur choisi (le dernier utilisé). Ce qui n'a pas été acheté reste sur la liste. « Annuler » défait tout, liste et congélateur.
+- **Rien n'est effacé** : états `a_acheter` → `caddie` → `achete` (avec `range_au_congelateur`), ou `retire`. Base des suggestions et des futures statistiques. Seule la remise à zéro vide la liste.
+- La barre du bas devient **Stock · Courses · ＋ · Historique · Réglages** ; « Vérifier » passe dans la zone pouce de l'écran Stock (sur PC, il reste dans la barre latérale).
+
 ## 7. Base de données (SQLite) — simple et lisible
 
-**Principe** : 4 tables à lire, en français, une ligne = une chose concrète.
+**Principe** : 5 tables à lire, en français, une ligne = une chose concrète.
 
 | Table | Contient | Une ligne = |
 |---|---|---|
@@ -263,6 +279,7 @@ CREATE TABLE inventaires (
 | `congelateurs` | Les congélateurs du foyer (Cuisine, Garage, Cellier…) | un congélateur |
 | `congelateur` | **Ce qu'il y a dans le congélateur maintenant** | un produit présent |
 | `archives` | **Tout ce qui est sorti, pour toujours** (base des futurs KPI) | une sortie |
+| `courses` | La liste de courses, et tout ce qui a été acheté ou retiré (D-032) | un article |
 
 Plus des tables techniques : `journal` (annuler / rétablir), `reglages` et `journal_sauvegardes` (§8).
 

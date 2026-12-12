@@ -22,10 +22,10 @@ La cible réelle : un foyer où personne ne prendra le temps de remplir un formu
 5. **Droit à l'erreur** : toute action est réversible — annuler / rétablir (undo / redo), et restauration depuis l'historique avec la date d'origine.
 6. **Pas de photo, pas de compte, pas de saisie de date limite.** La date limite est toujours calculée.
 7. **Stock partagé** : une seule base sur le serveur, tous les téléphones du foyer voient la même chose.
-8. **HTTP simple, accès via Tailscale** : pas de HTTPS, pas de port ouvert sur Internet. L'appli demande une connexion au serveur (Wi-Fi maison ou Tailscale). Pas de service worker ni de mode hors connexion (impossibles sans HTTPS) : en cas de perte réseau, afficher un message clair et ne rien perdre de la saisie en cours.
+8. **HTTP simple, accès via Tailscale** : pas de HTTPS, pas de port ouvert sur Internet. L'appli demande une connexion au serveur (Wi-Fi maison ou Tailscale). Pas de service worker ni de mode hors connexion (impossibles sans HTTPS) : en cas de perte réseau, afficher un message clair et ne rien perdre de la saisie en cours. Seule exception assumée (D-032) : au magasin, les coches de la liste de courses sont gardées sur le téléphone (`localStorage`) et envoyées dès que le serveur répond, avec un indicateur « en attente ».
 9. **Smartphone d'abord** : l'appli est conçue et optimisée pour Android et iPhone, au pouce. Le PC a accès à **toutes les fonctions** (ajout, sortie, modification, restauration, réglages), avec une mise en page adaptée à la souris et au clavier.
 10. **Rien ne disparaît** : tout ce qui sort du congélateur est archivé pour toujours dans `archives`, base des futurs KPI.
-11. **Base très simple et lisible** : 4 tables en français (`categories`, `congelateurs`, `congelateur`, `archives`), voir docs/CONNAISSANCES.md §7. Plusieurs congélateurs (D-026) : chaque produit sait où il est rangé ; avec un seul congélateur, l'appli n'en parle pas.
+11. **Base très simple et lisible** : 5 tables en français (`categories`, `congelateurs`, `congelateur`, `archives`, `courses`), voir docs/CONNAISSANCES.md §7. La liste de courses (D-032) : rien n'y est effacé, un article acheté ou retiré change d'état. Plusieurs congélateurs (D-026) : chaque produit sait où il est rangé ; avec un seul congélateur, l'appli n'en parle pas.
 12. **Sauvegardes à la pro** : locale + Nextcloud, planifiées et réglables dans l'appli (voir docs/CONNAISSANCES.md §8). Une sauvegarde ne bloque jamais l'appli ; un échec s'affiche sur l'écran principal.
 
 ## 2 bis. Deux mises en page, mêmes fonctions
@@ -38,8 +38,10 @@ La cible réelle : un foyer où personne ne prendra le temps de remplir un formu
 | Stock | Une colonne, triée par urgence | Tableau : recherche, tri par colonne, regroupement par catégorie, modification directe dans les cellules |
 | Historique des sorties | Onglet « Historique » | Tableau complet avec filtres par date et catégorie |
 | Annuler / Rétablir | Boutons ↶ ↷ dans la barre du bas | Boutons ↶ ↷ + Ctrl+Z / Ctrl+Y |
+| Liste de courses | Onglet « Courses » : une touche = dans le caddie, balayage = retirer, « Terminer » range au congélateur | Liste à cocher, quantités modifiables, ajout au clavier, impression |
+| Vérifier | Bouton « 📋 Vérifier » dans la zone pouce de l'écran Stock | Barre latérale |
 | Impression, export CSV | Non | Oui |
-| Synchronisation | Immédiate | Immédiate (rafraîchissement auto toutes les 30 s en plus) |
+| Synchronisation | Immédiate ; toutes les 5 s sur l'écran Courses | Immédiate (rafraîchissement auto toutes les 30 s ; 5 s sur l'écran Courses) |
 
 - Une seule base de code et une seule URL (`http://192.168.0.59:3002`) ; l'interface s'adapte à l'appareil.
 - Toute fonctionnalité est d'abord conçue et validée sur smartphone, puis déclinée sur PC.
@@ -81,7 +83,7 @@ congelo/
 ├── playwright.config.js   # formats testés : Android, iPhone, PC
 ├── e2e/                   # tests de bout en bout (parcours dans le navigateur)
 ├── server/                # API Fastify + SQLite
-│   ├── migrations/        # 001_init.sql, 002_poids.sql, 003_desserts_divers.sql, 004_congelateurs.sql… : appliquées au démarrage
+│   ├── migrations/        # 001_init.sql, 002_poids.sql, 003_desserts_divers.sql, 004_congelateurs.sql, 005_courses.sql… : appliquées au démarrage
 │   ├── src/               # index.js (entrée), app.js (routes), service.js (métier), backup.js, db.js, crypto.js
 │   └── test/
 └── web/                   # interface web (mobile + PC)

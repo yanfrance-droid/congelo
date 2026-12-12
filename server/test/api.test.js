@@ -589,7 +589,7 @@ test('migration 004 : une base existante garde tout, rangé dans Cuisine', async
   old.prepare(`INSERT INTO congelateur (produit, categorie_id, quantite, congele_le, ajoute_le) VALUES ('Soupe', 2, 2, '2026-11-01', '2026-11-01')`).run();
   old.prepare(`INSERT INTO archives (produit, categorie_id, quantite, congele_le, sorti_le) VALUES ('Pizza', 2, 1, '2026-10-01', '2026-11-02')`).run();
   migrate(old);
-  assert.equal(old.pragma('user_version', { simple: true }), 4);
+  assert.equal(old.pragma('user_version', { simple: true }), 5, 'migrations 004 et 005 appliquées');
   assert.equal(old.prepare('SELECT congelateur_id FROM congelateur').get().congelateur_id, 1);
   assert.equal(old.prepare('SELECT congelateur_id FROM archives').get().congelateur_id, 1);
   assert.equal(old.prepare('SELECT congelateur FROM vue_congelateur').get().congelateur, 'Cuisine');
@@ -785,4 +785,103 @@ test('copie sur l\'ordinateur : télécharger, importer (vérifiée), puis resta
   const apres = (await call('GET', '/api/sauvegardes')).body.local;
   assert.ok(apres.some((x) => x.fichier === vieux), 'copie importée gardée');
   assert.equal(apres.filter((x) => !x.fichier.includes('-import')).length, 3, 'rotation appliquée aux autres');
+});
+
+test('liste de courses : ajouter, cocher (caddie), retirer, annuler ; rien n\'est effacé', async () => {
+  const L = async () => (await call('GET', '/api/courses', undefined, 'C')).body;
+  const a = await call('POST', '/api/courses', { produit: 'lait', categorie_id: null }, 'C');
+  assert.equal(a.status, 200);
+  const b = await call('POST', '/api/courses', { produit: 'Steak haché', categorie_id: 3, quantite: 2 }, 'C');
+  let l = await L();
+  assert.deepEqual(l.liste.map((c) => c.produit).sort(), ['Lait', 'Steak haché']);
+  // Ajout manuel du même produit : même ligne, quantité ajoutée.
+  await call('POST', '/api/courses', { produit: 'steak haché', categorie_id: 3 }, 'C');
+  l = await L();
+  assert.equal(l.liste.find((c) => c.id === b.body.id).quantite, 3);
+  assert.equal(l.liste.length, 2);
+  // Proposition automatique d'un produit déjà présent : rien ne change.
+  const dup = await call('POST', '/api/courses', { produit: 'Steak haché', categorie_id: 3, origine: 'dernier' }, 'C');
+  assert.equal(dup.body.deja, true);
+  assert.equal((await L()).liste.find((c) => c.id === b.body.id).quantite, 3);
+
+  // Dans le caddie, deux fois de suite (renvoi après coupure) : idempotent.
+  await call('PATCH', `/api/courses/${a.body.id}`, { caddie: true }, 'C');
+  assert.equal((await call('PATCH', `/api/courses/${a.body.id}`, { caddie: true }, 'C')).body.inchange, true);
+  l = await L();
+  assert.equal(l.caddie, 1);
+  assert.equal(l.liste.at(-1).produit, 'Lait', 'le caddie passe en bas');
+  // Annuler : retour « à acheter ».
+  await call('POST', '/api/undo', {}, 'C');
+  assert.equal((await L()).caddie, 0);
+
+  // Retirer : disparaît de la liste, la ligne reste en base.
+  await call('POST', `/api/courses/${a.body.id}/retirer`, {}, 'C');
+  assert.equal((await L()).liste.length, 1);
+  assert.equal(getDb().prepare('SELECT etat FROM courses WHERE id = ?').get(a.body.id).etat, 'retire');
+  assert.equal((await call('PATCH', `/api/courses/${a.body.id}`, { caddie: true }, 'C')).status, 404);
+  await call('POST', '/api/undo', {}, 'C');
+  assert.equal((await L()).liste.length, 2);
+  assert.equal((await call('PATCH', `/api/courses/${b.body.id}`, { quantite: 0 }, 'C')).status, 400);
+  assert.equal((await call('POST', '/api/courses', { produit: '  ' }, 'C')).status, 400);
+  for (const c of (await L()).liste) await call('POST', `/api/courses/${c.id}/retirer`, {}, 'C');
+});
+
+test('courses terminées : les achats du congélateur sont rangés en une fois, « Annuler » défait tout', async () => {
+  const lieu = (await state('T')).congelateurs[1].id;
+  const steak = (await call('POST', '/api/courses', { produit: 'Steak courses', categorie_id: 3, quantite: 2 }, 'T')).body.id;
+  const lait = (await call('POST', '/api/courses', { produit: 'Lait courses', categorie_id: null }, 'T')).body.id;
+  const pain = (await call('POST', '/api/courses', { produit: 'Pain courses', categorie_id: 6 }, 'T')).body.id;
+  const oubli = (await call('POST', '/api/courses', { produit: 'Frites courses', categorie_id: 1 }, 'T')).body.id;
+  assert.equal((await call('POST', '/api/courses/terminer', { ranger: [] }, 'T')).status, 400, 'caddie vide');
+  for (const id of [steak, lait, pain]) await call('PATCH', `/api/courses/${id}`, { caddie: true }, 'T');
+  assert.equal((await call('POST', '/api/courses/terminer', { ranger: [lait] }, 'T')).status, 400, 'le lait ne va pas au congélateur');
+  assert.equal((await call('POST', '/api/courses/terminer', { ranger: [oubli] }, 'T')).status, 400, 'pas dans le caddie');
+
+  const stockAvant = (await state('T')).stock.length;
+  const r = await call('POST', '/api/courses/terminer', { ranger: [steak], congelateur_id: lieu }, 'T');
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual([r.body.achetes, r.body.ranges], [3, 1]);
+  let s = await state('T');
+  const range = s.stock.find((i) => i.produit === 'Steak courses');
+  assert.equal(range.quantite, 2);
+  assert.equal(range.congele_le, logic.todayParis());
+  assert.equal(range.congelateur_id, lieu);
+  assert.equal(s.stock.length, stockAvant + 1);
+  assert.deepEqual(s.courses.liste.map((c) => c.produit), ['Frites courses'], 'ce qui n\'a pas été acheté reste');
+  assert.equal(getDb().prepare('SELECT range_au_congelateur FROM courses WHERE id = ?').get(steak).range_au_congelateur, 1);
+
+  await call('POST', '/api/undo', {}, 'T');
+  s = await state('T');
+  assert.ok(!s.stock.some((i) => i.produit === 'Steak courses'), 'retiré du congélateur');
+  assert.equal(s.courses.caddie, 3, 'de nouveau dans le caddie');
+  await call('POST', '/api/redo', {}, 'T');
+  assert.ok((await state('T')).stock.some((i) => i.produit === 'Steak courses'));
+});
+
+test('courses : proposition au dernier paquet sorti, suggestions d\'après la consommation', async () => {
+  const add = (produit, quantite = 1) => call('POST', '/api/items', { produit, categorie_id: 1, quantite }, 'S');
+  // Haricots : 2 consommations, il n'en reste plus → suggéré « fini ».
+  const h = (await add('Haricots sugg', 2)).body.id;
+  let r = await call('POST', `/api/items/${h}/sortie`, {}, 'S');
+  assert.deepEqual([r.body.reste, r.body.sur_liste], [1, false]);
+  r = await call('POST', `/api/items/${h}/sortie`, {}, 'S');
+  assert.deepEqual([r.body.reste, r.body.sur_liste], [0, false], 'dernier paquet : on peut proposer');
+  // Épinards : 3 consommations, 1 paquet restant → « presque ».
+  const e = (await add('Epinards sugg', 4)).body.id;
+  for (let k = 0; k < 3; k++) await call('POST', `/api/items/${e}/sortie`, {}, 'S');
+  // Brocolis : une seule consommation → pas suggéré.
+  const bro = (await add('Brocolis sugg', 1)).body.id;
+  await call('POST', `/api/items/${bro}/sortie`, {}, 'S');
+  let sug = (await state('S')).courses.suggestions;
+  const haricots = sug.find((x) => x.produit === 'Haricots sugg');
+  assert.equal(haricots?.raison, 'fini');
+  assert.equal(sug.find((x) => x.produit === 'Epinards sugg')?.raison, 'presque');
+  assert.ok(!sug.some((x) => x.produit === 'Brocolis sugg'));
+  // Ajoutée à la liste : plus suggérée ; sortie suivante : déjà sur la liste.
+  await call('POST', '/api/courses', { produit: 'Haricots sugg', categorie_id: 1, origine: 'suggestion' }, 'S');
+  sug = (await state('S')).courses.suggestions;
+  assert.ok(!sug.some((x) => x.produit === 'Haricots sugg'));
+  r = await call('POST', `/api/items/${e}/sortie`, {}, 'S');
+  assert.equal(r.body.reste, 0);
+  for (const c of (await state('S')).courses.liste) await call('POST', `/api/courses/${c.id}/retirer`, {}, 'S');
 });

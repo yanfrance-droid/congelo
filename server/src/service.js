@@ -16,7 +16,7 @@ export const HABITUELS_DEFAUT = {
   6: ['Gruyère râpé', 'Beurre', 'Pain', 'Viennoiseries', 'Pâte à tarte', 'Herbes', 'Glaçons'],
 };
 
-const PK = { congelateur: 'id', archives: 'id', reglages: 'cle', categories: 'id', inventaires: 'id', congelateurs: 'id' };
+const PK = { congelateur: 'id', archives: 'id', reglages: 'cle', categories: 'id', inventaires: 'id', congelateurs: 'id', courses: 'id' };
 const UNDO_DEPTH = 50;
 
 const db = () => getDb();
@@ -141,6 +141,8 @@ export function redo(device) {
     return { ok: true, libelle: e.libelle };
   })();
 }
+
+export function undoInfoPublic(device) { return undoInfo(device); }
 
 function undoInfo(device) {
   const u = db().prepare(`SELECT libelle FROM journal WHERE appareil = ? AND annule = 0 ORDER BY id DESC LIMIT 1`).get(device);
@@ -279,6 +281,7 @@ export function state(device, version) {
     undo: undoInfo(device),
     sauvegarde: sauvegardeInfo(),
     inventaire: inventaireInfo(),
+    courses: coursesInfo(),
   };
 }
 
@@ -396,7 +399,15 @@ export function sortie(device, id, body = {}) {
   if (body.grammes !== undefined) return sortiePartielle(device, item, body.grammes, motif);
   const quantite = body.quantite === 'tout' ? item.quantite : Math.max(1, parseInt(body.quantite ?? 1, 10) || 1);
   const verbe = motif === 'jeté' ? 'Jeté' : 'Sorti';
-  return mutate(device, 'sortie', `${verbe} ${item.produit}`, (ctx) => ({ quantite: sortirItem(ctx, item, quantite, motif) }));
+  const r = mutate(device, 'sortie', `${verbe} ${item.produit}`, (ctx) => ({ quantite: sortirItem(ctx, item, quantite, motif) }));
+  // Dernier paquet sorti : l'interface propose « Ajouter à la liste de courses » (D-032).
+  return { ...r, ...resteEtListe(item.produit) };
+}
+
+function resteEtListe(produit) {
+  const reste = db().prepare(`SELECT COALESCE(SUM(quantite), 0) AS n FROM congelateur WHERE lower(produit) = lower(?)`).get(produit).n;
+  const surListe = !!db().prepare(`SELECT 1 FROM courses WHERE lower(produit) = lower(?) AND etat IN ('a_acheter', 'caddie')`).get(produit);
+  return { reste, sur_liste: surListe };
 }
 
 /**
@@ -512,11 +523,140 @@ export function remiseAZero() {
     const produits = db().prepare('DELETE FROM congelateur').run().changes;
     const archives = db().prepare('DELETE FROM archives').run().changes;
     db().prepare('DELETE FROM inventaires').run();
+    db().prepare('DELETE FROM courses').run();
     db().prepare('DELETE FROM journal').run();
     return { produits, archives };
   })();
   db().pragma('wal_checkpoint(TRUNCATE)');
   return n;
+}
+
+// ---------- Liste de courses (D-032) ----------
+
+const COURSE_ETATS_ACTIFS = `('a_acheter', 'caddie')`;
+
+function courseOrThrow(id) {
+  const c = readRow('courses', Number(id));
+  if (!c || !['a_acheter', 'caddie'].includes(c.etat)) throw new HttpError(404, "Cet article n'est plus sur la liste.");
+  return c;
+}
+
+/**
+ * Suggestions : ce que le foyer consomme souvent (au moins 2 fois en 6 mois) et qui manque
+ * au congélateur (« fini ») ou presque (1 paquet, consommé au moins 3 fois). Pas ce qui est déjà sur la liste.
+ */
+export function suggestionsCourses(limite = 6) {
+  const depuis = addMonths(todayParis(), -6);
+  const rows = db().prepare(`
+    SELECT a.produit, a.categorie_id, COUNT(*) AS n,
+      (SELECT COALESCE(SUM(c.quantite), 0) FROM congelateur c WHERE lower(c.produit) = lower(a.produit)) AS reste
+    FROM archives a
+    WHERE a.statut = 'sorti' AND a.motif = 'consommé' AND a.sorti_le >= ?
+      AND NOT EXISTS (SELECT 1 FROM courses l WHERE lower(l.produit) = lower(a.produit) AND l.etat IN ${COURSE_ETATS_ACTIFS})
+    GROUP BY lower(a.produit)
+    HAVING n >= 2
+    ORDER BY n DESC, a.produit`).all(depuis);
+  return rows
+    .filter((r) => r.reste === 0 || (r.reste === 1 && r.n >= 3))
+    .slice(0, limite)
+    .map((r) => ({ produit: r.produit, categorie_id: r.categorie_id, raison: r.reste === 0 ? 'fini' : 'presque', consommations: r.n }));
+}
+
+export function coursesInfo() {
+  const liste = db().prepare(`SELECT * FROM courses WHERE etat IN ${COURSE_ETATS_ACTIFS}
+    ORDER BY CASE etat WHEN 'a_acheter' THEN 0 ELSE 1 END, COALESCE(categorie_id, 99), ajoute_le, id`).all();
+  return { liste, suggestions: suggestionsCourses(), caddie: liste.filter((c) => c.etat === 'caddie').length };
+}
+
+export function ajouterCourse(device, body = {}) {
+  const produit = cleanName(body.produit);
+  const categorie_id = body.categorie_id === null || body.categorie_id === undefined || body.categorie_id === ''
+    ? null : categorieOrThrow(Number(body.categorie_id)).id;
+  const quantite = Math.max(1, Math.min(99, parseInt(body.quantite ?? 1, 10) || 1));
+  const origine = ['manuel', 'dernier', 'suggestion'].includes(body.origine) ? body.origine : 'manuel';
+  const deja = db().prepare(`SELECT * FROM courses WHERE lower(produit) = lower(?) AND etat = 'a_acheter'`).get(produit);
+  return mutate(device, 'courses', `Courses : ${produit}`, (ctx) => {
+    if (deja) {
+      // Déjà sur la liste : on ajoute à la même ligne (ajout manuel), ou rien (proposition automatique).
+      if (origine === 'manuel') {
+        ctx.touch('courses', deja.id);
+        db().prepare(`UPDATE courses SET quantite = MIN(99, quantite + ?) WHERE id = ?`).run(quantite, deja.id);
+      }
+      return { id: deja.id, deja: true };
+    }
+    const info = db().prepare(`INSERT INTO courses (produit, categorie_id, quantite, origine, ajoute_le) VALUES (?, ?, ?, ?, ?)`)
+      .run(produit, categorie_id, quantite, origine, nowParis());
+    const id = Number(info.lastInsertRowid);
+    ctx.touchNew('courses', id);
+    return { id, deja: false };
+  });
+}
+
+/** Cocher (dans le caddie) ou décocher, et/ou changer la quantité. Idempotent : peut être renvoyé après une coupure. */
+export function modifierCourse(device, id, body = {}) {
+  const c = courseOrThrow(id);
+  const sets = [];
+  const vals = [];
+  let libelle = `Courses : ${c.produit}`;
+  if (body.caddie !== undefined) {
+    const etat = body.caddie ? 'caddie' : 'a_acheter';
+    if (etat !== c.etat) {
+      sets.push('etat = ?', 'coche_le = ?');
+      vals.push(etat, body.caddie ? nowParis() : null);
+      libelle = body.caddie ? `Dans le caddie : ${c.produit}` : `À acheter : ${c.produit}`;
+    }
+  }
+  if (body.quantite !== undefined) {
+    const q = parseInt(body.quantite, 10);
+    if (!Number.isInteger(q) || q < 1 || q > 99) throw new HttpError(400, 'Quantité invalide (1 à 99).');
+    if (q !== c.quantite) { sets.push('quantite = ?'); vals.push(q); libelle = `Courses : ${q} × ${c.produit}`; }
+  }
+  if (!sets.length) return { ok: true, inchange: true };
+  return mutate(device, 'courses', libelle, (ctx) => {
+    ctx.touch('courses', c.id);
+    db().prepare(`UPDATE courses SET ${sets.join(', ')} WHERE id = ?`).run(...vals, c.id);
+    return { id: c.id };
+  });
+}
+
+export function retirerCourse(device, id) {
+  const c = courseOrThrow(id);
+  return mutate(device, 'courses', `Retiré des courses : ${c.produit}`, (ctx) => {
+    ctx.touch('courses', c.id);
+    db().prepare(`UPDATE courses SET etat = 'retire', termine_le = ? WHERE id = ?`).run(nowParis(), c.id);
+    return { id: c.id };
+  });
+}
+
+/**
+ * Fin des courses : tout ce qui est dans le caddie est acheté. Les articles de « ranger » (du congélateur)
+ * sont ajoutés au stock, congelés aujourd'hui, dans le congélateur choisi. Ce qui reste à acheter reste sur la liste.
+ * Une seule action : « Annuler » défait tout (liste et congélateur).
+ */
+export function terminerCourses(device, body = {}) {
+  const caddie = db().prepare(`SELECT * FROM courses WHERE etat = 'caddie' ORDER BY id`).all();
+  if (!caddie.length) throw new HttpError(400, 'Le caddie est vide : cochez les articles achetés.');
+  const ranger = new Set((Array.isArray(body.ranger) ? body.ranger : []).map(Number));
+  for (const id of ranger) {
+    const c = caddie.find((x) => x.id === id);
+    if (!c) throw new HttpError(400, "Un article à ranger n'est pas dans le caddie.");
+    if (c.categorie_id === null) throw new HttpError(400, `${c.produit} n'est pas un produit du congélateur.`);
+  }
+  const congelateur_id = congelateurOrThrow(body.congelateur_id).id;
+  const today = todayParis();
+  const n = ranger.size;
+  const libelle = `Courses terminées : ${caddie.length} acheté${caddie.length > 1 ? 's' : ''}${n ? `, ${n} rangé${n > 1 ? 's' : ''}` : ''}`;
+  return mutate(device, 'courses', libelle, (ctx) => {
+    const now = nowParis();
+    const ranges = [];
+    for (const c of caddie) {
+      ctx.touch('courses', c.id);
+      const r = ranger.has(c.id);
+      db().prepare(`UPDATE courses SET etat = 'achete', termine_le = ?, range_au_congelateur = ? WHERE id = ?`).run(now, r ? 1 : 0, c.id);
+      if (r) ranges.push(insertItem(ctx, { produit: c.produit, categorie_id: c.categorie_id, quantite: c.quantite, congele_le: today, congelateur_id }));
+    }
+    return { achetes: caddie.length, ranges: ranges.length };
+  });
 }
 
 // ---------- Inventaire ----------

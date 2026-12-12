@@ -6,6 +6,22 @@ Statuts : Proposée · Acceptée · Remplacée.
 
 ---
 
+## D-032 — Liste de courses reliée au congélateur
+- **Date** : 2026-12-12 · **Statut** : Acceptée
+- **Contexte** : le foyer veut une liste de courses « pratique et sympa ». Congélo sait déjà ce qui manque au congélateur.
+- **Décision** :
+  - 5ᵉ table métier `courses` (règle 11 mise à jour). Rien n'y est effacé : états `a_acheter` → `caddie` → `achete` / `retire`, base des suggestions et des futurs KPI.
+  - Ajout en une touche (pas d'étape de validation : contrairement au congélateur, il n'y a rien de facultatif à régler). Proposition au dernier paquet sorti ; suggestions d'après la consommation des 6 derniers mois.
+  - Au magasin : une touche = dans le caddie, balayage = retirer, « Annuler » partout (mutate / journal).
+  - « Terminer » range au congélateur, en une action, les articles achetés qui y vont.
+  - Barre du bas : Courses remplace Vérifier (occasionnel), qui passe dans la zone pouce du Stock.
+  - Synchronisation toutes les 5 s sur l'écran Courses, sans redessiner pendant une saisie.
+  - Coches gardées sur le téléphone sans réseau et renvoyées ensuite (PATCH idempotent). C'est un assouplissement de la règle 8, limité aux coches ; ce n'est pas un mode hors connexion.
+- **Écartés** :
+  - Supprimer un article coché : on perd l'historique et on ne peut plus ranger les achats au congélateur.
+  - Un service worker : impossible sans HTTPS.
+  - Une liste séparée par magasin : trop de touches pour un foyer.
+
 ## D-031 — Onglet Sauvegardes, copie sur l'appareil, tout restaurable
 - **Date** : 2026-12-12 · **Statut** : Acceptée
 - **Contexte** : Réglages devenait long ; besoin d'une copie hors du serveur (règle 3-2-1) ; restaurer n'importe quelle sauvegarde, y compris celles d'avant mise à jour ; voir un journal.

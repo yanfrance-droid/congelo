@@ -515,3 +515,48 @@ summary.plus { min-height: 48px; display: flex; align-items: center; cursor: poi
 label.btn { cursor: pointer; }
 
 a.btn { text-decoration: none; color: inherit; display: inline-flex; align-items: center; justify-content: center; }
+
+/* ---------- Liste de courses (D-032) ---------- */
+.badge { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; margin-left: 4px;
+  border-radius: 999px; background: var(--red); color: #fff; font-size: .7rem; font-weight: 700; line-height: 1; vertical-align: top; }
+.bottom-nav .ico { position: relative; }
+.bottom-nav .ico .badge { position: absolute; top: -6px; right: -14px; margin: 0; }
+.chip.verif-chip { border-style: dashed; }
+.courses-resume { padding: 0 2px 6px; }
+.courses-resume .barre { height: 8px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+.courses-resume .barre span { display: block; height: 100%; background: var(--green); border-radius: 999px; transition: width .35s ease; }
+.courses-resume p { margin: 6px 0 0; }
+.attente { color: var(--orange); font-weight: 600; }
+.list.courses .row-wrap { background: transparent; }
+.row-wrap .swipe-hint.retirer { background: var(--red); }
+.course-row { min-height: 56px; padding: 0 8px 0 0; }
+.course-row .row-main { min-height: 56px; }
+.course-row .check { flex: none; width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--line); display: flex; align-items: center; justify-content: center;
+  color: #fff; font-weight: 800; font-size: .95rem; transition: background .15s, border-color .15s, transform .15s; }
+.course-row .name { font-weight: 600; }
+.course-row .qte { color: var(--brand); }
+.course-row .meta { display: block; color: var(--muted); font-size: .8rem; }
+.course-row.dans { background: var(--surface-2); box-shadow: none; }
+.course-row.dans .check { background: var(--green); border-color: var(--green); animation: coche .25s ease; }
+.course-row.dans .name { text-decoration: line-through; color: var(--muted); font-weight: 500; }
+@keyframes coche { 0% { transform: scale(.6); } 70% { transform: scale(1.15); } 100% { transform: scale(1); } }
+.section-title.caddie-titre { margin-top: 8px; color: var(--green); }
+.chips.sugg { padding-bottom: 6px; }
+.chip.sugg-chip { border-style: dashed; background: var(--surface); white-space: nowrap; }
+.courses-dock { display: flex; gap: 8px; align-items: stretch; }
+.courses-dock .btn { flex: 1; }
+.prod.sur-liste, .prod.sur-liste[aria-pressed="true"] { border-color: var(--green); background: var(--green-bg); color: var(--green); }
+.prod.sur-liste .count { background: var(--green); color: #fff; }
+.fin-liste { list-style: none; padding: 0; margin: 0 0 10px; display: flex; flex-direction: column; gap: 6px; }
+.fin-item { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 8px 12px; border: 1px solid var(--line);
+  border-radius: 12px; background: var(--surface); text-align: left; font-size: 1rem; }
+.fin-item .check { flex: none; width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--line); display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 800; }
+.fin-item[aria-pressed="true"] { border-color: var(--green); background: var(--green-bg); }
+.fin-item[aria-pressed="true"] .check { background: var(--green); border-color: var(--green); }
+.courses-desk { display: grid; gap: 14px; max-width: 900px; }
+.courses-desk .other-form select { width: auto; }
+.courses-desk .desk-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.courses-table td { padding: 6px 8px; vertical-align: middle; }
+.courses-table td:first-child { width: 36px; }
+.courses-table input[type="checkbox"] { width: 22px; height: 22px; }
+.courses-table tr.dans .nom { text-decoration: line-through; color: var(--muted); }

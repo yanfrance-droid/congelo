@@ -78,7 +78,7 @@ Une touche sur la tuile Dépassé ou Bientôt ouvre la liste filtrée. Chaque li
 - **Correction** : modifiable après coup en touchant la ligne.
 - **Mode inventaire** :
   1. Pastille « Date : aujourd'hui » au-dessus des catégories dans le panneau d'ajout.
-  2. Choix rapides : Aujourd'hui · Il y a 1 mois · Il y a 3 mois · Il y a 6 mois · Choisir un mois (jour fixé au 1er).
+  2. Choix rapides, appliqués d'une touche : Aujourd'hui · Il y a 1 mois · Il y a 3 mois · Il y a 6 mois. Ou bien choisir un mois (jour fixé au 1er) ou une date précise, puis toucher « Utiliser : <date> » en bas du panneau (sur téléphone, le calendrier signale un changement avant la fin du choix : on ne valide donc jamais tout seul).
   3. La date choisie reste active pour les ajouts suivants ; la pastille passe en orange.
   4. Retour automatique à aujourd'hui à la fermeture de l'appli ou via « Revenir à aujourd'hui ».
 - Une date de congélation ne peut pas être dans le futur.

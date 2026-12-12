@@ -169,3 +169,31 @@ test('inventaire : une touche par produit, puis résumé', async ({ page }, info
   await expect(sheet(page)).toContainText('vérifiés');
   await sheet(page).getByRole('button', { name: 'Fermer' }).click();
 });
+
+test('date précise : le choix reste ouvert jusqu\'à « Utiliser »', async ({ page }, info) => {
+  const name = unique(info, 'Datée');
+  const iso = '2026-03-15';
+  await page.getByRole('button', { name: 'Ajouter un produit' }).click();
+  await sheet(page).getByRole('button', { name: /Congelé aujourd'hui/ }).click();
+  await expect(sheet(page).getByRole('heading', { name: 'Date de congélation' })).toBeVisible();
+  const use = sheet(page).locator('[data-a="use"]');
+  await expect(use).toBeDisabled();
+
+  // Un changement de champ (comme Safari qui préremplit la date) ne ferme rien.
+  await sheet(page).getByLabel('Choisir un mois').fill('2026-02');
+  await expect(sheet(page).getByRole('heading', { name: 'Date de congélation' })).toBeVisible();
+  await expect(use).toContainText('1 févr. 2026');
+  await sheet(page).getByLabel('ou une date précise').fill(iso);
+  await expect(sheet(page).getByRole('heading', { name: 'Date de congélation' })).toBeVisible();
+  await expect(use).toContainText('15 mars 2026');
+  const box = await use.boundingBox();
+  expect(box.y + box.height / 2).toBeGreaterThan(page.viewportSize().height / 2); // au pouce
+
+  await use.click();
+  await expect(sheet(page).getByRole('button', { name: /Congelé le 15 mars 2026/ })).toBeVisible();
+  await sheet(page).getByRole('textbox', { name: 'Autre produit' }).fill(name);
+  await sheet(page).getByRole('button', { name: 'Ajouter', exact: true }).click();
+  await expect(toast(page)).toContainText(`Ajouté : ${name}`);
+  await sheet(page).getByRole('button', { name: 'Terminé' }).click();
+  await expect(row(page, name)).toContainText('congelé le 15 mars 2026');
+});

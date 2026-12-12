@@ -20,6 +20,7 @@ Rubriques : Ajouté · Modifié · Déprécié · Supprimé · Corrigé · Sécu
 - L'appli affiche « Le serveur ne répond pas » au bout de 15 s au lieu d'attendre indéfiniment (3 min pour les sauvegardes).
 
 ### Corrigé
+- Smartphone : choisir un mois ou une date précise de congélation était impossible (le panneau se fermait dès l'ouverture du calendrier, surtout sur iPhone). Le choix se valide maintenant avec « Utiliser : <date> ».
 - `update.sh` : en cas de retour à la version précédente, la base d'avant la mise à jour est remise en place (une migration pouvait la rendre illisible pour l'ancienne version).
 - Annuler une sortie déjà restaurée depuis l'historique sur un autre appareil doublait le produit : l'annulation est maintenant refusée.
 - Un échec de la sauvegarde locale était masqué si l'envoi Nextcloud réussissait.

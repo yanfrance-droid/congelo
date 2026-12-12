@@ -390,13 +390,31 @@ function openDatePicker(back) {
     <p class="muted small">Pour saisir ce qui est déjà dans le congélateur. La date reste choisie pour les ajouts suivants, puis revient à aujourd'hui à la fermeture de l'appli.</p>
     <div class="btn-row" style="flex-direction:column">${opts.map(([l, d], k) => `<button class="btn ${(ui.addDate || null) === d ? 'primary' : ''}" data-k="${k}">${l}</button>`).join('')}</div>
     <div class="field" style="margin-top:12px"><label for="month">Choisir un mois</label><input type="month" id="month" max="${today.slice(0, 7)}"></div>
-    <div class="field"><label for="day">ou une date précise</label><input type="date" id="day" max="${today}"></div>`);
+    <div class="field"><label for="day">ou une date précise</label><input type="date" id="day" max="${today}"></div>
+    <button class="btn primary wide" data-a="use" disabled>Choisissez un mois ou une date</button>`);
+  // Mois et date précise ne s'appliquent qu'avec le bouton : les téléphones signalent un changement
+  // avant la fin du choix (iPhone : date du jour remplie à l'ouverture, roue des mois cran par cran).
+  let pending = null;
+  const use = $('[data-a="use"]', sheet);
+  const setPending = (iso) => {
+    pending = iso;
+    use.disabled = !pending;
+    use.textContent = pending ? `Utiliser : ${fmtDate(pending)}` : 'Choisissez un mois ou une date';
+  };
+  const month = $('#month', sheet);
+  const day = $('#day', sheet);
+  const onMonth = () => { if (month.value) { day.value = ''; setPending(`${month.value}-01`); } else if (!day.value) setPending(null); };
+  const onDay = () => { if (day.value) { month.value = ''; setPending(day.value); } else if (!month.value) setPending(null); };
+  for (const ev of ['input', 'change']) { month.addEventListener(ev, onMonth); day.addEventListener(ev, onDay); }
   sheet.addEventListener('click', (e) => {
     const b = e.target.closest('button[data-k]');
-    if (b) { ui.addDate = opts[b.dataset.k][1]; back(); }
+    if (b) { ui.addDate = opts[b.dataset.k][1]; back(); return; }
+    if (e.target.closest('[data-a="use"]') && pending) {
+      if (pending > today) { toast('La date de congélation ne peut pas être dans le futur.', null, true); return; }
+      ui.addDate = pending;
+      back();
+    }
   });
-  $('#month', sheet).onchange = (e) => { if (e.target.value) { ui.addDate = `${e.target.value}-01`; back(); } };
-  $('#day', sheet).onchange = (e) => { if (e.target.value) { ui.addDate = e.target.value; back(); } };
 }
 
 // ---------- Panneau d'un produit ----------

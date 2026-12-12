@@ -12,7 +12,7 @@
   <img alt="Node.js 24" src="https://img.shields.io/badge/Node.js-24-3c873a">
   <img alt="SQLite" src="https://img.shields.io/badge/base-SQLite-044a64">
   <img alt="Docker" src="https://img.shields.io/badge/Docker-Compose-1d63ed">
-  <img alt="tests" src="https://img.shields.io/badge/tests-36%20%2B%2043%20e2e-1e7d34">
+  <img alt="tests" src="https://img.shields.io/badge/tests-38%20%2B%2045%20e2e-1e7d34">
 </p>
 
 <p align="center">
@@ -192,9 +192,9 @@ Sans HTTPS, les navigateurs n'autorisent ni mode hors connexion ni notifications
 ```bash
 npm install
 npm run dev          # http://localhost:3002, base dans ./data (réglages dans .env.dev)
-npm test             # 36 tests : logique, API, annuler / rétablir, courses, bilan, sauvegardes
+npm test             # 38 tests : logique, API, annuler / rétablir, courses, bilan, sauvegardes
 npm run e2e:install  # une fois : navigateurs de Playwright (Chromium, WebKit)
-npm run e2e          # 43 parcours : Android 360×800, iPhone 390×844, PC 1440×900
+npm run e2e          # 45 parcours : Android 360×800, iPhone 390×844, PC 1440×900
 ```
 
 <details>

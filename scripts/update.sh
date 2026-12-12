@@ -89,6 +89,18 @@ else
   docker compose logs --tail 50 || true
   if docker image inspect "${APP}:previous" >/dev/null 2>&1; then
     docker compose down
+    # La nouvelle version a pu migrer la base : on remet celle d'avant la mise à jour,
+    # sinon l'ancienne version tournerait sur un schéma qu'elle ne connaît pas.
+    if [[ -f "backups/avant-maj_congelo.db.${STAMP}" ]]; then
+      for ext in "" "-wal" "-shm"; do
+        rm -f "data/congelo.db${ext}"
+        if [[ -f "backups/avant-maj_congelo.db${ext}.${STAMP}" ]]; then
+          cp -p "backups/avant-maj_congelo.db${ext}.${STAMP}" "data/congelo.db${ext}"
+        fi
+      done
+      chown -R 1000:1000 data
+      ok "Base d'avant la mise à jour remise en place."
+    fi
     docker tag "${APP}:previous" "${APP}:latest"
     docker compose up -d --no-build
     health && warn "Ancienne version restaurée. Corrige le problème puis relance la mise à jour." \

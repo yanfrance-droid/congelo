@@ -19,7 +19,7 @@ Référence des règles métier. En cas de doute, ce fichier fait foi ; s'il est
 
 ## 1 bis. Plateformes
 
-**Zone pouce (smartphone)** : toutes les commandes d'un écran sont regroupées dans une zone fixe juste au-dessus de la barre du bas (tuiles d'alerte, filtres, onglets et boutons d'inventaire, annuler). Le haut de l'écran ne sert qu'à lire. Dans les panneaux, les actions principales sont en bas, les corrections repliées en haut.
+**Zone pouce (smartphone)** : toutes les commandes d'un écran sont regroupées dans une zone fixe juste au-dessus de la barre du bas (bandeaux d'information, tuiles d'alerte, filtres, onglets et boutons d'inventaire, annuler). Le haut de l'écran ne sert qu'à lire. Dans les panneaux, les actions principales sont en bas, les corrections repliées en haut. Le message « Ajouté · Annuler » s'affiche toujours en bas ; quand un panneau est ouvert, le panneau remonte le temps du message pour ne rien cacher. Toute cible fait au moins 48 × 48 px.
 
 
 - **Smartphone (Android, iPhone)** : plateforme prioritaire, conçue et optimisée pour le pouce.
@@ -162,7 +162,8 @@ CREATE TABLE inventaires (
 - Pile de 50 actions **par appareil** : on n'annule jamais par accident l'action de quelqu'un d'autre du foyer.
 - Une nouvelle action après une annulation vide la pile « Rétablir » (comportement classique).
 - Le bandeau « Ajouté · Annuler » / « Sorti · Annuler » (5 s) est un raccourci vers le même mécanisme.
-- Si la denrée a été modifiée depuis par un autre appareil, l'annulation est refusée avec un message clair ; on passe alors par l'historique.
+- Si la denrée a été modifiée depuis par un autre appareil, l'annulation est refusée avec un message clair ; on passe alors par l'historique. Même chose si la sortie a entre-temps été restaurée depuis l'historique sur un autre appareil (sinon le produit compterait deux fois).
+- Annuler ou rétablir un changement de réglages de sauvegarde reprogramme aussitôt la sauvegarde automatique.
 
 ### Restaurer depuis l'historique
 - Sur n'importe quelle sortie de l'historique, sans limite de durée : « Restaurer ».
@@ -210,7 +211,7 @@ CREATE TABLE archives (                  -- ce qui est sorti : jamais supprimé
   congele_le    TEXT NOT NULL,           -- date de congélation d'origine
   sorti_le      TEXT NOT NULL,           -- date et heure de sortie
   motif         TEXT NOT NULL DEFAULT 'consommé',  -- consommé | jeté | écart inventaire
-  statut        TEXT NOT NULL DEFAULT 'sorti'      -- sorti | restauré (erreur corrigée)
+  statut        TEXT NOT NULL DEFAULT 'sorti'      -- sorti | restauré (erreur corrigée) | annulé (sortie défaite par « Annuler »)
 );
 
 CREATE TABLE journal (                   -- technique : annuler / rétablir
@@ -316,18 +317,19 @@ En cas d'échec Nextcloud (serveur arrêté, mot de passe changé), la sauvegard
 
 ### Suivi
 - Carte d'état dans les réglages : « Dernière sauvegarde : aujourd'hui 03:00 · Local ✔ · Nextcloud ✔ », et l'heure de la prochaine.
-- **Bandeau d'alerte sur l'écran principal** si la dernière sauvegarde a échoué ou date de plus de 48 h. C'est la seule alerte de sauvegarde visible au quotidien.
+- **Bandeau d'alerte sur l'écran principal** si la dernière sauvegarde d'une destination active (locale ou Nextcloud, vérifiées séparément) a échoué, ou si aucune sauvegarde n'a réussi depuis plus de **48 h** (fréquence quotidienne) ou **8 jours** (fréquence hebdomadaire). C'est la seule alerte de sauvegarde visible au quotidien.
 - Table lisible `journal_sauvegardes` : date, déclenchement (automatique / manuel / avant restauration), destination, fichier, taille, résultat, message d'erreur.
 
 ### Restauration
 - Depuis **Réglages → Sauvegardes → Voir les sauvegardes** : liste des sauvegardes locales et Nextcloud, avec date, taille et contenu (nombre de produits et d'archives).
 - « Restaurer » demande une confirmation (seule confirmation de l'appli, car l'action remplace toute la base).
-- Avant de restaurer, l'appli fait **automatiquement une sauvegarde de l'état actuel** : une restauration se défait donc elle aussi.
+- Avant de restaurer, l'appli fait **automatiquement une sauvegarde locale de l'état actuel** : une restauration se défait donc elle aussi. Si cette copie échoue, la restauration est annulée et rien ne change.
 - Vérification de l'empreinte SHA-256 et de l'intégrité avant de remplacer la base.
 
 ### Sécurité
 - Le mot de passe d'application Nextcloud est chiffré en base (AES-256-GCM) avec la clé `CONGELO_SECRET` du fichier `.env`, générée à l'installation.
 - L'API ne renvoie jamais le mot de passe : le champ affiche « ••••••• enregistré » et ne peut être que remplacé.
+- Changer l'adresse Nextcloud ou l'utilisateur sans saisir de mot de passe **efface le mot de passe enregistré** : il ne peut jamais partir vers un autre serveur que celui pour lequel il a été saisi. L'appli demande alors de le ressaisir.
 - Utiliser un **mot de passe d'application** Nextcloud, jamais le mot de passe principal : il se révoque sans rien casser.
 - Les sauvegardes faites par `scripts/update.sh` avant une mise à jour sont rangées dans le même dossier `backups/`, avec le préfixe `avant-maj_`.
 

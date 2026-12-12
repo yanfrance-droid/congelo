@@ -44,16 +44,26 @@ const VIEWS = [
 ];
 
 // ---------- API ----------
-async function api(method, url, body) {
+// Délai maximal d'attente du serveur : court pour l'usage courant, long pour les sauvegardes.
+const TIMEOUT_MS = 15000;
+const TIMEOUT_LONG_MS = 180000;
+
+async function api(method, url, body, { timeout = TIMEOUT_MS } = {}) {
   let res;
   try {
     res = await fetch(url, {
       method,
       headers: { 'X-Device-Id': DEVICE, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
       body: body !== undefined ? JSON.stringify(body) : undefined,
+      signal: AbortSignal.timeout?.(timeout), // absent sur les très vieux navigateurs : pas de délai
     });
-  } catch {
+  } catch (e) {
     setOnline(false);
+    if (e?.name === 'TimeoutError') {
+      throw new Error(method === 'GET'
+        ? 'Le serveur ne répond pas. Vérifiez le Wi-Fi ou Tailscale, puis réessayez.'
+        : "Le serveur ne répond pas : l'action a peut-être été enregistrée. Vérifiez la liste avant de recommencer.");
+    }
     throw new Error('Pas de connexion au serveur. Vérifiez le Wi-Fi ou Tailscale, puis réessayez.');
   }
   setOnline(true);
@@ -111,9 +121,16 @@ function toast(text, action = null, error = false) {
   t.className = error ? 'error' : '';
   t.innerHTML = `<span>${esc(text)}</span>${action ? `<button type="button">${esc(action.label)}</button>` : ''}`;
   t.hidden = false;
-  if (action) t.querySelector('button').onclick = () => { t.hidden = true; action.fn(); };
+  // Panneau ouvert : le panneau se décale vers le haut de la hauteur du message (voir styles.css).
+  document.documentElement.style.setProperty('--toast-h', `${t.offsetHeight}px`);
+  document.body.classList.add('toast-on');
+  if (action) t.querySelector('button').onclick = () => { hideToast(); action.fn(); };
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { t.hidden = true; }, error ? 6000 : 5000);
+  toastTimer = setTimeout(hideToast, error ? 6000 : 5000);
+}
+function hideToast() {
+  $('#toast').hidden = true;
+  document.body.classList.remove('toast-on');
 }
 
 // ---------- Panneaux ----------
@@ -152,9 +169,10 @@ function confirmDialog(text, okLabel) {
 }
 
 // ---------- Zone pouce (smartphone) ----------
+let bannersHtml = ''; // bandeaux du moment : en haut sur PC, dans la zone pouce sur smartphone
 function setDock(html) {
   const d = $('#dock');
-  d.innerHTML = isDesk() ? '' : html;
+  d.innerHTML = isDesk() ? '' : bannersHtml + html;
   document.documentElement.style.setProperty('--dock-h', `${d.innerHTML ? d.offsetHeight : 0}px`);
 }
 const undoChip = () => (S.undo.canUndo ? `<button class="undo-chip" data-action="undo" aria-label="Annuler : ${esc(S.undo.undoLabel || '')}">↶</button>` : '');
@@ -191,7 +209,8 @@ function renderBanners() {
   } else if (S.inventaire.rappel && ui.view === 'stock') {
     b.push(`<div class="banner info"><span>📋 Pas d'inventaire depuis un moment</span><button data-action="inv-start">Le faire</button></div>`);
   }
-  $('#banners').innerHTML = b.join('');
+  bannersHtml = b.join('');
+  $('#banners').innerHTML = isDesk() ? bannersHtml : '';
 }
 
 // ---------- Vue Stock ----------
@@ -388,7 +407,7 @@ function openItem(id) {
   const sheet = openSheet(`
     <h2>${c.icone} ${esc(i.produit)}</h2>
     <p class="muted small" style="margin-top:-6px">Congelé le ${fmtDate(i.congele_le)} · à consommer avant le ${fmtDate(i.date_limite)} <span class="rest ${i.statut}" style="font-weight:700;padding:2px 8px;border-radius:999px">${texteRestant(i.jours_restants)}</span></p>
-    <details class="field"><summary class="small" style="min-height:44px;display:flex;align-items:center">✏️ Corriger le nom, la catégorie ou la date</summary>
+    <details class="field"><summary class="small" style="min-height:48px;display:flex;align-items:center">✏️ Corriger le nom, la catégorie ou la date</summary>
       <div class="field"><label for="ed-nom">Nom</label><input type="text" id="ed-nom" value="${esc(i.produit)}" maxlength="60"></div>
       <div class="field"><label for="ed-cat">Catégorie</label><select id="ed-cat">${S.categories.map((x) => `<option value="${x.id}" ${x.id === i.categorie_id ? 'selected' : ''}>${x.icone} ${esc(x.nom)}</option>`).join('')}</select></div>
       <div class="field"><label for="ed-date">Date de congélation</label><input type="date" id="ed-date" value="${i.congele_le}" max="${S.today}"></div>
@@ -480,7 +499,7 @@ async function viewHistorique() {
       <span class="cat" aria-hidden="true">${a.icone}</span>
       <span class="main"><span class="name">${esc(a.produit)} × ${a.quantite}</span>
       <span class="sub">${esc(a.motif)} · congelé le ${fmtDate(a.congele_le)} · ${a.jours_au_congelateur} j</span></span>
-      <button class="btn" style="min-height:44px" data-restore="${a.id}" aria-label="Restaurer ${esc(a.produit)}">↩︎</button></li>`).join('')}</ul>`).join('')
+      <button class="btn" style="min-height:48px;min-width:48px" data-restore="${a.id}" aria-label="Restaurer ${esc(a.produit)}">↩︎</button></li>`).join('')}</ul>`).join('')
     : '<div class="empty"><div class="big">🕘</div><p>Rien n\'est encore sorti du congélateur.</p></div>');
 }
 
@@ -586,7 +605,7 @@ async function viewReglages() {
   const v = $('#view');
   let r;
   let b;
-  try { [r, b] = await Promise.all([api('GET', '/api/reglages'), api('GET', '/api/sauvegardes')]); } catch (e) { v.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+  try { [r, b] = await Promise.all([api('GET', '/api/reglages'), api('GET', '/api/sauvegardes', undefined, { timeout: TIMEOUT_LONG_MS })]); } catch (e) { v.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
   if (ui.view !== 'reglages') return;
   const sw = (key, on, label) => `<div class="field-row"><span>${label}</span><label class="switch"><input type="checkbox" data-sw="${key}" ${on ? 'checked' : ''} aria-label="${esc(label)}"><span></span></label></div>`;
   const last = b.journal.find((j) => j.resultat === 'ok');
@@ -657,7 +676,8 @@ async function saveBackup() {
   try {
     const r = await api('PUT', '/api/reglages', { sauvegarde: s });
     await refresh();
-    toast(r.prochaine ? `Enregistré. Prochaine sauvegarde : ${fmtDateTime(r.prochaine)}` : 'Enregistré. Sauvegarde automatique désactivée.');
+    const quand = r.prochaine ? `Enregistré. Prochaine sauvegarde : ${fmtDateTime(r.prochaine)}` : 'Enregistré. Sauvegarde automatique désactivée.';
+    toast(r.mdp_efface ? `${quand} Adresse ou utilisateur Nextcloud changé : ressaisissez le mot de passe d'application.` : quand, null, !!r.mdp_efface);
   } catch (e) { toast(e.message, null, true); }
 }
 
@@ -690,7 +710,7 @@ document.addEventListener('click', async (e) => {
   if (d.restoreBackup) {
     const ok = await confirmDialog(`Restaurer la sauvegarde ${d.restoreBackup} ? Toute la base sera remplacée. L'état actuel sera d'abord sauvegardé, vous pourrez donc revenir en arrière.`, 'Restaurer');
     if (!ok) return;
-    try { const r = await api('POST', '/api/sauvegardes/restaurer', { source: d.source, fichier: d.restoreBackup }); await refresh(); toast(r.message); } catch (err) { toast(err.message, null, true); }
+    try { const r = await api('POST', '/api/sauvegardes/restaurer', { source: d.source, fichier: d.restoreBackup }, { timeout: TIMEOUT_LONG_MS }); await refresh(); toast(r.message); } catch (err) { toast(err.message, null, true); }
     return;
   }
   switch (d.action) {
@@ -709,11 +729,11 @@ document.addEventListener('click', async (e) => {
     case 'save-backup': saveBackup(); break;
     case 'backup-now':
       t.disabled = true;
-      try { const r = await api('POST', '/api/sauvegardes/maintenant'); await refresh(); toast(`Sauvegarde : local ${r.local ?? '—'}${r.nextcloud ? ` · Nextcloud ${r.nextcloud}` : ''}`, null, r.local !== 'ok' && r.local !== null); } catch (err) { toast(err.message, null, true); }
+      try { const r = await api('POST', '/api/sauvegardes/maintenant', undefined, { timeout: TIMEOUT_LONG_MS }); await refresh(); toast(`Sauvegarde : local ${r.local ?? '—'}${r.nextcloud ? ` · Nextcloud ${r.nextcloud}` : ''}`, null, r.local !== 'ok' && r.local !== null); } catch (err) { toast(err.message, null, true); }
       if (ui.view === 'reglages') viewReglages();
       break;
     case 'nc-test':
-      try { const r = await api('POST', '/api/sauvegardes/tester-nextcloud'); toast(r.message); } catch (err) { toast(err.message, null, true); }
+      try { const r = await api('POST', '/api/sauvegardes/tester-nextcloud', undefined, { timeout: TIMEOUT_LONG_MS }); toast(r.message); } catch (err) { toast(err.message, null, true); }
       break;
     default:
   }

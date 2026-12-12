@@ -60,7 +60,7 @@ Réponse :
 | POST | `/api/undo` | Annule la dernière action de l'appareil |
 | POST | `/api/redo` | Rétablit la dernière action annulée de l'appareil |
 
-409 si le produit a été modifié depuis par un autre appareil.
+409 si le produit a été modifié depuis par un autre appareil, ou si la sortie à annuler a été restaurée depuis l'historique ailleurs. Après annuler / rétablir, la sauvegarde automatique est reprogrammée.
 
 ## Inventaire
 
@@ -76,7 +76,7 @@ Réponse :
 | Méthode | Route | Effet |
 |---|---|---|
 | GET | `/api/reglages` | Réglages, durées par catégorie, réglages de sauvegarde (mot de passe jamais renvoyé : `nextcloud_mdp_enregistre: true/false`) |
-| PUT | `/api/reglages` | `{ seuil_alerte_jours?, durees?: {categorie_id: mois}, sauvegarde?: {...} }` |
+| PUT | `/api/reglages` | `{ seuil_alerte_jours?, durees?: {categorie_id: mois}, sauvegarde?: {...} }` → `{ ok, journalId, prochaine, mdp_efface? }`. `mdp_efface: true` : l'adresse ou l'utilisateur Nextcloud a changé sans nouveau mot de passe, celui enregistré a été effacé. |
 
 ## Sauvegardes
 
@@ -85,7 +85,7 @@ Réponse :
 | GET | `/api/sauvegardes` | Liste locale + Nextcloud, 20 dernières lignes du journal |
 | POST | `/api/sauvegardes/maintenant` | Sauvegarde immédiate |
 | POST | `/api/sauvegardes/tester-nextcloud` | Teste l'accès WebDAV avec les réglages enregistrés |
-| POST | `/api/sauvegardes/restaurer` | `{ source: "local" \| "nextcloud", fichier }` — sauvegarde l'état actuel puis restaure |
+| POST | `/api/sauvegardes/restaurer` | `{ source: "local" \| "nextcloud", fichier }` — sauvegarde l'état actuel puis restaure ; 500 et aucun changement si cette sauvegarde préalable échoue |
 
 ## Exports (PC)
 

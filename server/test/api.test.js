@@ -8,7 +8,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'congelo-'));
 process.env.BACKUP_DIR = path.join(tmp, 'backups');
 process.env.CONGELO_SECRET = 'secret-de-test-secret-de-test';
 
-const { openDb, migrate, closeDb, getDb } = await import('../src/db.js');
+const { openDb, migrate, closeDb, getDb, getDbPath } = await import('../src/db.js');
 const { initReglages } = await import('../src/service.js');
 const { buildApp } = await import('../src/app.js');
 const { initBackup } = await import('../src/backup.js');
@@ -184,4 +184,112 @@ test('sauvegarde locale puis restauration', async () => {
   assert.equal((await state()).stock.length, before);
   // l'état d'avant restauration a été sauvegardé
   assert.equal((await call('GET', '/api/sauvegardes')).body.local.length, 2);
+});
+
+test('conflit : annuler une sortie déjà restaurée sur un autre appareil est refusé (pas de doublon)', async () => {
+  const id = (await call('POST', '/api/items', { produit: 'Lasagnes', categorie_id: 2 }, 'E')).body.id;
+  // Un ajout ultérieur : la restauration ne pourra pas reprendre le même identifiant.
+  await call('POST', '/api/items', { produit: 'Blanquette', categorie_id: 2 }, 'F');
+  await call('POST', `/api/items/${id}/sortie`, { quantite: 'tout' }, 'E');
+  const arch = (await call('GET', '/api/archives')).body.find((a) => a.produit === 'Lasagnes');
+  assert.equal((await call('POST', `/api/archives/${arch.id}/restaurer`, {}, 'F')).status, 200);
+  assert.equal((await call('POST', '/api/undo', undefined, 'E')).status, 409);
+  const total = (await state()).stock.filter((i) => i.produit === 'Lasagnes').reduce((s, i) => s + i.quantite, 0);
+  assert.equal(total, 1);
+  assert.equal(getDb().prepare('SELECT statut FROM archives WHERE id = ?').get(arch.id).statut, 'restauré');
+});
+
+test('Nextcloud : changer l\'adresse ou l\'utilisateur efface le mot de passe enregistré', async () => {
+  const enregistre = async () => (await call('GET', '/api/reglages')).body.nextcloud_mdp_enregistre;
+  await call('PUT', '/api/reglages', { sauvegarde: { nextcloud_url: 'http://nc.local:8080', nextcloud_utilisateur: 'bob', nextcloud_mdp: 'secret1' } });
+  assert.equal(await enregistre(), true);
+  // Mêmes valeurs (barre finale près) : le mot de passe reste.
+  let r = await call('PUT', '/api/reglages', { sauvegarde: { nextcloud_url: 'http://nc.local:8080/', nextcloud_utilisateur: 'bob' } });
+  assert.equal(r.body.mdp_efface, undefined);
+  assert.equal(await enregistre(), true);
+  // Autre adresse sans nouveau mot de passe : effacé.
+  r = await call('PUT', '/api/reglages', { sauvegarde: { nextcloud_url: 'http://autre-serveur.example' } });
+  assert.equal(r.body.mdp_efface, true);
+  assert.equal(await enregistre(), false);
+  // Annuler remet l'adresse ET le mot de passe ensemble.
+  await call('POST', '/api/undo');
+  const g = (await call('GET', '/api/reglages')).body;
+  assert.equal(g.nextcloud_url, 'http://nc.local:8080');
+  assert.equal(g.nextcloud_mdp_enregistre, true);
+  // Autre utilisateur : effacé aussi ; avec un nouveau mot de passe : enregistré.
+  assert.equal((await call('PUT', '/api/reglages', { sauvegarde: { nextcloud_utilisateur: 'alice' } })).body.mdp_efface, true);
+  await call('PUT', '/api/reglages', { sauvegarde: { nextcloud_url: 'http://nc2.local', nextcloud_mdp: 'secret2' } });
+  assert.equal(await enregistre(), true);
+});
+
+test('annuler / rétablir un réglage reprogramme la sauvegarde automatique', async () => {
+  const heure = async () => {
+    const p = (await call('GET', '/api/sauvegardes')).body.prochaine;
+    return new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit' }).format(new Date(p));
+  };
+  await call('PUT', '/api/reglages', { sauvegarde: { sauvegarde_auto: true, nextcloud_actif: false, sauvegarde_frequence: 'jour', sauvegarde_heure: '04:30' } }, 'G');
+  await call('PUT', '/api/reglages', { sauvegarde: { sauvegarde_heure: '05:15' } }, 'G');
+  assert.equal(await heure(), '05:15');
+  assert.equal((await call('POST', '/api/undo', undefined, 'G')).status, 200);
+  assert.equal(await heure(), '04:30');
+  assert.equal((await call('POST', '/api/redo', undefined, 'G')).status, 200);
+  assert.equal(await heure(), '05:15');
+});
+
+test('alerte sauvegarde : vérifiée par destination, délai selon la fréquence', async () => {
+  const ins = (dest, resultat, le = logic.nowParis()) => getDb().prepare(`INSERT INTO journal_sauvegardes
+    (le, declenchement, destination, fichier, resultat, message) VALUES (?, 'automatique', ?, 'x', ?, ?)`)
+    .run(le, dest, resultat, resultat === 'echec' ? 'disque plein' : null);
+  const alerte = async () => (await state()).sauvegarde;
+  await call('PUT', '/api/reglages', { sauvegarde: { sauvegarde_auto: true, local_actif: true, nextcloud_actif: true, sauvegarde_frequence: 'jour' } });
+
+  // Échec local suivi d'un succès Nextcloud : l'échec reste visible.
+  ins('local', 'echec'); ins('nextcloud', 'ok');
+  let s = await alerte();
+  assert.equal(s.alerte, true);
+  assert.match(s.message, /locale : disque plein/);
+  ins('local', 'ok');
+  assert.equal((await alerte()).alerte, false);
+
+  // Dernière réussite il y a 3 jours : alerte en quotidien, pas en hebdomadaire.
+  const ilYa3j = logic.nowParis(new Date(Date.now() - 3 * 86400000));
+  ins('local', 'ok', ilYa3j); ins('nextcloud', 'ok', ilYa3j);
+  s = await alerte();
+  assert.equal(s.alerte, true);
+  assert.match(s.message, /48 h/);
+  await call('PUT', '/api/reglages', { sauvegarde: { sauvegarde_frequence: 'semaine' } });
+  assert.equal((await alerte()).alerte, false);
+  // Il y a 9 jours : alerte aussi en hebdomadaire.
+  const ilYa9j = logic.nowParis(new Date(Date.now() - 9 * 86400000));
+  ins('local', 'ok', ilYa9j);
+  assert.match((await alerte()).message, /8 jours/);
+
+  ins('local', 'ok'); ins('nextcloud', 'ok');
+  await call('PUT', '/api/reglages', { sauvegarde: { nextcloud_actif: false, sauvegarde_frequence: 'jour' } });
+});
+
+test('restauration annulée si l\'état actuel ne peut pas être sauvegardé avant', async () => {
+  const b = (await call('POST', '/api/sauvegardes/maintenant', {})).body;
+  assert.equal(b.local, 'ok');
+  await call('POST', '/api/items', { produit: 'Témoin', categorie_id: 1 });
+  const avant = (await state()).stock.length;
+
+  // Piège : un dossier porte le nom du manifeste que la sauvegarde suivante voudra écrire.
+  const pieges = [];
+  for (const decalage of [0, 60000]) {
+    const st = logic.nowParis(new Date(Date.now() + decalage)).slice(0, 16).replace('T', '_').replace(':', '-');
+    for (const suffixe of ['', '-2', '-3', '-4', '-5']) {
+      const p = path.join(process.env.BACKUP_DIR, `congelo_${st}${suffixe}.json`);
+      if (!fs.existsSync(p)) { fs.mkdirSync(p); pieges.push(p); }
+    }
+  }
+  try {
+    const r = await call('POST', '/api/sauvegardes/restaurer', { source: 'local', fichier: b.fichier });
+    assert.equal(r.status, 500);
+    assert.match(r.body.error, /restauration annulée/);
+    assert.equal((await state()).stock.length, avant);
+    assert.ok(!fs.existsSync(`${getDbPath()}.restore`));
+  } finally {
+    for (const p of pieges) fs.rmSync(p, { recursive: true, force: true });
+  }
 });

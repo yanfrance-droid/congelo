@@ -6,6 +6,30 @@ Statuts : Proposée · Acceptée · Remplacée.
 
 ---
 
+## D-019 — Une seule confirmation : la restauration d'une sauvegarde
+- **Date** : 2026-12-12 · **Statut** : Acceptée · **Précise** : D-004
+- **Contexte** : D-004 interdit les boîtes de confirmation. Restaurer une sauvegarde remplace pourtant toute la base, pour tout le foyer, et ne passe pas par « Annuler ».
+- **Décision** : « Restaurer » une sauvegarde demande une confirmation, et c'est la seule de l'appli. L'état actuel est sauvegardé juste avant ; si cette copie échoue, rien n'est restauré.
+- **Conséquences** : toute autre action reste immédiate, avec « Annuler ».
+
+## D-018 — Zone pouce : commandes en bas, tuiles comprises
+- **Date** : 2026-12-12 · **Statut** : Acceptée · **Précise** : D-008
+- **Contexte** : la règle d'or n° 1 (tout élément interactif dans la moitié basse) était incompatible avec des tuiles d'alerte en haut de l'écran, prévues au départ sur smartphone.
+- **Décision** : sur smartphone, toutes les commandes d'un écran (bandeaux, tuiles, filtres, onglets et boutons d'inventaire, annuler) sont regroupées dans une zone fixe au-dessus de la barre du bas ; le haut ne sert qu'à lire. Le message « Annuler » reste en bas, même panneau ouvert. Cibles de 48 × 48 px minimum. Le PC garde tuiles et bandeaux en haut.
+- **Conséquences** : la zone pouce est un peu plus haute (filtres à 48 px, bandeau éventuel). Des tests de bout en bout vérifient sur 360×800 et 390×844 qu'aucune commande n'est dans la moitié haute, que toutes les cibles font 48 px, que les bandeaux sont dans la zone pouce et que le message ne cache pas les boutons d'un panneau.
+
+## D-017 — Journal d'annulation `journal` à la place de `events`
+- **Date** : 2026-12-12 · **Statut** : Acceptée · **Remplace** : D-009
+- **Contexte** : D-009 prévoyait une table `events` en ajout seul et des vues `stock` / `historique_sorties`. L'implémentation a retenu un modèle plus simple (D-010).
+- **Décision** : la traçabilité permanente est portée par `archives` (jamais supprimée : `sorti`, `restauré`, `annulé`). L'annuler / rétablir s'appuie sur la table technique `journal` (état avant / après de chaque action, colonne `annule` : 0 actif, 1 annulé, 2 abandonné), 50 actions par appareil, avec contrôle de conflit sur `congelateur` et `archives`. Restauration de toute sortie sans limite de durée. Vues : `vue_congelateur`, `vue_archives`, `kpi_sorties_par_mois`.
+- **Conséquences** : `journal` n'est pas une source de KPI et peut évoluer ; toute écriture passe par l'API.
+
+## D-016 — Mot de passe Nextcloud lié à son serveur
+- **Date** : 2026-12-12 · **Statut** : Acceptée · **Précise** : D-013
+- **Contexte** : sans compte, tout appareil du réseau ou du tailnet peut modifier les réglages. En changeant l'adresse Nextcloud puis en touchant « Tester », il pouvait recevoir le mot de passe enregistré.
+- **Décision** : changer l'adresse ou l'utilisateur Nextcloud sans fournir de mot de passe efface le mot de passe enregistré (`mdp_efface: true` dans la réponse, l'appli demande de le ressaisir). Annuler ce changement remet l'adresse et le mot de passe ensemble.
+- **Conséquences** : une touche de plus pour le propriétaire s'il change d'adresse (rare) ; le mot de passe ne sort jamais vers un serveur non choisi avec lui.
+
 ## D-015 — Installation dans /opt/congelo
 - **Date** : 2026-12-12 · **Statut** : Acceptée · **Précise** : D-012
 - **Contexte** : le propriétaire veut les applis installées directement dans `/opt`.
@@ -43,7 +67,7 @@ Statuts : Proposée · Acceptée · Remplacée.
 - **Conséquences** : les KPI (consommation, gaspillage, durée au congélateur) se calculent directement sur `archives` ; une erreur corrigée reste tracée.
 
 ## D-009 — Historique permanent, annuler / rétablir, vues lisibles
-- **Date** : 2026-12-11 · **Statut** : Acceptée · **Remplace** : D-005
+- **Date** : 2026-12-11 · **Statut** : Remplacée par D-017 · **Remplace** : D-005
 - **Contexte** : il faut voir ce qui reste, savoir ce qui est sorti, et pouvoir corriger n'importe quelle erreur.
 - **Décision** : table `events` en ajout seul (jamais modifiée ni supprimée) ; undo / redo sur 50 actions par appareil ; restauration de toute sortie sans limite de durée ; vues SQL `stock` et `historique_sorties` aux colonnes en français.
 - **Conséquences** : la table `movements` disparaît au profit de `events` ; toute écriture passe par l'API.
@@ -72,7 +96,7 @@ Statuts : Proposée · Acceptée · Remplacée.
 - **Conséquences** : table `movements` ; pas de suppression physique avant 7 jours.
 
 ## D-004 — Pas de confirmation, « Annuler » à la place
-- **Date** : 2026-12-11 · **Statut** : Acceptée
+- **Date** : 2026-12-11 · **Statut** : Acceptée · **Précisée par** : D-019
 - **Contexte** : chaque boîte de dialogue ajoute une touche et casse l'usage à une main.
 - **Décision** : actions immédiates + bandeau « Annuler » 5 secondes.
 
@@ -82,13 +106,13 @@ Statuts : Proposée · Acceptée · Remplacée.
 - **Décision** : port hôte 3002, cohérent avec les autres applis perso (3000, 3001). Éviter 8920 (HTTPS Jellyfin).
 
 ## D-002 — Stock partagé via le serveur, sans compte
-- **Date** : 2026-12-11 · **Statut** : Proposée
+- **Date** : 2026-12-11 · **Statut** : Acceptée (accès extérieur tranché par D-011 : Tailscale)
 - **Contexte** : l'appli est utilisée par plusieurs personnes du foyer ; des stocks séparés la rendraient inutile.
 - **Décision** : une base SQLite unique sur le serveur ; tous les téléphones l'interrogent. Pas de compte utilisateur sur le réseau local.
 - **Conséquences** : accès limité au réseau local tant que la question de l'accès extérieur n'est pas tranchée (VPN ou proxy authentifié).
 
 ## D-001 — PWA + Node.js/Fastify + SQLite
-- **Date** : 2026-12-11 · **Statut** : Proposée
+- **Date** : 2026-12-11 · **Statut** : Acceptée (sans service worker, voir D-011)
 - **Contexte** : besoin d'une appli mobile rapide, installable, sans passer par les stores, hébergée à la maison.
 - **Décision** : PWA légère côté front, API Fastify, SQLite dans un volume Docker.
 - **Alternatives écartées** : appli native Flutter/React Native (stores, plus lourd) ; PostgreSQL (surdimensionné pour un foyer).

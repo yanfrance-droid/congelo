@@ -87,11 +87,17 @@ function sameRow(a, b) {
 }
 
 function applyState(target, expected) {
-  // Contrôle de conflit sur le congélateur : la ligne doit être dans l'état attendu.
+  // Contrôle de conflit : le congélateur et les archives doivent être dans l'état attendu.
+  // Sans le contrôle des archives, annuler une sortie déjà restaurée ailleurs doublerait le stock.
+  const conflict = () => new HttpError(409, "Ce produit a été modifié depuis sur un autre appareil : passez par l'historique.");
   for (const [key, row] of Object.entries(expected.congelateur ?? {})) {
-    if (!sameRow(readRow('congelateur', Number(key)), row)) {
-      throw new HttpError(409, "Ce produit a été modifié depuis sur un autre appareil : passez par l'historique.");
-    }
+    if (!sameRow(readRow('congelateur', Number(key)), row)) throw conflict();
+  }
+  for (const [key, row] of Object.entries(expected.archives ?? {})) {
+    const current = readRow('archives', Number(key));
+    // Une archive « absente » attendue peut exister avec le statut « annulé » (jamais supprimée).
+    const ok = row === null ? (current === null || current.statut === 'annulé') : sameRow(current, row);
+    if (!ok) throw conflict();
   }
   for (const [table, rows] of Object.entries(target)) {
     for (const [key, row] of Object.entries(rows)) {
@@ -187,23 +193,34 @@ function inventaireInfo() {
   return { enCours, dernier, rappel, progression };
 }
 
+/** Délai sans sauvegarde réussie au-delà duquel on alerte : 48 h (quotidienne), 8 jours (hebdomadaire). */
+export function delaiAlerteSauvegarde(frequence) {
+  return frequence === 'semaine'
+    ? { ms: 8 * 24 * 3600 * 1000, texte: '8 jours' }
+    : { ms: 48 * 3600 * 1000, texte: '48 h' };
+}
+
 function sauvegardeInfo() {
   const r = getReglages();
-  const last = db().prepare(`SELECT * FROM journal_sauvegardes ORDER BY id DESC LIMIT 1`).get();
-  const lastOk = db().prepare(`SELECT le FROM journal_sauvegardes WHERE resultat = 'ok' ORDER BY id DESC LIMIT 1`).get()?.le ?? null;
-  let alerte = false;
-  let message = null;
-  if (last && last.resultat === 'echec') {
-    alerte = true;
-    message = `Échec de la sauvegarde ${last.destination === 'nextcloud' ? 'Nextcloud' : 'locale'} : ${last.message ?? 'erreur inconnue'}`;
-  } else if (r.sauvegarde_auto === '1') {
-    const ref = lastOk ?? r.installe_le;
-    if (ref && (Date.now() - Date.parse(ref)) > 48 * 3600 * 1000) {
-      alerte = true;
-      message = 'Aucune sauvegarde réussie depuis plus de 48 h.';
+  const lastOk = db().prepare(`SELECT le FROM journal_sauvegardes WHERE resultat = 'ok' AND declenchement != 'restauration' ORDER BY id DESC LIMIT 1`).get()?.le ?? null;
+  // Chaque destination active est vérifiée séparément : un succès Nextcloud ne masque pas un échec local.
+  const destinations = [['local', r.local_actif === '1', 'locale'], ['nextcloud', r.nextcloud_actif === '1', 'Nextcloud']];
+  for (const [dest, actif, nom] of destinations) {
+    if (!actif) continue;
+    const last = db().prepare(`SELECT * FROM journal_sauvegardes WHERE destination = ? AND declenchement != 'restauration'
+      ORDER BY id DESC LIMIT 1`).get(dest);
+    if (last?.resultat === 'echec') {
+      return { alerte: true, message: `Échec de la sauvegarde ${nom} : ${last.message ?? 'erreur inconnue'}`, derniere: lastOk };
     }
   }
-  return { alerte, message, derniere: lastOk };
+  if (r.sauvegarde_auto === '1') {
+    const ref = lastOk ?? r.installe_le;
+    const delai = delaiAlerteSauvegarde(r.sauvegarde_frequence);
+    if (ref && (Date.now() - Date.parse(ref)) > delai.ms) {
+      return { alerte: true, message: `Aucune sauvegarde réussie depuis plus de ${delai.texte}.`, derniere: lastOk };
+    }
+  }
+  return { alerte: false, message: null, derniere: lastOk };
 }
 
 export function state(device, version) {
@@ -483,6 +500,7 @@ function intIn(v, min, max, label) {
 }
 
 export function updateReglages(device, body = {}, { encrypt } = {}) {
+  const avant = getReglages();
   return mutate(device, 'reglage', 'Réglages', (ctx) => {
     if (body.seuil_alerte_jours !== undefined) setReglage(ctx, 'seuil_alerte_jours', intIn(body.seuil_alerte_jours, 1, 180, 'Seuil'));
     if (body.inventaire_rappel_mois !== undefined) setReglage(ctx, 'inventaire_rappel_mois', intIn(body.inventaire_rappel_mois, 0, 12, 'Rappel inventaire'));
@@ -512,7 +530,18 @@ export function updateReglages(device, body = {}, { encrypt } = {}) {
     }
     if (s.nextcloud_utilisateur !== undefined) setReglage(ctx, 'nextcloud_utilisateur', String(s.nextcloud_utilisateur).trim());
     if (s.nextcloud_dossier !== undefined) setReglage(ctx, 'nextcloud_dossier', String(s.nextcloud_dossier).trim().replace(/^\/+|\/+$/g, '') || 'Congelo/Sauvegardes');
-    if (s.nextcloud_mdp) setReglage(ctx, 'nextcloud_mdp_chiffre', encrypt(String(s.nextcloud_mdp)));
+    if (s.nextcloud_mdp) {
+      setReglage(ctx, 'nextcloud_mdp_chiffre', encrypt(String(s.nextcloud_mdp)));
+      return {};
+    }
+    // Adresse ou utilisateur changé sans nouveau mot de passe : on efface celui enregistré,
+    // pour qu'il ne puisse jamais être envoyé à un autre serveur que celui pour lequel il a été saisi.
+    const apres = getReglages();
+    const cibleChangee = apres.nextcloud_url !== avant.nextcloud_url || apres.nextcloud_utilisateur !== avant.nextcloud_utilisateur;
+    if (cibleChangee && avant.nextcloud_mdp_chiffre) {
+      setReglage(ctx, 'nextcloud_mdp_chiffre', '');
+      return { mdp_efface: true };
+    }
     return {};
   });
 }

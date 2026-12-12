@@ -7,9 +7,27 @@ Rubriques : Ajouté · Modifié · Déprécié · Supprimé · Corrigé · Sécu
 
 ## [Non publié]
 
+### Ajouté
+- Tests de bout en bout Playwright (`npm run e2e`) : ajout en 2 touches, balayage et « Annuler », zone pouce, cibles de 48 px, bandeaux, perte de réseau, inventaire (Android, iPhone) ; tableau modifiable, Ctrl+Z / Ctrl+Y, historique et restauration, export CSV (PC).
+- `npm run dev` fonctionne aussi sous Windows (réglages dans `.env.dev`).
+
 ### Modifié
 - Smartphone : zone pouce fixe en bas de l'écran (tuiles, filtres, inventaire, annuler) ; bouton « + » intégré à la barre du bas ; actions principales en bas des panneaux.
 - Dossier d'installation sur le serveur : `/opt/congelo`.
+- Alerte de sauvegarde : chaque destination (locale, Nextcloud) est vérifiée séparément ; en fréquence hebdomadaire, l'alerte « pas de sauvegarde » se déclenche après 8 jours au lieu de 48 h.
+- Smartphone : les bandeaux (inventaire en cours, sauvegarde en échec, rappel d'inventaire) passent du haut de l'écran à la zone pouce ; le message « Annuler » reste en bas même quand un panneau est ouvert.
+- Toutes les cibles tactiles font au moins 48 px (filtres, bouton ↶, boutons des bandeaux et du message, interrupteurs des réglages, restauration dans l'historique).
+- L'appli affiche « Le serveur ne répond pas » au bout de 15 s au lieu d'attendre indéfiniment (3 min pour les sauvegardes).
+
+### Corrigé
+- `update.sh` : en cas de retour à la version précédente, la base d'avant la mise à jour est remise en place (une migration pouvait la rendre illisible pour l'ancienne version).
+- Annuler une sortie déjà restaurée depuis l'historique sur un autre appareil doublait le produit : l'annulation est maintenant refusée.
+- Un échec de la sauvegarde locale était masqué si l'envoi Nextcloud réussissait.
+- Restauration d'une sauvegarde annulée si la copie de l'état actuel échoue (elle continuait sans filet).
+- Annuler / rétablir un changement de réglages de sauvegarde reprogramme bien la sauvegarde automatique.
+
+### Sécurité
+- Changer l'adresse ou l'utilisateur Nextcloud efface le mot de passe enregistré : il ne peut plus être envoyé à un autre serveur.
 
 ## [0.1.0] — 2026-12-12 (première version utilisable)
 

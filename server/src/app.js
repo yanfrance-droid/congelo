@@ -45,8 +45,9 @@ export function buildApp({ logger = true } = {}) {
   app.get('/api/archives', async (req) => svc.archives(req.query));
   app.post('/api/archives/:id/restaurer', async (req) => ({ ok: true, ...svc.restaurer(device(req), req.params.id) }));
 
-  app.post('/api/undo', async (req) => svc.undo(device(req)));
-  app.post('/api/redo', async (req) => svc.redo(device(req)));
+  // Annuler / rétablir peut toucher aux réglages de sauvegarde : on reprogramme à chaque fois.
+  app.post('/api/undo', async (req) => { const r = svc.undo(device(req)); schedule(); return r; });
+  app.post('/api/redo', async (req) => { const r = svc.redo(device(req)); schedule(); return r; });
 
   app.post('/api/inventaire/demarrer', async (req) => ({ ok: true, ...svc.inventaireDemarrer(device(req)) }));
   app.post('/api/inventaire/verifier', async (req) => ({ ok: true, ...svc.inventaireVerifier(device(req), req.body ?? {}) }));

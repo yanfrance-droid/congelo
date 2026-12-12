@@ -228,15 +228,24 @@ export async function restoreBackup({ source, fichier }) {
   }
   const dbPath = getDbPath();
   const candidate = `${dbPath}.restore`;
-  fs.writeFileSync(candidate, zlib.gunzipSync(gz));
-  const check = new Database(candidate);
   try {
-    if (check.pragma('integrity_check', { simple: true }) !== 'ok') throw new HttpError(400, 'Sauvegarde abîmée (intégrité).');
-    migrate(check);
-  } finally {
-    check.close();
+    fs.writeFileSync(candidate, zlib.gunzipSync(gz));
+    const check = new Database(candidate);
+    try {
+      if (check.pragma('integrity_check', { simple: true }) !== 'ok') throw new HttpError(400, 'Sauvegarde abîmée (intégrité).');
+      migrate(check);
+    } finally {
+      check.close();
+    }
+    // Sans copie de l'état actuel, la restauration ne pourrait pas être défaite : on s'arrête.
+    const avant = await runBackup('avant_restauration', { forceLocal: true });
+    if (avant.local !== 'ok') {
+      throw new HttpError(500, `Impossible de sauvegarder l'état actuel (${avant.local}) : restauration annulée, rien n'a changé.`);
+    }
+  } catch (e) {
+    for (const ext of ['', '-wal', '-shm']) fs.rmSync(candidate + ext, { force: true });
+    throw e;
   }
-  await runBackup('avant_restauration', { forceLocal: true });
   closeDb();
   for (const ext of ['-wal', '-shm']) fs.rmSync(dbPath + ext, { force: true });
   fs.renameSync(candidate, dbPath);

@@ -6,6 +6,12 @@ Statuts : Proposée · Acceptée · Remplacée.
 
 ---
 
+## D-024 — Catégories Desserts et Divers
+- **Date** : 2026-12-12 · **Statut** : Acceptée
+- **Contexte** : les glaces et le gruyère râpé n'entraient dans aucune des 4 catégories ; les ranger ailleurs donnait une date limite fausse.
+- **Décision** : migration 003 ajoutant 🍨 Desserts (6 mois) et 🧀 Divers (4 mois, pour tout le reste), avec leurs produits proposés. Durées réglables comme les autres.
+- **Conséquences** : 6 catégories ; panneau d'ajout en 2 lignes de 3 (boutons compacts, ≥ 48 px), vérification en une ligne de 6. Pas de création de catégorie par l'utilisateur pour l'instant (garder la base simple).
+
 ## D-023 — Poids facultatif par paquet ; « Vérifier » au lieu d'« inventaire »
 - **Date** : 2026-12-12 · **Statut** : Acceptée
 - **Contexte** : le foyer congèle souvent un même produit en paquets de tailles différentes (500 g + 200 g) et veut sortir le bon. Par ailleurs, « Commencer l'inventaire » n'était pas compris.

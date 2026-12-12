@@ -427,7 +427,7 @@ test('remise à zéro : confirmation obligatoire, sauvegarde avant, réglages ga
   for (const t of ['congelateur', 'archives', 'journal', 'inventaires']) {
     assert.equal(db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get().n, 0, t);
   }
-  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM categories').get().n, 4);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM categories').get().n, 6);
   assert.equal((await state('R')).reglages.seuil_alerte_jours, 21);
   assert.equal((await state('R')).undo.canUndo, false);
 
@@ -439,7 +439,7 @@ test('remise à zéro : confirmation obligatoire, sauvegarde avant, réglages ga
 
 test('poids par paquet : facultatif, une ligne par poids, suit la sortie et le retour', async () => {
   const db = getDb();
-  assert.equal(db.pragma('user_version', { simple: true }), 2, 'migration 002 appliquée');
+  assert.ok(db.pragma('user_version', { simple: true }) >= 2, 'migration 002 appliquée');
   const nom = 'Viande hachée test';
   const a = await call('POST', '/api/items', { produit: nom, categorie_id: 3, poids_g: 500 }, 'P');
   const b = await call('POST', '/api/items', { produit: nom, categorie_id: 3, poids_g: 200, quantite: 2 }, 'P');
@@ -485,4 +485,16 @@ test('poids par paquet : facultatif, une ligne par poids, suit la sortie et le r
 
 test('produits proposés : les frites sont dans les légumes', async () => {
   assert.ok((await state()).habituels[1].includes('Frites'));
+});
+
+test('catégories Desserts et Divers : glaces et gruyère râpé ont leur place', async () => {
+  const s = await state();
+  const noms = s.categories.map((c) => c.nom);
+  assert.deepEqual(noms.slice(4), ['Desserts', 'Divers']);
+  assert.ok(s.habituels[5].includes('Glace'));
+  assert.ok(s.habituels[6].includes('Gruyère râpé'));
+  const r = await call('POST', '/api/items', { produit: 'Glace vanille', categorie_id: 5 });
+  assert.equal(r.status, 200);
+  const item = (await state()).stock.find((i) => i.id === r.body.id);
+  assert.equal(item.date_limite, logic.dateLimite(logic.todayParis(), 6));
 });

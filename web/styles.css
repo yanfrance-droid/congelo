@@ -80,7 +80,7 @@ button { cursor: pointer; }
 .dock .tile { min-height: 50px; flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; padding: 6px 10px; }
 .dock .tile .n { font-size: 1.4rem; }
 .dock .chips { padding: 0 0 2px; }
-.dock .cat-tabs { margin-bottom: 6px; }
+.dock .cat-tabs { margin-bottom: 6px; grid-template-columns: repeat(6, 1fr); gap: 4px; } /* vérification : une ligne */
 .dock .cat-tab { min-height: 50px; }
 .dock .btn-row .btn { min-height: 48px; }
 .dock .progress { margin: 0 0 6px; height: 6px; }
@@ -198,7 +198,9 @@ button { cursor: pointer; }
 .add-opts .stepper .v { min-width: 0; font-size: .9rem; font-weight: 700; white-space: nowrap; padding: 0 2px; }
 .add-opts .date-pill { margin: 0; flex: 1; min-width: 0; font-size: .8rem; line-height: 1.2; padding: 4px 10px; border-radius: 12px; }
 .sheet .cat-tabs { margin-bottom: 0; }
-.sheet .cat-tab { min-height: 56px; }
+/* 6 catégories : 3 par ligne, icône et nom côte à côte pour rester compact. */
+.sheet .cat-tab { min-height: 48px; flex-direction: row; gap: 6px; font-size: .8rem; padding: 2px 4px; }
+.sheet .cat-tab .e { font-size: 1.2rem; }
 .stepper button:disabled { opacity: .4; }
 .intro { margin: 0 4px 6px; }
 .unit { display: flex; align-items: center; gap: 6px; flex: none; }
@@ -258,7 +260,7 @@ details.advanced > summary::-webkit-details-marker { display: none; }
   position: absolute; top: -6px; right: -6px; background: var(--brand); color: var(--brand-ink);
   border-radius: 999px; font-size: .78rem; padding: 2px 7px; font-weight: 800;
 }
-.cat-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px; }
+.cat-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px; }
 .cat-tab {
   border: 2px solid var(--line); background: var(--surface); border-radius: 12px; min-height: 60px;
   display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: .72rem; font-weight: 600;

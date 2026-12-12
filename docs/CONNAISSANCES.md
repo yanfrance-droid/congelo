@@ -34,6 +34,11 @@ Référence des règles métier. En cas de doute, ce fichier fait foi ; s'il est
 | `plats` | Plats préparés | 🍲 | 3 mois | 2 à 3 mois |
 | `viandes` | Viandes | 🥩 | 6 mois | 4 à 12 mois |
 | `poisson` | Poisson | 🐟 | 4 mois | 3 à 6 mois |
+| `desserts` | Desserts (glaces, sorbets, fruits rouges, gâteaux) | 🍨 | 6 mois | 2 à 12 mois (glace entamée : 1 à 2 mois) |
+| `divers` | Divers (gruyère râpé, beurre, pain, pâte à tarte, herbes…) | 🧀 | 4 mois | 2 à 6 mois |
+
+Desserts et Divers sont ajoutées par la migration 003 (D-024). Divers accueille tout ce qui n'entre dans aucune autre catégorie.
+Dans le panneau d'ajout, les 6 catégories s'affichent en 2 lignes de 3 ; pendant la vérification, en une ligne de 6.
 
 Les durées sont modifiables dans les réglages. Une modification **recalcule** la date limite de toutes les denrées en stock.
 Les fourchettes sont indicatives et à revérifier auprès de sources officielles (ANSES, fabricants).
@@ -105,7 +110,7 @@ Dans l'interface, le mot « inventaire » est remplacé par **« Vérifier »** 
 - Un inventaire commencé **peut être interrompu et repris** plus tard : la progression est conservée.
 
 ### Déroulement, catégorie par catégorie
-L'écran suit l'ordre du congélateur : une catégorie à la fois (🥦 → 🍲 → 🥩 → 🐟), avec une barre de progression « 12 / 31 vérifiés ».
+L'écran suit l'ordre du congélateur : une catégorie à la fois (🥦 → 🍲 → 🥩 → 🐟 → 🍨 → 🧀), avec une barre de progression « 12 / 31 vérifiés ».
 
 Pour chaque produit attendu, **une seule touche** :
 
@@ -206,7 +211,7 @@ CREATE TABLE inventaires (
 
 | Table | Contient | Une ligne = |
 |---|---|---|
-| `categories` | Les 4 catégories et leur durée | une catégorie |
+| `categories` | Les 6 catégories et leur durée | une catégorie |
 | `congelateur` | **Ce qu'il y a dans le congélateur maintenant** | un produit présent |
 | `archives` | **Tout ce qui est sorti, pour toujours** (base des futurs KPI) | une sortie |
 

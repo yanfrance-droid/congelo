@@ -12,6 +12,8 @@ export const HABITUELS_DEFAUT = {
   2: ['Bolognaise', 'Soupe', 'Lasagnes', 'Hachis parmentier', 'Blanquette', 'Chili con carne', 'Gratin', 'Curry'],
   3: ['Steak haché', 'Poulet', 'Saucisses', 'Côtes de porc', 'Rôti', 'Viande hachée', 'Merguez', 'Escalopes'],
   4: ['Saumon', 'Cabillaud', 'Crevettes', 'Colin', 'Poisson pané', 'Moules', 'Lieu noir', 'Thon'],
+  5: ['Glace', 'Sorbet', 'Bûche glacée', 'Fruits rouges', 'Gâteau', 'Crêpes'],
+  6: ['Gruyère râpé', 'Beurre', 'Pain', 'Viennoiseries', 'Pâte à tarte', 'Herbes', 'Glaçons'],
 };
 
 const PK = { congelateur: 'id', archives: 'id', reglages: 'cle', categories: 'id', inventaires: 'id' };

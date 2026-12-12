@@ -8,6 +8,7 @@ Rubriques : Ajouté · Modifié · Déprécié · Supprimé · Corrigé · Sécu
 ## [Non publié]
 
 ### Ajouté
+- Catégories 🍨 Desserts (glaces, sorbets, fruits rouges…, 6 mois) et 🧀 Divers (gruyère râpé, beurre, pain, pâte à tarte…, 4 mois).
 - « Frites » dans les produits proposés de la catégorie Légumes.
 - Poids facultatif d'un paquet à l'ajout (100 g, 200 g, 250 g, 500 g, 1 kg ou autre) : un même produit peut être rangé en paquets de tailles différentes, chacun sur sa ligne (« 2 portions de 500 g »). Le poids suit la sortie dans l'historique et l'export CSV.
 - Historique : bouton « Supprimer » pour effacer une sortie saisie par erreur, sans remettre le produit au congélateur (annulable).

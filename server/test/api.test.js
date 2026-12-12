@@ -40,8 +40,14 @@ test('logique : date limite, statut, texte', () => {
   assert.equal(logic.statut(0), 'bientot');
   assert.equal(logic.statut(30, 30), 'bientot');
   assert.equal(logic.statut(31, 30), 'ok');
-  assert.equal(logic.texteRestant(-5), 'dépassé de 5 j');
-  assert.equal(logic.texteRestant(12), 'reste 12 j');
+  assert.equal(logic.texteRestant(-5), '5 jours de retard');
+  assert.equal(logic.texteRestant(-1), '1 jour de retard');
+  assert.equal(logic.texteRestant(0), "à manger aujourd'hui");
+  assert.equal(logic.texteRestant(12), 'encore 12 jours');
+  assert.equal(logic.texteRestant(95), 'encore 3 mois');
+  assert.equal(logic.portions(1), '1 portion');
+  assert.equal(logic.portions(3), '3 portions');
+  assert.equal(logic.dureeTexte(150), '5 mois');
 });
 
 test('health renvoie la version', async () => {

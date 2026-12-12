@@ -20,7 +20,7 @@ async function addOther(page, name) {
   await expect(sheet(page)).toHaveCount(0);
 }
 
-const row = (page, name) => page.locator('button.row', { has: page.locator('.name', { hasText: name }) });
+const row = (page, name) => page.locator('button.row-main', { has: page.locator('.name', { hasText: name }) });
 
 test('ajout en 2 touches : « + » puis le produit, date du jour', async ({ page }) => {
   await page.getByRole('button', { name: 'Ajouter un produit' }).click(); // touche 1
@@ -29,7 +29,63 @@ test('ajout en 2 touches : « + » puis le produit, date du jour', async ({ page
   await expect(toast(page).getByRole('button', { name: 'Annuler' })).toBeVisible();
   // Le panneau se ferme tout seul : aucune touche de plus n'est nécessaire.
   await expect(sheet(page)).toHaveCount(0, { timeout: 6000 });
-  await expect(row(page, 'Petits pois')).toContainText("congelé le");
+  await expect(row(page, 'Petits pois').first()).toContainText('portion');
+});
+
+test('accueil lisible : résumé, sections par urgence, portions et délai en clair', async ({ page }, info) => {
+  const name = unique(info, 'Lisible');
+  await addOther(page, name);
+  await expect(page.locator('.resume')).toContainText('au congélateur');
+  // Un produit congelé aujourd'hui est rangé dans « Tranquille ».
+  const section = page.locator('.section-title.ok');
+  await expect(section).toContainText('Tranquille');
+  await expect(row(page, name)).toContainText('1 portion');
+  await expect(row(page, name)).toContainText(/encore \d+ (jours|mois)/);
+  // Le bouton « Sortir 1 » est visible sur la ligne : pas besoin de connaître le geste.
+  const li = page.locator('.row-wrap', { has: row(page, name) });
+  await li.getByRole('button', { name: `Sortir 1 portion : ${name}` }).click();
+  await expect(toast(page)).toContainText(`Sorti : 1 × ${name}`);
+  await expect(row(page, name)).toHaveCount(0);
+  await toast(page).getByRole('button', { name: 'Annuler' }).click();
+  await expect(row(page, name)).toHaveCount(1);
+});
+
+test('ajout de plusieurs portions d\'un coup, sans touche de plus pour 1 portion', async ({ page }, info) => {
+  const name = unique(info, 'Lot');
+  await page.getByRole('button', { name: 'Ajouter un produit' }).click();
+  await expect(sheet(page).locator('.stepper .v')).toHaveText('1 portion');
+  await sheet(page).getByRole('button', { name: 'Une portion de plus' }).click();
+  await sheet(page).getByRole('button', { name: 'Une portion de plus' }).click();
+  await expect(sheet(page).locator('.stepper .v')).toHaveText('3 portions');
+  await sheet(page).getByRole('textbox', { name: 'Autre produit' }).fill(name);
+  await sheet(page).getByRole('button', { name: 'Ajouter', exact: true }).click();
+  await expect(toast(page)).toContainText(`Ajouté : 3 × ${name}`);
+  // Après l'ajout, le compteur revient à 1.
+  await expect(sheet(page).locator('.stepper .v')).toHaveText('1 portion');
+  await sheet(page).getByRole('button', { name: 'Terminé' }).click();
+  await expect(row(page, name)).toContainText('3 portions');
+});
+
+test('fiche produit : 4 actions claires, sans doublon', async ({ page }, info) => {
+  const name = unique(info, 'Fiche');
+  await addOther(page, name);
+  await row(page, name).click();
+  const actions = sheet(page).locator('.actions-col button');
+  await expect(actions).toHaveText([/Sortir du congélateur/, /Garder 1 mois de plus/, /Jeter/]);
+  await expect(sheet(page)).toContainText('à manger avant le');
+  await sheet(page).getByRole('button', { name: /Garder 1 mois de plus/ }).click();
+  await expect(toast(page)).toContainText(`${name} : gardé 1 mois de plus`);
+  await expect(sheet(page)).toContainText('déjà gardé 1 mois de plus');
+});
+
+test('smartphone : pas de bouton réservé au PC (impression, export)', async ({ page }) => {
+  await page.locator('.bottom-nav').getByRole('button', { name: 'Inventaire' }).click();
+  await expect(page.getByRole('heading', { name: 'Contenu par catégorie' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Imprimer/ })).toBeHidden();
+  await expect(page.getByRole('link', { name: /Export CSV/ })).toBeHidden();
+  await page.locator('.bottom-nav').getByRole('button', { name: 'Réglages' }).click();
+  await expect(page.getByRole('heading', { name: 'Conservation' })).toBeVisible();
+  await expect(page.getByRole('link', { name: /CSV/ })).toBeHidden();
 });
 
 const CONTROLS = 'button:visible, a:visible, input:visible, select:visible, summary:visible';
@@ -115,6 +171,8 @@ test('panneau ouvert : le message « Annuler » reste en bas sans cacher les bou
   await expect(toast(page)).toContainText('Ajouté : Carottes');
   const t = await toast(page).boundingBox();
   expect(t.y + t.height / 2).toBeGreaterThan(height / 2);
+  // Avec beaucoup de produits habituels, le panneau défile : « Terminé » doit rester atteignable au-dessus du message.
+  await sheet(page).evaluate((el) => { el.scrollTop = el.scrollHeight; });
   const done = await sheet(page).getByRole('button', { name: 'Terminé' }).boundingBox();
   expect(done.y + done.height, 'le message ne recouvre pas « Terminé »').toBeLessThanOrEqual(t.y);
   await sheet(page).getByRole('button', { name: 'Terminé' }).click();
@@ -195,5 +253,6 @@ test('date précise : le choix reste ouvert jusqu\'à « Utiliser »', async ({ 
   await sheet(page).getByRole('button', { name: 'Ajouter', exact: true }).click();
   await expect(toast(page)).toContainText(`Ajouté : ${name}`);
   await sheet(page).getByRole('button', { name: 'Terminé' }).click();
-  await expect(row(page, name)).toContainText('congelé le 15 mars 2026');
+  await row(page, name).click();
+  await expect(sheet(page)).toContainText('Congelé le 15 mars 2026');
 });

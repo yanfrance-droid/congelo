@@ -12,6 +12,11 @@ Rubriques : Ajouté · Modifié · Déprécié · Supprimé · Corrigé · Sécu
 - `npm run dev` fonctionne aussi sous Windows (réglages dans `.env.dev`).
 
 ### Modifié
+- Refonte de lisibilité (smartphone) : l'accueil commence par un résumé (« 3 produits à manger vite ») et range le stock en sections « À manger vite / Bientôt / Tranquille » ; chaque ligne affiche le nombre de portions et le délai en clair (« encore 12 jours », « 5 jours de retard ») avec un bouton « Sortir 1 » visible. Les tuiles du bas disparaissent.
+- Ajout : la catégorie s'affiche en premier, et un compteur permet d'ajouter plusieurs portions d'un coup (1 par défaut, toujours 2 touches).
+- Fiche produit : actions sans doublon (« Sortir 1 portion », « Tout sortir », « Garder 1 mois de plus », « Tout jeter ») ; la quantité se corrige dans « Corriger une erreur ».
+- Mots plus simples partout : « Garder 1 mois de plus » au lieu de « +1 mois », « Remettre » dans l'historique, « Absent à l'inventaire », boutons d'inventaire « Il y est / −1 / +1 / Absent ».
+- Réglages : « Conservation » (durées par catégorie, en mois) en premier ; les sauvegardes sont repliées dans une partie « avancé », qui s'ouvre d'elle-même en cas d'échec.
 - Smartphone : zone pouce fixe en bas de l'écran (tuiles, filtres, inventaire, annuler) ; bouton « + » intégré à la barre du bas ; actions principales en bas des panneaux.
 - Dossier d'installation sur le serveur : `/opt/congelo`.
 - Alerte de sauvegarde : chaque destination (locale, Nextcloud) est vérifiée séparément ; en fréquence hebdomadaire, l'alerte « pas de sauvegarde » se déclenche après 8 jours au lieu de 48 h.
@@ -20,6 +25,7 @@ Rubriques : Ajouté · Modifié · Déprécié · Supprimé · Corrigé · Sécu
 - L'appli affiche « Le serveur ne répond pas » au bout de 15 s au lieu d'attendre indéfiniment (3 min pour les sauvegardes).
 
 ### Corrigé
+- Smartphone : les boutons réservés au PC (« Imprimer la feuille d'inventaire », « Export CSV ») apparaissaient dans l'écran Inventaire.
 - Smartphone : choisir un mois ou une date précise de congélation était impossible (le panneau se fermait dès l'ouverture du calendrier, surtout sur iPhone). Le choix se valide maintenant avec « Utiliser : <date> ».
 - `update.sh` : en cas de retour à la version précédente, la base d'avant la mise à jour est remise en place (une migration pouvait la rendre illisible pour l'ancienne version).
 - Annuler une sortie déjà restaurée depuis l'historique sur un autre appareil doublait le produit : l'annulation est maintenant refusée.

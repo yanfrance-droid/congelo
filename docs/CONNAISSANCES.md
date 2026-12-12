@@ -19,7 +19,7 @@ Référence des règles métier. En cas de doute, ce fichier fait foi ; s'il est
 
 ## 1 bis. Plateformes
 
-**Zone pouce (smartphone)** : toutes les commandes d'un écran sont regroupées dans une zone fixe juste au-dessus de la barre du bas (bandeaux d'information, tuiles d'alerte, filtres, onglets et boutons d'inventaire, annuler). Le haut de l'écran ne sert qu'à lire. Dans les panneaux, les actions principales sont en bas, les corrections repliées en haut. Le message « Ajouté · Annuler » s'affiche toujours en bas ; quand un panneau est ouvert, le panneau remonte le temps du message pour ne rien cacher. Toute cible fait au moins 48 × 48 px.
+**Zone pouce (smartphone)** : toutes les commandes d'un écran sont regroupées dans une zone fixe juste au-dessus de la barre du bas (bandeaux d'information, filtres, onglets et boutons d'inventaire, annuler). Le haut de l'écran ne sert qu'à lire ; seules les lignes du stock, qui défilent, portent leur propre bouton « Sortir 1 ». Dans les panneaux, les actions principales sont en bas, les corrections repliées en haut. Le message « Ajouté · Annuler » s'affiche toujours en bas ; quand un panneau est ouvert, le panneau remonte le temps du message pour ne rien cacher. Toute cible fait au moins 48 × 48 px.
 
 
 - **Smartphone (Android, iPhone)** : plateforme prioritaire, conçue et optimisée pour le pouce.
@@ -38,39 +38,49 @@ Référence des règles métier. En cas de doute, ce fichier fait foi ; s'il est
 Les durées sont modifiables dans les réglages. Une modification **recalcule** la date limite de toutes les denrées en stock.
 Les fourchettes sont indicatives et à revérifier auprès de sources officielles (ANSES, fabricants).
 
-## 3. Statut d'alerte (tuiles du tableau de bord)
+## 3. Statut d'alerte
 
 Calcul : `joursRestants = dateLimite - aujourdhui` (en jours).
 
-| Statut | Couleur | Condition |
-|---|---|---|
-| `depasse` | Rouge | `joursRestants < 0` |
-| `bientot` | Orange | `0 ≤ joursRestants ≤ seuil` (seuil par défaut : 30 jours) |
-| `ok` | Vert | `joursRestants > seuil` |
+| Statut | Nom affiché | Couleur | Condition |
+|---|---|---|---|
+| `depasse` | À manger vite | Rouge | `joursRestants < 0` |
+| `bientot` | Bientôt | Orange | `0 ≤ joursRestants ≤ seuil` (seuil par défaut : 30 jours) |
+| `ok` | Tranquille | Vert | `joursRestants > seuil` |
 
-- Trois tuiles en haut de l'écran : Dépassé, Bientôt, OK, avec le nombre de denrées.
-- La tuile Dépassé est masquée quand elle vaut 0.
-- Une touche sur une tuile filtre la liste ; une seconde touche retire le filtre.
-- Chaque ligne affiche « reste N j » ou « dépassé de N j ».
-- Liste triée par date limite croissante (le plus urgent en haut).
+**Accueil smartphone (D-020)** :
+- En haut, une phrase de résumé à lire : « 3 produits à manger vite » (ou « à manger bientôt », ou « Rien ne presse »), puis le total « 12 produits · 27 portions au congélateur ».
+- La liste est découpée en trois sections dans cet ordre : À manger vite, Bientôt, Tranquille ; une section vide n'est pas affichée. Dans chaque section, tri par date limite croissante.
+- Chaque ligne : nom, **nombre de portions en toutes lettres** (« 1 portion », « 3 portions ») et délai en mots simples : « 5 jours de retard », « à manger aujourd'hui », « encore 12 jours », « encore 3 mois ». Un bouton « Sortir 1 » est visible sur la ligne ; le balayage vers la gauche fait la même chose.
+- Ces textes viennent de fonctions pures partagées (`web/logic.js` : `texteRestant`, `portions`, `STATUTS`), testées unitairement.
+- Sur PC, les trois statuts restent des tuiles cliquables qui filtrent le tableau.
 
-### Actions au terme du délai (tuiles Dépassé et Bientôt)
+### Actions au terme du délai
 
-Une touche sur la tuile Dépassé ou Bientôt ouvre la liste filtrée. Chaque ligne propose **3 gros boutons, une seule touche, aucune saisie** :
+Le bouton « Tout traiter » de la section À manger vite (PC : une touche sur une tuile) ouvre la liste des produits concernés. Chaque ligne propose **3 gros boutons, une seule touche, aucune saisie** :
 
 | Bouton | Effet | Archivé comme |
 |---|---|---|
-| ✔ Consommé | Sort le produit (toute la quantité restante) | `motif = 'consommé'` |
+| ✔ Sorti | Sort le produit (toute la quantité restante) | `motif = 'consommé'` |
+| ⏳ Garder 1 mois | Repousse la date limite d'un mois ; un 2e appui ajoute un mois de plus | rien : le produit reste au congélateur |
 | 🗑 Jeté | Sort le produit (toute la quantité restante) | `motif = 'jeté'` (KPI gaspillage) |
-| ⏳ +1 mois | Repousse la date limite d'un mois ; un 2e appui ajoute un mois de plus | rien : le produit reste au congélateur |
 
-- **Tout traiter** (tuile Dépassé uniquement) : un bouton en bas de la liste applique « Consommé » ou « Jeté » à tous les produits affichés, en une touche.
-- Toutes ces actions passent par le bandeau « Annuler » et l'historique, comme les autres.
-- Le balayage habituel reste disponible partout (= Consommé, une unité).
-- « Jeté » n'est proposé **que** dans ces listes d'alerte : ailleurs, une sortie est toujours « consommé », sans question.
+- **Les N d'un coup** (À manger vite uniquement) : « Tout sorti » ou « Tout jeté » pour tous les produits affichés, en une touche.
+- Toutes ces actions passent par le message « Annuler » et l'historique, comme les autres.
+- Le balayage et le bouton « Sortir 1 » restent disponibles partout (= sorti, une portion).
 - Un produit prolongé affiche un petit ⏳ sur sa ligne, pour ne pas oublier qu'il a déjà été repoussé.
 
-**Pourquoi « +1 mois » est légitime** : à −18 °C, un aliment reste sain ; la durée préconisée concerne surtout la qualité (goût, texture, brûlures de congélation). La décision reste au foyer.
+### Fiche d'un produit
+Une touche sur une ligne ouvre la fiche : portions, « à manger avant le … », délai, date de congélation et catégorie. Puis des actions sans doublon :
+- plusieurs portions : « Sortir 1 portion », « Tout sortir (N portions) », « Garder 1 mois de plus », « Tout jeter (N portions) » ;
+- une seule portion : « Sortir du congélateur », « Garder 1 mois de plus », « Jeter ».
+
+Corriger une erreur (nom, catégorie, date de congélation, nombre de portions) se fait dans « Corriger une erreur », replié. Une correction n'est pas une sortie : rien n'est archivé.
+
+### Mots affichés pour les motifs d'archive
+`consommé` → « Sorti » · `jeté` → « Jeté » · `écart inventaire` → « Absent à l'inventaire ». Les valeurs en base ne changent pas.
+
+**Pourquoi « Garder 1 mois de plus » est légitime** : à −18 °C, un aliment reste sain ; la durée préconisée concerne surtout la qualité (goût, texture, brûlures de congélation). La décision reste au foyer.
 
 ## 4. Dates de congélation
 
@@ -99,8 +109,8 @@ Pour chaque produit attendu, **une seule touche** :
 
 | Bouton | Signification | Effet |
 |---|---|---|
-| ✔ Présent | La quantité est juste | Marqué vérifié |
-| − / + | La quantité a changé | Quantité corrigée, puis vérifié |
+| ✔ Il y est | La quantité est juste | Marqué vérifié |
+| −1 / +1 | Le nombre de portions a changé | Quantité corrigée, puis vérifié |
 | ✗ Absent | Le produit n'est plus là | Sorti et archivé avec `motif = 'écart inventaire'` |
 
 - **« Tout est bon »** en bas de chaque catégorie : marque tous les produits restants de la catégorie comme présents, en une touche.
@@ -138,7 +148,9 @@ CREATE TABLE inventaires (
 
 ## 5. Ajout
 
-- Parcours : « + » → touche sur un produit habituel = ajout immédiat (quantité 1, date active).
+- Parcours : « + » → touche sur un produit habituel = ajout immédiat (1 portion, date active). Toujours 2 touches.
+- Le panneau se lit de haut en bas : « 1. Catégorie » (4 gros boutons), puis le nombre de portions et la date de congélation sur une ligne, puis « 2. Touchez le produit pour l'ajouter ».
+- Compteur de portions **facultatif** (− / +, 1 par défaut, 99 au plus) : pour ranger 4 portions d'un coup, « + » trois fois puis le produit. Après chaque ajout, il revient à 1.
 - Toucher plusieurs fois le même produit dans le panneau incrémente la quantité de la même saisie.
 - « Autre… » : un seul champ texte, le produit devient ensuite un produit habituel de sa catégorie.
 - Les produits habituels sont triés par fréquence d'utilisation.
@@ -147,7 +159,7 @@ CREATE TABLE inventaires (
 ## 6. Sortie, historique et droit à l'erreur
 
 ### Sortie
-- Smartphone : balayage d'une ligne = sortie d'une unité. PC : bouton « Sortir » sur la ligne.
+- Smartphone : bouton « Sortir 1 » sur la ligne, ou balayage de la ligne vers la gauche = sortie d'une portion. PC : bouton « Sortir 1 » sur la ligne.
 - Si la quantité tombe à 0, la denrée quitte la table `congelateur` ; chaque sortie est archivée dans `archives`, pour toujours.
 - Pas de confirmation : l'annulation est toujours possible.
 
@@ -165,8 +177,8 @@ CREATE TABLE inventaires (
 - Si la denrée a été modifiée depuis par un autre appareil, l'annulation est refusée avec un message clair ; on passe alors par l'historique. Même chose si la sortie a entre-temps été restaurée depuis l'historique sur un autre appareil (sinon le produit compterait deux fois).
 - Annuler ou rétablir un changement de réglages de sauvegarde reprogramme aussitôt la sauvegarde automatique.
 
-### Restaurer depuis l'historique
-- Sur n'importe quelle sortie de l'historique, sans limite de durée : « Restaurer ».
+### Remettre depuis l'historique
+- Sur n'importe quelle sortie de l'historique, sans limite de durée : « Remettre » (remet le produit au congélateur ; le mot « Restaurer » est réservé aux sauvegardes).
 - La denrée revient avec sa **date de congélation d'origine** et la quantité sortie.
 - L'archive n'est pas supprimée : elle passe en statut « restauré » (exclue des KPI). La restauration peut elle-même être annulée.
 

@@ -6,6 +6,12 @@ Statuts : Proposée · Acceptée · Remplacée.
 
 ---
 
+## D-020 — Accueil lisible : résumé et sections au lieu des tuiles (smartphone)
+- **Date** : 2026-12-12 · **Statut** : Acceptée · **Précise** : D-018
+- **Contexte** : retour du foyer : « on ne comprend rien ». Le nombre à droite des lignes n'avait pas d'étiquette, les délais étaient abrégés (« dépassé de 31 j »), la ligne montrait la date de congélation au lieu du délai, les tuiles « Dépassé / Bientôt / OK » en bas ne ressemblaient pas à des boutons, le geste de sortie devait être expliqué par une phrase, et la fiche produit proposait 6 boutons dont deux identiques (« − » et « Sortir 1 »).
+- **Décision** : sur smartphone, l'accueil commence par une phrase de résumé (lecture seule), puis la liste en trois sections « À manger vite / Bientôt / Tranquille » ; chaque ligne affiche les portions en toutes lettres, le délai en mots simples et un bouton « Sortir 1 » visible (le balayage reste). Les tuiles disparaissent du smartphone (gardées sur PC). L'ajout montre la catégorie en premier et un compteur de portions facultatif. La fiche produit n'a plus que des actions distinctes ; la quantité se corrige dans « Corriger une erreur ». Vocabulaire simple partout (« Garder 1 mois de plus », « Remettre », « Absent à l'inventaire »). Réglages : « Conservation » en premier, « Sauvegardes » replié.
+- **Conséquences** : les boutons « Sortir 1 » et « Tout traiter » sont dans la liste qui défile, comme les lignes elles-mêmes l'étaient déjà ; le reste des commandes reste dans la zone pouce (D-018). Le panneau d'ajout peut défiler sur un petit écran quand il y a 12 produits habituels. Les textes viennent de fonctions pures partagées, testées. Valeurs en base inchangées.
+
 ## D-019 — Une seule confirmation : la restauration d'une sauvegarde
 - **Date** : 2026-12-12 · **Statut** : Acceptée · **Précise** : D-004
 - **Contexte** : D-004 interdit les boîtes de confirmation. Restaurer une sauvegarde remplace pourtant toute la base, pour tout le foyer, et ne passe pas par « Annuler ».
@@ -13,7 +19,7 @@ Statuts : Proposée · Acceptée · Remplacée.
 - **Conséquences** : toute autre action reste immédiate, avec « Annuler ».
 
 ## D-018 — Zone pouce : commandes en bas, tuiles comprises
-- **Date** : 2026-12-12 · **Statut** : Acceptée · **Précise** : D-008
+- **Date** : 2026-12-12 · **Statut** : Acceptée, précisée par D-020 (plus de tuiles sur smartphone) · **Précise** : D-008
 - **Contexte** : la règle d'or n° 1 (tout élément interactif dans la moitié basse) était incompatible avec des tuiles d'alerte en haut de l'écran, prévues au départ sur smartphone.
 - **Décision** : sur smartphone, toutes les commandes d'un écran (bandeaux, tuiles, filtres, onglets et boutons d'inventaire, annuler) sont regroupées dans une zone fixe au-dessus de la barre du bas ; le haut ne sert qu'à lire. Le message « Annuler » reste en bas, même panneau ouvert. Cibles de 48 × 48 px minimum. Le PC garde tuiles et bandeaux en haut.
 - **Conséquences** : la zone pouce est un peu plus haute (filtres à 48 px, bandeau éventuel). Des tests de bout en bout vérifient sur 360×800 et 390×844 qu'aucune commande n'est dans la moitié haute, que toutes les cibles font 48 px, que les bandeaux sont dans la zone pouce et que le message ne cache pas les boutons d'un panneau.

@@ -4,12 +4,12 @@ Gestion du congélateur familial, au pouce. Ajouter en 2 touches, sortir en 1 ge
 
 ## Fonctionnalités (v0.1)
 
-- Ajout rapide « + » → produit habituel, date du jour par défaut.
+- Ajout rapide « + » → produit habituel, date du jour par défaut ; plusieurs portions d'un coup si besoin.
 - Inventaire complet guidé, catégorie par catégorie (Présent / − + / Absent / Oublié), reprise possible, résumé des écarts.
 - Vue inventaire organisée par catégorie et feuille imprimable sur PC.
 - Saisie de l'existant avec une autre date de congélation.
-- Tuiles d'alerte Dépassé / Bientôt / OK, calculées selon la durée préconisée de chaque catégorie.
-- Sortie par balayage, annuler / rétablir (undo / redo) sur toutes les actions.
+- Accueil clair : « 3 produits à manger vite », puis le stock en sections À manger vite / Bientôt / Tranquille, calculées selon la durée de conservation de chaque catégorie.
+- Sortie par le bouton « Sortir 1 » ou par balayage, annuler / rétablir (undo / redo) sur toutes les actions.
 - Historique permanent des sorties, avec restauration à la date d'origine.
 - Stock partagé entre tous les appareils du foyer.
 - Optimisée pour smartphone (Android, iPhone), au pouce ; toutes les fonctions aussi sur PC, en mise en page large.

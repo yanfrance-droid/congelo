@@ -33,7 +33,7 @@ La cible réelle : un foyer où personne ne prendra le temps de remplir un formu
 |---|---|---|
 | Détection | Écran < 1024 px (pas de mise en page tablette à part) | Écran ≥ 1024 px |
 | Ajout, sortie, modification, inventaire, réglages | Oui, au pouce | Oui, souris et clavier |
-| Tuiles d'alerte | En bas, dans la zone pouce (D-018) | En grand, en haut |
+| Alertes | Résumé en haut + sections « À manger vite / Bientôt / Tranquille » (D-020) | Tuiles en grand, en haut |
 | Stock | Une colonne, triée par urgence | Tableau : recherche, tri par colonne, regroupement par catégorie, modification directe dans les cellules |
 | Historique des sorties | Onglet « Historique » | Tableau complet avec filtres par date et catégorie |
 | Annuler / Rétablir | Boutons ↶ ↷ dans la barre du bas | Boutons ↶ ↷ + Ctrl+Z / Ctrl+Y |

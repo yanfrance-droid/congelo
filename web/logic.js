@@ -31,12 +31,31 @@ export function enrichir(item, dureeMois, today, seuil) {
   return { ...item, date_limite: limite, jours_restants: jours, statut: statut(jours, seuil) };
 }
 
-/** Texte court affiché sur une ligne : « reste 12 j », « dépassé de 5 j ». */
-export function texteRestant(jours) {
-  if (jours < 0) return `dépassé de ${-jours} j`;
-  if (jours === 0) return "aujourd'hui";
-  if (jours < 60) return `reste ${jours} j`;
-  return `reste ${Math.round(jours / 30)} mois`;
+/** « 1 portion », « 3 portions ». */
+export function portions(n) {
+  return `${n} portion${n > 1 ? 's' : ''}`;
+}
+
+const jours = (n) => `${n} jour${n > 1 ? 's' : ''}`;
+
+/** Texte court en mots simples : « 5 jours de retard », « à manger aujourd'hui », « encore 12 jours », « encore 3 mois ». */
+export function texteRestant(j) {
+  if (j < 0) return `${jours(-j)} de retard`;
+  if (j === 0) return "à manger aujourd'hui";
+  if (j < 60) return `encore ${jours(j)}`;
+  return `encore ${Math.round(j / 30)} mois`;
+}
+
+/** Noms des 3 statuts, tels qu'affichés. */
+export const STATUTS = {
+  depasse: 'À manger vite',
+  bientot: 'Bientôt',
+  ok: 'Tranquille',
+};
+
+/** Durée passée au congélateur : « 12 jours », « 5 mois ». */
+export function dureeTexte(j) {
+  return j < 60 ? jours(j) : `${Math.round(j / 30)} mois`;
 }
 
 /** Date du jour à Paris, AAAA-MM-JJ. */

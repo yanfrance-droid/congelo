@@ -53,7 +53,7 @@ test('recherche, sortie, historique et restauration avec la date d\'origine', as
   await page.locator('.sidebar').getByRole('button', { name: 'Historique' }).click();
   const line = page.locator('table.data tr', { hasText: name });
   await expect(line).toHaveCount(1);
-  await line.getByRole('button', { name: 'Restaurer' }).click();
+  await line.getByRole('button', { name: 'Remettre' }).click();
   await expect(toast(page)).toContainText("Remis au congélateur avec sa date d'origine");
   await expect(page.locator('table.data tr', { hasText: name })).toHaveCount(0);
 

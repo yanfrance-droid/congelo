@@ -1,5 +1,5 @@
 // Congélo — interface (smartphone d'abord, PC ensuite). Aucune dépendance.
-import { texteRestant, todayParis, addMonths } from './logic.js';
+import { texteRestant, todayParis, addMonths, portions, STATUTS, dureeTexte } from './logic.js';
 
 // ---------- Utilitaires ----------
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -229,9 +229,9 @@ function tilesHtml() {
   const t = S.tuiles;
   const tile = (k, label) => `<button class="tile ${k}" data-tile="${k}" aria-pressed="${ui.tile === k}"><span class="n">${t[k]}</span><span class="l">${label}</span></button>`;
   return `<div class="tiles">
-    ${t.depasse ? tile('depasse', 'Dépassé') : '<div class="tile ok" style="opacity:.6"><span class="n">0</span><span class="l">Dépassé</span></div>'}
-    ${tile('bientot', 'Bientôt')}
-    ${tile('ok', 'OK')}
+    ${t.depasse ? tile('depasse', STATUTS.depasse) : `<div class="tile ok" style="opacity:.6"><span class="n">0</span><span class="l">${STATUTS.depasse}</span></div>`}
+    ${tile('bientot', STATUTS.bientot)}
+    ${tile('ok', STATUTS.ok)}
   </div>`;
 }
 
@@ -242,16 +242,36 @@ function catChips(current, attr) {
   </div>`;
 }
 
+// Une ligne du stock (smartphone) : nom, portions, délai en mots simples, et un bouton « Sortir 1 » visible.
+// Glisser la ligne vers la gauche fait la même chose que le bouton.
 function rowHtml(i) {
   const c = catById(i.categorie_id);
   return `<li class="row-wrap"><div class="swipe-hint">Sortir 1 →</div>
-    <button class="row" data-item="${i.id}">
-      <span class="cat" aria-hidden="true">${c.icone}</span>
-      <span class="main"><span class="name">${esc(i.produit)}${i.prolongation_mois ? ' ⏳' : ''}</span>
-        <span class="sub">congelé le ${fmtDate(i.congele_le)}</span></span>
-      <span class="rest ${i.statut}">${texteRestant(i.jours_restants)}</span>
-      <span class="qty" aria-label="quantité">${i.quantite}</span>
-    </button></li>`;
+    <div class="row stock-row" data-swipe="${i.id}">
+      <button class="row-main" data-item="${i.id}" aria-label="${esc(i.produit)}, ${portions(i.quantite)}, ${texteRestant(i.jours_restants)} : ouvrir la fiche">
+        <span class="cat" aria-hidden="true">${c.icone}</span>
+        <span class="main"><span class="name">${esc(i.produit)}${i.prolongation_mois ? ' <span title="déjà gardé plus longtemps">⏳</span>' : ''}</span>
+          <span class="sub"><b>${portions(i.quantite)}</b> · <span class="when ${i.statut}">${texteRestant(i.jours_restants)}</span></span></span>
+      </button>
+      <button class="row-out" data-out="${i.id}" aria-label="Sortir 1 portion : ${esc(i.produit)}">Sortir 1</button>
+    </div></li>`;
+}
+
+const SOUS_TITRES = {
+  depasse: () => 'date dépassée',
+  bientot: () => `moins de ${S.reglages.seuil_alerte_jours} jours`,
+  ok: () => 'rien ne presse',
+};
+
+/** Phrase de résumé en haut de l'accueil (lecture seule). */
+function resumeHtml() {
+  const t = S.tuiles;
+  const total = S.stock.reduce((n, i) => n + i.quantite, 0);
+  const prod = (n) => `${n} produit${n > 1 ? 's' : ''}`;
+  const phrase = t.depasse ? `<span class="dot depasse"></span>${prod(t.depasse)} à manger vite`
+    : t.bientot ? `<span class="dot bientot"></span>${prod(t.bientot)} à manger bientôt`
+      : '<span class="dot ok"></span>Rien ne presse';
+  return `<div class="resume"><p class="resume-main">${phrase}</p><p class="muted small">${prod(S.stock.length)} · ${portions(total)} au congélateur</p></div>`;
 }
 
 function viewStock() {
@@ -260,15 +280,23 @@ function viewStock() {
   if (isDesk()) return viewStockDesk(items);
   let list;
   if (!S.stock.length) {
-    list = `<div class="empty"><div class="big">🧊</div><p>Le congélateur est vide.<br>Touchez <b>＋</b> pour ajouter un produit.</p></div>`;
+    list = `<div class="empty"><div class="big">🧊</div><p>Le congélateur est vide.<br>Touchez <b>＋</b> en bas pour ajouter un produit.</p></div>`;
   } else if (!items.length) {
-    list = `<div class="empty"><p>Aucun produit pour ce filtre.</p></div>`;
+    list = `<div class="empty"><p>Rien dans cette catégorie.</p></div>`;
   } else {
-    list = `<p class="muted small" style="text-align:center;margin:0 0 8px">Glissez une ligne vers la gauche pour sortir 1 portion · touchez-la pour plus d'options</p>
-      <ul class="list">${items.map(rowHtml).join('')}</ul>`;
+    // Trois sections, de la plus urgente à la moins urgente.
+    const sections = ['depasse', 'bientot', 'ok'].map((k) => {
+      const its = items.filter((i) => i.statut === k);
+      if (!its.length) return '';
+      const traiter = k === 'depasse' && its.length > 1
+        ? `<button class="section-action" data-tile="depasse">Tout traiter</button>` : '';
+      return `<li class="section-title ${k}"><span><b>${STATUTS[k]}</b> <span class="muted">· ${SOUS_TITRES[k]()}</span></span>${traiter}</li>
+        ${its.map(rowHtml).join('')}`;
+    }).join('');
+    list = `<ul class="list">${sections}</ul>`;
   }
-  v.innerHTML = `<div class="list-bottom">${list}</div>`;
-  setDock(tilesHtml() + catChips(ui.cat, 'cat').replace('<button class="chip"', `${undoChip()}<button class="chip"`));
+  v.innerHTML = `<div class="list-bottom">${S.stock.length ? resumeHtml() : ''}${list}</div>`;
+  setDock(catChips(ui.cat, 'cat').replace('<button class="chip"', `${undoChip()}<button class="chip"`));
   bindSwipes(v);
 }
 
@@ -308,7 +336,7 @@ function viewStockDesk(items) {
 
 // Balayage vers la gauche = sortir 1 unité.
 function bindSwipes(root) {
-  root.querySelectorAll('.row[data-item]').forEach((row) => {
+  root.querySelectorAll('.row[data-swipe]').forEach((row) => {
     let x0 = null;
     let y0 = null;
     let dx = 0;
@@ -323,7 +351,7 @@ function bindSwipes(root) {
     const end = () => {
       if (x0 === null) return;
       row.style.transition = '';
-      const id = Number(row.dataset.item);
+      const id = Number(row.dataset.swipe);
       if (moved && dx < -90) {
         row.style.transform = 'translateX(-100%)';
         const item = S.stock.find((i) => i.id === id);
@@ -340,29 +368,44 @@ function bindSwipes(root) {
 }
 
 // ---------- Panneau d'ajout ----------
+// Ajout : 1. catégorie (en haut, bien visible), 2. le produit. Une touche sur un produit l'ajoute.
+// Le nombre de portions (1 par défaut) et la date (aujourd'hui par défaut) se changent juste au-dessus des produits.
 function openAdd({ inventaire = false } = {}) {
   let cat = ui.cat || S.categories[0].id;
+  let qty = 1;
   const counts = {};
   let closeTimer;
 
   const dateLabel = () => (ui.addDate ? `📅 Congelé le ${fmtDate(ui.addDate)} · changer` : "📅 Congelé aujourd'hui · changer");
   const html = () => `
     <h2>${inventaire ? 'Ajouter un produit oublié' : 'Ajouter au congélateur'}</h2>
-    <button class="date-pill ${ui.addDate ? 'other' : ''}" data-a="date">${dateLabel()}</button>
-    <form class="other-form" data-a="other" style="margin:0 0 12px"><input type="text" name="nom" placeholder="Autre produit (${esc(catById(cat).nom.toLowerCase())})…" maxlength="60" autocomplete="off" aria-label="Autre produit"><button class="btn primary" type="submit">Ajouter</button></form>
+    <p class="add-step">1. Catégorie</p>
+    <div class="cat-tabs">${S.categories.map((c) => `<button class="cat-tab" data-c="${c.id}" aria-pressed="${c.id === cat}"><span class="e">${c.icone}</span>${esc(c.nom)}</button>`).join('')}</div>
+    <div class="add-opts">
+      <div class="stepper" role="group" aria-label="Nombre de portions">
+        <button data-q="-1" aria-label="Une portion de moins" ${qty <= 1 ? 'disabled' : ''}>−</button>
+        <span class="v" aria-live="polite">${portions(qty)}</span>
+        <button data-q="1" aria-label="Une portion de plus">＋</button>
+      </div>
+      <button class="date-pill ${ui.addDate ? 'other' : ''}" data-a="date">${dateLabel()}</button>
+    </div>
+    <p class="add-step">2. Touchez le produit pour l'ajouter</p>
     <div class="prod-grid">${(S.habituels[cat] || []).map((p) => `<button class="prod" data-p="${esc(p)}">${esc(p)}${counts[cat + p] ? `<span class="count">×${counts[cat + p]}</span>` : ''}</button>`).join('')}</div>
-    <div class="cat-tabs" style="margin:10px 0 0">${S.categories.map((c) => `<button class="cat-tab" data-c="${c.id}" aria-pressed="${c.id === cat}"><span class="e">${c.icone}</span>${esc(c.nom)}</button>`).join('')}</div>
-    <div class="btn-row" style="margin-top:8px"><button class="btn wide" data-a="close">Terminé</button></div>`;
+    <form class="other-form" data-a="other"><input type="text" name="nom" placeholder="Autre produit (${esc(catById(cat).nom.toLowerCase())})…" maxlength="60" autocomplete="off" aria-label="Autre produit"><button class="btn primary" type="submit">Ajouter</button></form>
+    <div class="btn-row" style="margin-top:10px"><button class="btn wide" data-a="close">Terminé</button></div>`;
 
   const sheet = openSheet(html());
   const redraw = () => { sheet.innerHTML = '<div class="grab"></div>' + html(); };
   const scheduleClose = () => { clearTimeout(closeTimer); if (!inventaire && !isDesk()) closeTimer = setTimeout(closeSheet, 3500); };
   const add = async (produit) => {
     clearTimeout(closeTimer);
+    const n = qty;
     try {
-      await act('POST', '/api/items', { produit, categorie_id: cat, congele_le: ui.addDate || undefined, inventaire }, `Ajouté : ${produit}`);
+      await act('POST', '/api/items', { produit, categorie_id: cat, quantite: n, congele_le: ui.addDate || undefined, inventaire },
+        n > 1 ? `Ajouté : ${n} × ${produit}` : `Ajouté : ${produit}`);
       const key = cat + produit.charAt(0).toUpperCase() + produit.slice(1);
-      counts[key] = (counts[key] || 0) + 1;
+      counts[key] = (counts[key] || 0) + n;
+      qty = 1;
       if ($('#sheet-root .sheet')) { redraw(); scheduleClose(); }
     } catch { /* message déjà affiché, la saisie reste */ }
   };
@@ -371,6 +414,7 @@ function openAdd({ inventaire = false } = {}) {
     const t = e.target.closest('button');
     if (!t) return;
     if (t.dataset.c) { cat = Number(t.dataset.c); clearTimeout(closeTimer); redraw(); }
+    else if (t.dataset.q) { qty = Math.max(1, Math.min(99, qty + Number(t.dataset.q))); clearTimeout(closeTimer); redraw(); }
     else if (t.dataset.p) add(t.dataset.p);
     else if (t.dataset.a === 'close') closeSheet();
     else if (t.dataset.a === 'date') openDatePicker(() => openAdd({ inventaire }));
@@ -418,39 +462,43 @@ function openDatePicker(back) {
 }
 
 // ---------- Panneau d'un produit ----------
+// Fiche d'un produit : l'essentiel en clair, puis 4 actions nettes. La correction est repliée en haut.
 function openItem(id) {
   const i = S.stock.find((x) => x.id === id);
   if (!i) return;
   const c = catById(i.categorie_id);
+  const plusieurs = i.quantite > 1;
   const sheet = openSheet(`
     <h2>${c.icone} ${esc(i.produit)}</h2>
-    <p class="muted small" style="margin-top:-6px">Congelé le ${fmtDate(i.congele_le)} · à consommer avant le ${fmtDate(i.date_limite)} <span class="rest ${i.statut}" style="font-weight:700;padding:2px 8px;border-radius:999px">${texteRestant(i.jours_restants)}</span></p>
-    <details class="field"><summary class="small" style="min-height:48px;display:flex;align-items:center">✏️ Corriger le nom, la catégorie ou la date</summary>
+    <p class="facts"><b>${portions(i.quantite)}</b> · à manger avant le <b>${fmtDate(i.date_limite)}</b>
+      <br><span class="when ${i.statut}">${texteRestant(i.jours_restants)}</span>${i.prolongation_mois ? ` · <span class="muted">déjà gardé ${i.prolongation_mois} mois de plus</span>` : ''}
+      <br><span class="muted small">Congelé le ${fmtDate(i.congele_le)} · ${esc(c.nom)}</span></p>
+    <details class="field"><summary class="small" style="min-height:48px;display:flex;align-items:center">✏️ Corriger une erreur (nom, catégorie, date, nombre de portions)</summary>
       <div class="field"><label for="ed-nom">Nom</label><input type="text" id="ed-nom" value="${esc(i.produit)}" maxlength="60"></div>
       <div class="field"><label for="ed-cat">Catégorie</label><select id="ed-cat">${S.categories.map((x) => `<option value="${x.id}" ${x.id === i.categorie_id ? 'selected' : ''}>${x.icone} ${esc(x.nom)}</option>`).join('')}</select></div>
       <div class="field"><label for="ed-date">Date de congélation</label><input type="date" id="ed-date" value="${i.congele_le}" max="${S.today}"></div>
+      <div class="field"><label for="ed-qty">Nombre de portions</label><input type="number" id="ed-qty" value="${i.quantite}" min="1" max="99" inputmode="numeric"></div>
       <button class="btn primary wide" data-a="save">Enregistrer la correction</button></details>
-    <div class="field" style="display:flex;align-items:center;justify-content:space-between"><span class="label" style="margin:0">Quantité</span>
-      <div class="stepper"><button data-a="minus" aria-label="Moins">−</button><span class="v">${i.quantite}</span><button data-a="plus" aria-label="Plus">＋</button></div></div>
-    <div class="btn-row">
-      <button class="btn danger" data-a="jete">🗑 Jeté</button>
-      <button class="btn warn" data-a="prolonger">⏳ +1 mois</button>
-    </div>
-    <div class="btn-row" style="margin-top:8px">
-      <button class="btn good" data-a="out1">✔ Sortir 1</button>
-      <button class="btn good" data-a="outall">✔ Tout sortir</button>
+    <div class="actions-col">
+      ${plusieurs
+        ? `<button class="btn good" data-a="out1">✔ Sortir 1 portion</button>
+           <button class="btn good" data-a="outall">✔ Tout sortir (${portions(i.quantite)})</button>`
+        : '<button class="btn good" data-a="outall">✔ Sortir du congélateur</button>'}
+      <button class="btn warn" data-a="prolonger">⏳ Garder 1 mois de plus</button>
+      <button class="btn danger" data-a="jete">🗑 ${plusieurs ? `Tout jeter (${portions(i.quantite)})` : 'Jeter'}</button>
     </div>`);
   sheet.addEventListener('click', async (e) => {
     const a = e.target.closest('button')?.dataset.a;
     if (!a) return;
     try {
-      if (a === 'plus') { await act('PATCH', `/api/items/${id}`, { quantite: i.quantite + 1 }, `${i.produit} : ${i.quantite + 1}`); return openItem(id); }
-      if (a === 'minus' || a === 'out1') { await act('POST', `/api/items/${id}/sortie`, {}, `Sorti : 1 × ${i.produit}`); return S.stock.some((x) => x.id === id) ? openItem(id) : closeSheet(); }
+      if (a === 'out1') { await act('POST', `/api/items/${id}/sortie`, {}, `Sorti : 1 × ${i.produit}`); return S.stock.some((x) => x.id === id) ? openItem(id) : closeSheet(); }
       if (a === 'outall') { await act('POST', `/api/items/${id}/sortie`, { quantite: 'tout' }, `Sorti : ${i.produit}`); return closeSheet(); }
       if (a === 'jete') { await act('POST', `/api/items/${id}/sortie`, { quantite: 'tout', motif: 'jeté' }, `Jeté : ${i.produit}`); return closeSheet(); }
-      if (a === 'prolonger') { await act('POST', `/api/items/${id}/prolonger`, {}, `${i.produit} : +1 mois`); return openItem(id); }
+      if (a === 'prolonger') { await act('POST', `/api/items/${id}/prolonger`, {}, `${i.produit} : gardé 1 mois de plus`); return openItem(id); }
       if (a === 'save') {
-        await act('PATCH', `/api/items/${id}`, { produit: $('#ed-nom').value, categorie_id: Number($('#ed-cat').value), congele_le: $('#ed-date').value }, 'Correction enregistrée');
+        await act('PATCH', `/api/items/${id}`, {
+          produit: $('#ed-nom').value, categorie_id: Number($('#ed-cat').value), congele_le: $('#ed-date').value, quantite: Number($('#ed-qty').value),
+        }, 'Correction enregistrée');
         closeSheet();
       }
     } catch { /* message affiché */ }
@@ -461,26 +509,25 @@ function openItem(id) {
 function openAlert(kind) {
   const items = S.stock.filter((i) => i.statut === kind);
   if (!items.length) { closeSheet(); return; }
-  const titre = kind === 'depasse' ? '🔴 Date dépassée' : kind === 'bientot' ? '🟠 À consommer bientôt' : '🟢 OK';
+  const titre = `<span class="dot ${kind}"></span>${STATUTS[kind]}`;
   const sheet = openSheet(`
     <h2>${titre} · ${items.length}</h2>
     <div class="list">${items.map((i) => {
       const c = catById(i.categorie_id);
-      return `<div class="alert-item"><div class="top"><span><b>${c.icone} ${esc(i.produit)}</b> × ${i.quantite}${i.prolongation_mois ? ' ⏳' : ''}<br><span class="muted small">congelé le ${fmtDate(i.congele_le)}</span></span>
-        <span class="rest ${i.statut}" style="align-self:flex-start;font-size:.78rem;font-weight:700;padding:3px 8px;border-radius:999px">${texteRestant(i.jours_restants)}</span></div>
-        <div class="btn-row"><button class="btn good" data-a="conso" data-id="${i.id}">✔ Consommé</button><button class="btn danger" data-a="jete" data-id="${i.id}">🗑 Jeté</button><button class="btn warn" data-a="plus1" data-id="${i.id}">⏳ +1 mois</button></div></div>`;
+      return `<div class="alert-item"><div class="top"><span><b>${c.icone} ${esc(i.produit)}</b> · ${portions(i.quantite)}${i.prolongation_mois ? ' ⏳' : ''}<br><span class="when ${i.statut} small">${texteRestant(i.jours_restants)}</span></span></div>
+        <div class="btn-row"><button class="btn good" data-a="conso" data-id="${i.id}">✔ Sorti</button><button class="btn warn" data-a="plus1" data-id="${i.id}">⏳ Garder 1 mois</button><button class="btn danger" data-a="jete" data-id="${i.id}">🗑 Jeté</button></div></div>`;
     }).join('')}</div>
-    ${kind === 'depasse' && items.length > 1 ? `<h3>Tout traiter (${items.length})</h3><div class="btn-row"><button class="btn good" data-a="all-conso">✔ Tout consommé</button><button class="btn danger" data-a="all-jete">🗑 Tout jeté</button></div>` : ''}`);
+    ${kind === 'depasse' && items.length > 1 ? `<h3>Les ${items.length} d'un coup</h3><div class="btn-row"><button class="btn good" data-a="all-conso">✔ Tout sorti</button><button class="btn danger" data-a="all-jete">🗑 Tout jeté</button></div>` : ''}`);
   sheet.addEventListener('click', async (e) => {
     const b = e.target.closest('button[data-a]');
     if (!b) return;
     const id = Number(b.dataset.id);
     const item = S.stock.find((x) => x.id === id);
     try {
-      if (b.dataset.a === 'conso') await act('POST', `/api/items/${id}/sortie`, { quantite: 'tout' }, `Consommé : ${item.produit}`);
+      if (b.dataset.a === 'conso') await act('POST', `/api/items/${id}/sortie`, { quantite: 'tout' }, `Sorti : ${item.produit}`);
       if (b.dataset.a === 'jete') await act('POST', `/api/items/${id}/sortie`, { quantite: 'tout', motif: 'jeté' }, `Jeté : ${item.produit}`);
-      if (b.dataset.a === 'plus1') await act('POST', `/api/items/${id}/prolonger`, {}, `${item.produit} : +1 mois`);
-      if (b.dataset.a === 'all-conso') await act('POST', '/api/sorties', { ids: items.map((x) => x.id), motif: 'consommé' }, `${items.length} produits consommés`);
+      if (b.dataset.a === 'plus1') await act('POST', `/api/items/${id}/prolonger`, {}, `${item.produit} : gardé 1 mois de plus`);
+      if (b.dataset.a === 'all-conso') await act('POST', '/api/sorties', { ids: items.map((x) => x.id), motif: 'consommé' }, `${items.length} produits sortis`);
       if (b.dataset.a === 'all-jete') await act('POST', '/api/sorties', { ids: items.map((x) => x.id), motif: 'jeté' }, `${items.length} produits jetés`);
       openAlert(kind);
     } catch { /* message affiché */ }
@@ -488,6 +535,9 @@ function openAlert(kind) {
 }
 
 // ---------- Vue Historique ----------
+const MOTIFS = { 'consommé': 'Sorti', 'jeté': 'Jeté', 'écart inventaire': "Absent à l'inventaire" };
+const motifTexte = (m) => MOTIFS[m] ?? m;
+
 async function viewHistorique() {
   const v = $('#view');
   const q = new URLSearchParams({ limit: 300 });
@@ -497,27 +547,27 @@ async function viewHistorique() {
   let rows;
   try { rows = await api('GET', `/api/archives?${q}`); } catch (e) { v.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
   if (ui.view !== 'historique') return;
-  const motifs = `<div class="chips">${[['', 'Tous'], ['consommé', 'Consommés'], ['jeté', 'Jetés'], ['écart inventaire', "Écarts d'inventaire"]].map(([k, l]) => `<button class="chip" data-hmotif="${k}" aria-pressed="${(ui.histMotif || '') === k}">${l}</button>`).join('')}</div>`;
+  const motifs = `<div class="chips">${[['', 'Tout'], ['consommé', 'Sortis'], ['jeté', 'Jetés'], ['écart inventaire', "Absents à l'inventaire"]].map(([k, l]) => `<button class="chip" data-hmotif="${k}" aria-pressed="${(ui.histMotif || '') === k}">${l}</button>`).join('')}</div>`;
   if (isDesk()) {
     v.innerHTML = `<div class="toolbar-row">${catChips(ui.histCat, 'hcat').replace('class="chips"', 'class="chips" style="padding:0"')}
       <label class="small muted">Depuis <input type="date" id="h-depuis" value="${ui.histDepuis || ''}" style="width:auto;min-height:40px"></label>
       <span style="flex:1"></span><a class="btn" href="/api/export/archives.csv">Export CSV</a></div>${motifs}
-      ${rows.length ? `<table class="data"><thead><tr><th>Sorti le</th><th>Catégorie</th><th>Produit</th><th>Qté</th><th>Motif</th><th>Congelé le</th><th>Jours</th><th></th></tr></thead><tbody>
-      ${rows.map((a) => `<tr><td>${fmtDateTime(a.sorti_le)}</td><td>${a.icone} ${esc(a.categorie)}</td><td>${esc(a.produit)}</td><td>${a.quantite}</td><td>${esc(a.motif)}</td><td>${fmtDate(a.congele_le)}</td><td>${a.jours_au_congelateur}</td>
-        <td class="actions"><button class="btn" data-restore="${a.id}">Restaurer</button></td></tr>`).join('')}</tbody></table>` : '<div class="empty">Aucune sortie pour ce filtre.</div>'}`;
+      ${rows.length ? `<table class="data"><thead><tr><th>Sorti le</th><th>Catégorie</th><th>Produit</th><th>Portions</th><th>Comment</th><th>Congelé le</th><th>Resté au congélateur</th><th></th></tr></thead><tbody>
+      ${rows.map((a) => `<tr><td>${fmtDateTime(a.sorti_le)}</td><td>${a.icone} ${esc(a.categorie)}</td><td>${esc(a.produit)}</td><td>${a.quantite}</td><td>${esc(motifTexte(a.motif))}</td><td>${fmtDate(a.congele_le)}</td><td>${dureeTexte(a.jours_au_congelateur)}</td>
+        <td class="actions"><button class="btn" data-restore="${a.id}" title="Annule la sortie : le produit revient avec sa date de congélation">Remettre</button></td></tr>`).join('')}</tbody></table>` : '<div class="empty">Aucune sortie pour ce filtre.</div>'}`;
     $('#h-depuis').onchange = (e) => { ui.histDepuis = e.target.value || null; viewHistorique(); };
     return;
   }
   const byDay = {};
   for (const a of rows) (byDay[a.sorti_le.slice(0, 10)] ??= []).push(a);
   setDock(catChips(ui.histCat, 'hcat') + motifs.replace('class="chips"', 'class="chips" style="padding:0"'));
-  v.innerHTML = (rows.length ? Object.entries(byDay).map(([d, list]) => `
+  v.innerHTML = (rows.length ? `<p class="muted small intro">Tout ce qui est sorti du congélateur. Une erreur ? « Remettre » le replace avec sa date d'origine.</p>` + Object.entries(byDay).map(([d, list]) => `
     <div class="group-title">${fmtDate(d)}</div>
     <ul class="list">${list.map((a) => `<li class="row" style="cursor:default">
       <span class="cat" aria-hidden="true">${a.icone}</span>
-      <span class="main"><span class="name">${esc(a.produit)} × ${a.quantite}</span>
-      <span class="sub">${esc(a.motif)} · congelé le ${fmtDate(a.congele_le)} · ${a.jours_au_congelateur} j</span></span>
-      <button class="btn" style="min-height:48px;min-width:48px" data-restore="${a.id}" aria-label="Restaurer ${esc(a.produit)}">↩︎</button></li>`).join('')}</ul>`).join('')
+      <span class="main"><span class="name">${esc(a.produit)} · ${portions(a.quantite)}</span>
+      <span class="sub">${esc(motifTexte(a.motif))} · resté ${dureeTexte(a.jours_au_congelateur)} au congélateur</span></span>
+      <button class="btn" style="min-height:48px" data-restore="${a.id}" aria-label="Remettre au congélateur : ${esc(a.produit)}">Remettre</button></li>`).join('')}</ul>`).join('')
     : '<div class="empty"><div class="big">🕘</div><p>Rien n\'est encore sorti du congélateur.</p></div>');
 }
 
@@ -535,7 +585,7 @@ function viewInventaire() {
         <p class="muted small">Vérifiez le congélateur catégorie par catégorie, une touche par produit. ${inv.dernier ? `Dernier inventaire : ${fmtDateTime(inv.dernier)}.` : 'Aucun inventaire fait pour l\'instant.'}</p>
         <button class="btn primary wide desk-block" data-action="inv-start">📋 Commencer l'inventaire</button></div>
       <div class="card"><h2>Contenu par catégorie</h2>
-        ${per.map((p) => `<div class="cat-summary"><span class="e">${p.c.icone}</span><span class="main"><b>${esc(p.c.nom)}</b><br><span class="muted small">${p.n} produit${p.n > 1 ? 's' : ''} · ${p.q} portion${p.q > 1 ? 's' : ''}</span></span>${p.alert ? `<span class="rest bientot" style="font-size:.78rem;font-weight:700;padding:3px 8px;border-radius:999px">${p.alert} en alerte</span>` : ''}</div>`).join('')}
+        ${per.map((p) => `<div class="cat-summary"><span class="e">${p.c.icone}</span><span class="main"><b>${esc(p.c.nom)}</b><br><span class="muted small">${p.n} produit${p.n > 1 ? 's' : ''} · ${p.q} portion${p.q > 1 ? 's' : ''}</span></span>${p.alert ? `<span class="rest bientot" style="font-size:.78rem;font-weight:700;padding:3px 8px;border-radius:999px">${p.alert} à manger bientôt</span>` : ''}</div>`).join('')}
         <p class="small" style="margin-bottom:0"><b>Total : ${S.stock.length} produits, ${S.stock.reduce((s, i) => s + i.quantite, 0)} portions</b></p></div>
       <div class="desk-only btn-row"><button class="btn" data-action="print">🖨 Imprimer la feuille d'inventaire</button><a class="btn" href="/api/export/stock.csv">Export CSV</a></div>`;
     setDock(`<button class="btn primary wide" data-action="inv-start">📋 Commencer l'inventaire</button>`);
@@ -554,12 +604,12 @@ function viewInventaire() {
       return `<button class="cat-tab" data-invcat="${c.id}" aria-pressed="${c.id === cat}"><span class="e">${c.icone}</span>${ok}/${all.length}</button>`;
     }).join('')}</div>`;
   const itemsHtml = items.map((i) => `<div class="inv-item ${i.done ? 'done' : ''}">
-      <span class="main"><b>${esc(i.produit)}</b> × ${i.quantite}<span class="sub muted small">${fmtDate(i.congele_le)}</span></span>
-      ${i.done ? '<span aria-label="vérifié">✔</span>' : `<span class="inv-actions">
-        <button class="btn good" data-inv="present" data-id="${i.id}" aria-label="Présent">✔</button>
-        <button class="btn" data-inv="moins" data-id="${i.id}" aria-label="Une de moins">−</button>
-        <button class="btn" data-inv="plus" data-id="${i.id}" aria-label="Une de plus">＋</button>
-        <button class="btn danger" data-inv="absent" data-id="${i.id}" aria-label="Absent">✗</button></span>`}
+      <span class="main"><b>${esc(i.produit)}</b> · ${portions(i.quantite)}<span class="sub muted small">congelé le ${fmtDate(i.congele_le)}</span></span>
+      ${i.done ? '<span class="inv-done">✔ vérifié</span>' : `<span class="inv-actions">
+        <button class="btn good" data-inv="present" data-id="${i.id}" aria-label="Présent">✔ Il y est</button>
+        <button class="btn" data-inv="moins" data-id="${i.id}" aria-label="Une de moins">−1</button>
+        <button class="btn" data-inv="plus" data-id="${i.id}" aria-label="Une de plus">+1</button>
+        <button class="btn danger" data-inv="absent" data-id="${i.id}" aria-label="Absent">✗ Absent</button></span>`}
     </div>`).join('') || '<div class="empty small">Aucun produit dans cette catégorie.</div>';
   const actionsHtml = `<div class="btn-row">
       <button class="btn good" data-action="inv-catok" ${items.some((i) => !i.done) ? '' : 'disabled'}>✔ Tout bon</button>
@@ -571,7 +621,7 @@ function viewInventaire() {
       <div class="progress" aria-label="Progression"><div style="width:${pct}%"></div></div>
       <span class="small">${p.faits} / ${p.total} vérifiés</span></div>
     <div class="list-bottom">
-    <p class="muted small">Pour chaque produit : <b>✔</b> présent · <b>− / ＋</b> corriger la quantité · <b>✗</b> absent.</p>
+    <p class="muted small">Pour chaque produit : <b>Il y est</b>, ou corrigez le nombre de portions (<b>−1 / +1</b>), ou <b>Absent</b> s'il n'est plus là.</p>
     <div class="list">${itemsHtml}</div></div>
     <div class="desk-block">${tabsHtml}${actionsHtml}</div>`;
   setDock(tabsHtml + actionsHtml);
@@ -629,15 +679,16 @@ async function viewReglages() {
   const last = b.journal.find((j) => j.resultat === 'ok');
   const jours = ['', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
   v.innerHTML = `
-    <div class="card"><h2>Alertes</h2>
-      <div class="field"><label for="seuil">Alerte orange quand il reste moins de (jours)</label><input type="number" id="seuil" min="1" max="180" value="${r.seuil_alerte_jours}"></div>
-      <div class="field"><label for="rappel">Proposer un inventaire tous les (mois, 0 = jamais)</label><input type="number" id="rappel" min="0" max="12" value="${r.inventaire_rappel_mois}"></div>
-      <span class="label muted small" style="font-weight:600">Durée de conservation par catégorie (mois)</span>
-      ${r.categories.map((c) => `<div class="field-row"><span>${c.icone} ${esc(c.nom)}</span><input type="number" min="1" max="36" value="${c.duree_mois}" data-duree="${c.id}" style="width:90px" aria-label="Durée ${esc(c.nom)}"></div>`).join('')}
+    <div class="card"><h2>Conservation</h2>
+      <p class="muted small" style="margin-top:0">Combien de mois chaque catégorie se garde au congélateur. La date « à manger avant » se calcule toute seule.</p>
+      ${r.categories.map((c) => `<div class="field-row"><span>${c.icone} ${esc(c.nom)}</span><span class="unit"><input type="number" min="1" max="36" value="${c.duree_mois}" data-duree="${c.id}" style="width:80px" aria-label="Durée ${esc(c.nom)} en mois"> mois</span></div>`).join('')}
+      <div class="field-row"><span>Classer en « ${STATUTS.bientot} » quand il reste moins de</span><span class="unit"><input type="number" id="seuil" min="1" max="180" value="${r.seuil_alerte_jours}" style="width:80px" aria-label="Seuil Bientôt en jours"> jours</span></div>
+      <div class="field-row"><span>Rappeler de faire l'inventaire tous les <span class="muted small">(0 = jamais)</span></span><span class="unit"><input type="number" id="rappel" min="0" max="12" value="${r.inventaire_rappel_mois}" style="width:80px" aria-label="Rappel d'inventaire en mois"> mois</span></div>
       <button class="btn primary wide" data-action="save-alertes" style="margin-top:10px">Enregistrer</button></div>
 
-    <div class="card"><h2>Sauvegardes</h2>
-      <p class="small ${S.sauvegarde.alerte ? '' : 'muted'}" style="margin-top:0">${last ? `Dernière sauvegarde réussie : <b>${fmtDateTime(last.le)}</b> (${last.destination === 'nextcloud' ? 'Nextcloud' : 'locale'})` : 'Aucune sauvegarde pour l\'instant.'}
+    <details class="card advanced" ${S.sauvegarde.alerte ? 'open' : ''}>
+      <summary><span><b>Sauvegardes</b> <span class="muted small">· avancé</span><br><span class="small ${S.sauvegarde.alerte ? 'when depasse' : 'muted'}">${S.sauvegarde.alerte ? `⚠️ ${esc(S.sauvegarde.message)}` : last ? `✔ Dernière : ${fmtDateTime(last.le)}` : 'Aucune sauvegarde pour l\'instant'}</span></span></summary>
+      <p class="small ${S.sauvegarde.alerte ? '' : 'muted'}">${last ? `Dernière sauvegarde réussie : <b>${fmtDateTime(last.le)}</b> (${last.destination === 'nextcloud' ? 'Nextcloud' : 'locale'})` : 'Aucune sauvegarde pour l\'instant.'}
       ${b.prochaine ? `<br>Prochaine : ${fmtDateTime(b.prochaine)}` : ''}</p>
       ${sw('sauvegarde_auto', r.sauvegarde_auto === '1', 'Sauvegarde automatique')}
       <div class="field-row"><span>Fréquence</span><select id="freq" style="width:auto">${[['jour', 'Tous les jours'], ['semaine', 'Chaque semaine']].map(([k, l]) => `<option value="${k}" ${r.sauvegarde_frequence === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
@@ -657,16 +708,16 @@ async function viewReglages() {
       <div class="btn-row" style="margin-top:8px">
         <button class="btn" data-action="backup-now">💾 Sauvegarder maintenant</button>
         ${r.nextcloud_actif === '1' ? '<button class="btn" data-action="nc-test">🔌 Tester Nextcloud</button>' : ''}
-      </div></div>
+      </div>
 
-    <div class="card"><h2>Sauvegardes disponibles</h2>
+      <h3>Sauvegardes disponibles</h3>
       ${b.nextcloudErreur ? `<p class="small" style="color:var(--red)">Nextcloud : ${esc(b.nextcloudErreur)}</p>` : ''}
       ${[...b.local.map((x) => ({ ...x, source: 'local' })), ...b.nextcloud.map((x) => ({ ...x, source: 'nextcloud' }))].slice(0, 30).map((x) => `
         <div class="field-row"><span class="small"><b>${esc(x.fichier.slice(8, 24).replace('_', ' ').replace(/-(\d\d)$/, ':$1'))}</b> · ${x.source === 'local' ? 'local' : 'Nextcloud'} · ${Math.max(1, Math.round(x.taille_octets / 1024))} Ko
         ${x.meta ? `<br><span class="muted">${x.meta.produits_au_congelateur} produits, ${x.meta.archives} archives</span>` : ''}</span>
         <button class="btn" data-restore-backup="${esc(x.fichier)}" data-source="${x.source}">Restaurer</button></div>`).join('') || '<p class="muted small">Aucune sauvegarde.</p>'}
-      ${b.journal.length ? `<details><summary class="small">Journal des sauvegardes</summary><ul class="small">${b.journal.map((j) => `<li>${fmtDateTime(j.le)} · ${esc(j.destination)} · ${j.resultat === 'ok' ? '✔' : '✗ ' + esc(j.message || '')}</li>`).join('')}</ul></details>` : ''}
-    </div>
+      ${b.journal.length ? `<details><summary class="small" style="min-height:48px;display:flex;align-items:center">Journal des sauvegardes</summary><ul class="small">${b.journal.map((j) => `<li>${fmtDateTime(j.le)} · ${esc(j.destination)} · ${j.resultat === 'ok' ? '✔' : '✗ ' + esc(j.message || '')}</li>`).join('')}</ul></details>` : ''}
+    </details>
 
     <div class="card desk-block"><h2>Exports</h2><div class="btn-row"><a class="btn" href="/api/export/stock.csv">Stock (CSV)</a><a class="btn" href="/api/export/archives.csv">Archives (CSV)</a></div></div>
     <p class="muted small" style="text-align:center">Congélo v${esc(S.version)}</p>`;
@@ -714,8 +765,8 @@ document.addEventListener('click', async (e) => {
   if (d.hmotif !== undefined) { ui.histMotif = d.hmotif || null; viewHistorique(); return; }
   if (d.invcat) { ui.invCat = Number(d.invcat); viewInventaire(); return; }
   if (d.sort) { ui.sort = { col: d.sort, dir: ui.sort.col === d.sort ? -ui.sort.dir : 1 }; viewStock(); return; }
+  if ((d.item || d.out) && t.closest('.row')?.dataset.justSwiped) { delete t.closest('.row').dataset.justSwiped; return; }
   if (d.item && !t.closest('.sheet')) {
-    if (t.dataset.justSwiped) { delete t.dataset.justSwiped; return; }
     openItem(Number(d.item));
     return;
   }

@@ -672,6 +672,27 @@ test('courses : une coche faite sans réseau est abandonnée si la base a été 
   expect(l.liste.find((c) => c.produit === name).etat).toBe('a_acheter'); // la coche n'a pas été appliquée
 });
 
+test('courses : une coche refusée par le serveur en panne (erreur 500) est gardée, puis renvoyée', async ({ page }, info) => {
+  const name = unique(info, 'Panne');
+  await page.request.post('/api/courses', { headers: { 'x-device-id': 'e2e-panne' }, data: { produit: name } });
+  await nav(page, 'Courses');
+  await expect(courseRow(page, name)).toHaveCount(1, { timeout: 8_000 });
+  // Le serveur répond, mais en erreur : la coche ne doit pas disparaître.
+  const panne = (route) => (route.request().method() === 'PATCH'
+    ? route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'Erreur interne' }) })
+    : route.continue());
+  await page.route('**/api/courses/*', panne);
+  await courseRow(page, name).click();
+  await expect(toast(page)).toContainText('gardées sur le téléphone');
+  await expect(courseRow(page, name)).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.courses-resume')).toContainText('en attente');
+  await page.unroute('**/api/courses/*', panne);
+  // Le serveur est réparé : la synchronisation (toutes les 5 s) la renvoie.
+  await expect(page.locator('.courses-resume')).not.toContainText('en attente', { timeout: 12_000 });
+  const l = await (await page.request.get('/api/courses')).json();
+  expect(l.liste.find((c) => c.produit === name).etat).toBe('caddie');
+});
+
 test('courses : synchronisation entre deux téléphones, sans gêner une saisie', async ({ page, browser }, info) => {
   const name = unique(info, 'Synchro');
   await nav(page, 'Courses');

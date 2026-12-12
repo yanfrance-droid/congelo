@@ -7,6 +7,12 @@ Rubriques : Ajouté · Modifié · Déprécié · Supprimé · Corrigé · Sécu
 
 ## [Non publié]
 
+### Corrigé
+- Courses : une coche que le serveur refuse à cause d'une panne (erreur 500) n'est plus perdue. Elle reste « en attente » et repart toute seule, avec un message.
+- Courses : « Annuler » ne peut plus défaire ce qu'un autre téléphone a fait entre-temps (coche, achat) : l'annulation est refusée avec un message. Annuler l'ajout d'un article le retire de la liste sans l'effacer de la base.
+- Une date impossible (31 février, mois 13…) est refusée par le serveur.
+- Historique : au-delà de 300 sorties, « Voir les sorties plus anciennes » affiche la suite, pour pouvoir « Remettre » une sortie ancienne.
+
 ## [0.3.0] — 2026-12-12
 
 Liste de courses, bilan et sauvegardes complètes. Migration de base 005 (table `courses`) appliquée automatiquement au démarrage, après une sauvegarde.

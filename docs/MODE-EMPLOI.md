@@ -134,7 +134,7 @@ Onglet **Courses** dans la barre du bas. La pastille rouge indique le nombre d'a
 - **Une touche** sur un article = il est **dans le caddie** ✓. Le compteur en haut avance (« 2 / 6 dans le caddie »).
 - **Balayer** un article le retire de la liste. « Annuler » le fait revenir.
 - La liste est **la même sur tous les téléphones**, mise à jour toutes les 5 secondes. On peut se partager les rayons !
-- **Pas de réseau** au fond du magasin ? Les coches restent sur le téléphone (« en attente ») et partent toutes seules au retour du réseau.
+- **Pas de réseau** au fond du magasin, ou serveur en panne ? Les coches restent sur le téléphone (« en attente ») et partent toutes seules dès que le serveur répond.
 
 <br clear="right">
 
@@ -159,6 +159,8 @@ L'onglet **Historique** a deux parties, en bas de l'écran.
 **🕘 Sorties** : tout ce qui est sorti du congélateur, jour par jour. Pour une erreur :
 - **Remettre** : le produit revient au congélateur avec sa date d'origine ;
 - **Supprimer** : la sortie était une erreur de saisie, elle disparaît de l'historique.
+
+Les 300 dernières sorties s'affichent d'abord ; **« Voir les sorties plus anciennes »**, tout en bas, montre les suivantes.
 
 **📊 Bilan**, sur 3, 6 ou 12 mois :
 - **ce mois-ci** : portions mangées, portions jetées, part du **gaspillage** ;

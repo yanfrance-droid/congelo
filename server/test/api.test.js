@@ -77,6 +77,16 @@ test('date future refusée, catégorie inconnue refusée', async () => {
   assert.equal((await call('POST', '/api/items', { produit: 'X', categorie_id: 9 })).status, 400);
 });
 
+test('date impossible refusée (31 février, mois 13), même au bon format', async () => {
+  for (const d of ['2026-02-31', '2025-02-29', '2026-04-31', '2026-13-01', '2026-00-10']) {
+    assert.equal((await call('POST', '/api/items', { produit: 'Date fausse', categorie_id: 1, congele_le: d }, 'D')).status, 400, d);
+  }
+  assert.equal((await call('POST', '/api/items', { produit: 'Date bissextile', categorie_id: 1, congele_le: '2024-02-29' }, 'D')).status, 200);
+  const it = (await state('D')).stock.find((i) => i.produit === 'Date bissextile');
+  assert.equal((await call('PATCH', `/api/items/${it.id}`, { congele_le: '2026-02-30' }, 'D')).status, 400);
+  await call('POST', `/api/items/${it.id}/sortie`, { quantite: 'tout' }, 'D');
+});
+
 test('sortie, archive, annuler / rétablir par appareil', async () => {
   const id = (await call('POST', '/api/items', { produit: 'Saumon', categorie_id: 4, quantite: 3 }, 'B')).body.id;
   await call('POST', `/api/items/${id}/sortie`, {}, 'B');
@@ -364,6 +374,11 @@ test('export CSV des archives : complet, sans limite de 5000 lignes', async () =
   assert.equal(lignes, total);
   // L'écran Historique reste limité (pas de liste géante).
   assert.equal((await call('GET', '/api/archives?limit=999999')).body.length, 5000);
+  // … mais page par page, tout reste accessible : la dernière page contient la plus ancienne sortie.
+  const derniere = (await call('GET', `/api/archives?limit=300&offset=${total - 1}`)).body;
+  assert.equal(derniere.length, 1);
+  assert.deepEqual((await call('GET', `/api/archives?limit=2&offset=1`)).body.map((a) => a.id),
+    (await call('GET', '/api/archives?limit=3')).body.slice(1).map((a) => a.id));
 });
 
 test('historique : « Supprimer » retire la ligne sans remettre le produit, s\'annule, et rien n\'est effacé', async () => {
@@ -824,6 +839,31 @@ test('liste de courses : ajouter, cocher (caddie), retirer, annuler ; rien n\'es
   assert.equal((await call('PATCH', `/api/courses/${b.body.id}`, { quantite: 0 }, 'C')).status, 400);
   assert.equal((await call('POST', '/api/courses', { produit: '  ' }, 'C')).status, 400);
   for (const c of (await L()).liste) await call('POST', `/api/courses/${c.id}/retirer`, {}, 'C');
+});
+
+test('courses : annuler un ajout ne l\'efface pas, et ne défait jamais la coche d\'un autre téléphone', async () => {
+  const ligne = (id) => getDb().prepare('SELECT * FROM courses WHERE id = ?').get(id);
+  const a = (await call('POST', '/api/courses', { produit: 'Beurre doux' }, 'U')).body;
+  // Un autre téléphone le met dans le caddie : l'annulation du premier est refusée, la coche reste.
+  await call('PATCH', `/api/courses/${a.id}`, { caddie: true }, 'V');
+  const refus = await call('POST', '/api/undo', {}, 'U');
+  assert.equal(refus.status, 409);
+  assert.match(refus.body.error, /autre appareil/);
+  assert.equal(ligne(a.id).etat, 'caddie');
+  // Après « Terminer les courses » ailleurs, l'achat (base du Bilan) ne peut pas non plus disparaître.
+  await call('POST', '/api/courses/terminer', { ranger: [] }, 'V');
+  assert.equal((await call('POST', '/api/undo', {}, 'U')).status, 409);
+  assert.equal(ligne(a.id).etat, 'achete');
+
+  // Sans conflit, annuler l'ajout retire l'article : la ligne reste en base (rien n'est effacé).
+  const b = (await call('POST', '/api/courses', { produit: 'Crème fraîche' }, 'W')).body;
+  assert.equal((await call('POST', '/api/undo', {}, 'W')).status, 200);
+  assert.equal(ligne(b.id).etat, 'retire');
+  assert.ok(!(await call('GET', '/api/courses', undefined, 'W')).body.liste.some((c) => c.id === b.id));
+  // Rétablir le remet sur la liste.
+  assert.equal((await call('POST', '/api/redo', {}, 'W')).status, 200);
+  assert.equal(ligne(b.id).etat, 'a_acheter');
+  await call('POST', `/api/courses/${b.id}/retirer`, {}, 'W');
 });
 
 test('courses terminées : les achats du congélateur sont rangés en une fois, « Annuler » défait tout', async () => {

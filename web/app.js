@@ -74,7 +74,7 @@ async function api(method, url, body, { timeout = TIMEOUT_MS } = {}) {
   }
   setOnline(true);
   const data = res.headers.get('content-type')?.includes('json') ? await res.json() : await res.text();
-  if (!res.ok) throw new Error(data?.error || `Erreur ${res.status}`);
+  if (!res.ok) throw Object.assign(new Error(data?.error || `Erreur ${res.status}`), { status: res.status });
   return data;
 }
 
@@ -470,7 +470,8 @@ async function cocherCourse(id, caddie) {
 }
 
 let envoiEnCours = false;
-/** Envoie les coches gardées sur le téléphone. S'arrête à la première coupure : on réessaiera. */
+let alerteServeur = false; // message « serveur en erreur » déjà affiché depuis le dernier envoi réussi
+/** Envoie les coches gardées sur le téléphone. S'arrête à la première coupure ou panne du serveur : on réessaiera. */
 async function envoyerAttente() {
   if (envoiEnCours) return;
   envoiEnCours = true;
@@ -481,11 +482,18 @@ async function envoyerAttente() {
         await api('PATCH', `/api/courses/${a.id}`, { caddie: a.caddie, ...(a.base ? { base: a.base } : {}) });
       } catch (e) {
         if (e.reseau) break; // pas de réseau : la coche reste en attente
+        if (!(e.status < 500)) {
+          // Serveur en panne (erreur 5xx) : la coche n'a pas été enregistrée, elle reste en attente.
+          if (!alerteServeur) toast('Le serveur a un problème : vos coches sont gardées sur le téléphone et seront renvoyées.', null, true);
+          alerteServeur = true;
+          break;
+        }
         // Article retiré ailleurs, ou base restaurée depuis la coche : elle n'a plus d'objet, on l'abandonne.
         if (/restaurée/.test(e.message)) toast(e.message, null, true);
       }
       memoriserAttente(coursesEnAttente().filter((x) => !(x.id === a.id && x.caddie === a.caddie)));
       envoye = true;
+      alerteServeur = false;
     }
   } finally {
     envoiEnCours = false;
@@ -968,16 +976,24 @@ const histOnglets = () => `<div class="chips reg-tabs" role="tablist" aria-label
   <button class="chip" role="tab" data-histtab="bilan" aria-selected="${ui.histTab === 'bilan'}" aria-pressed="${ui.histTab === 'bilan'}">📊 Bilan</button>
 </div>`;
 
+const HIST_PAGE = 300;
+
 async function viewHistorique() {
   if (ui.histTab === 'bilan') return viewBilan();
   const v = $('#view');
-  const q = new URLSearchParams({ limit: 300 });
+  // Par pages de 300 : une de plus est demandée pour savoir s'il en reste (« Voir les sorties plus anciennes »).
+  const page = ui.histPage ?? 0;
+  const q = new URLSearchParams({ limit: HIST_PAGE + 1, offset: page * HIST_PAGE });
   if (ui.histCat) q.set('categorie_id', ui.histCat);
   if (ui.histMotif) q.set('motif', ui.histMotif);
   if (ui.histDepuis) q.set('depuis', ui.histDepuis);
   let rows;
   try { rows = await api('GET', `/api/archives?${q}`); } catch (e) { v.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
   if (ui.view !== 'historique') return;
+  const encore = rows.length > HIST_PAGE;
+  if (encore) rows = rows.slice(0, HIST_PAGE);
+  const plus = (encore ? `<button class="btn wide hist-plus" data-histpage="${page + 1}">Voir les sorties plus anciennes</button>` : '')
+    + (page > 0 ? `<button class="btn wide hist-plus" data-histpage="0">Revenir aux plus récentes</button>` : '');
   const motifs = `<div class="chips">${[['', 'Tout'], ['consommé', 'Sortis'], ['jeté', 'Jetés'], ['écart inventaire', 'Absents (vérification)']].map(([k, l]) => `<button class="chip" data-hmotif="${k}" aria-pressed="${(ui.histMotif || '') === k}">${l}</button>`).join('')}</div>`;
   if (isDesk()) {
     v.innerHTML = `${histOnglets()}<div class="toolbar-row">${catChips(ui.histCat, 'hcat').replace('class="chips"', 'class="chips" style="padding:0"')}
@@ -986,8 +1002,8 @@ async function viewHistorique() {
       ${rows.length ? `<table class="data"><thead><tr><th>Sorti le</th>${plusieursLieux() ? '<th>Congélateur</th>' : ''}<th>Catégorie</th><th>Produit</th><th>Poids</th><th>Portions</th><th>Comment</th><th>Congelé le</th><th>Resté au congélateur</th><th></th></tr></thead><tbody>
       ${rows.map((a) => `<tr><td>${fmtDateTime(a.sorti_le)}</td>${plusieursLieux() ? `<td>${esc(a.congelateur ?? '')}</td>` : ''}<td>${a.icone} ${esc(a.categorie)}</td><td>${esc(a.produit)}</td><td>${poidsTexte(a.poids_g)}</td><td>${a.quantite}</td><td>${esc(motifTexte(a.motif))}</td><td>${fmtDate(a.congele_le)}</td><td>${dureeTexte(a.jours_au_congelateur)}</td>
         <td class="actions"><button class="btn" data-restore="${a.id}" title="Le produit revient au congélateur avec sa date de congélation">Remettre</button>
-          <button class="btn danger" data-hsuppr="${a.id}" data-nom="${esc(a.produit)}" title="Erreur de saisie : la ligne disparaît de l'historique, le produit ne revient pas">Supprimer</button></td></tr>`).join('')}</tbody></table>` : '<div class="empty">Aucune sortie pour ce filtre.</div>'}`;
-    $('#h-depuis').onchange = (e) => { ui.histDepuis = e.target.value || null; viewHistorique(); };
+          <button class="btn danger" data-hsuppr="${a.id}" data-nom="${esc(a.produit)}" title="Erreur de saisie : la ligne disparaît de l'historique, le produit ne revient pas">Supprimer</button></td></tr>`).join('')}</tbody></table>${plus}` : '<div class="empty">Aucune sortie pour ce filtre.</div>'}`;
+    $('#h-depuis').onchange = (e) => { ui.histDepuis = e.target.value || null; ui.histPage = 0; viewHistorique(); };
     return;
   }
   const byDay = {};
@@ -1002,7 +1018,7 @@ async function viewHistorique() {
       <span class="hist-actions">
         <button class="btn" data-restore="${a.id}" aria-label="Remettre au congélateur : ${esc(a.produit)}">Remettre</button>
         <button class="btn danger" data-hsuppr="${a.id}" data-nom="${esc(a.produit)}" aria-label="Supprimer de l'historique : ${esc(a.produit)}">Supprimer</button>
-      </span></li>`).join('')}</ul>`).join('')
+      </span></li>`).join('')}</ul>`).join('') + plus
     : '<div class="empty"><div class="big">🕘</div><p>Rien n\'est encore sorti du congélateur.</p></div>');
 }
 
@@ -1432,8 +1448,9 @@ document.addEventListener('click', async (e) => {
   if (d.cat !== undefined && !t.closest('.sheet')) { ui.cat = d.cat ? Number(d.cat) : null; viewStock(); return; }
   if (d.lieu !== undefined && !t.closest('.sheet')) { ui.lieu = d.lieu ? Number(d.lieu) : null; viewStock(); return; }
   if (d.invlieu) { ui.invLieu = Number(d.invlieu); viewInventaire(); return; }
-  if (d.hcat !== undefined) { ui.histCat = d.hcat ? Number(d.hcat) : null; viewHistorique(); return; }
-  if (d.hmotif !== undefined) { ui.histMotif = d.hmotif || null; viewHistorique(); return; }
+  if (d.hcat !== undefined) { ui.histCat = d.hcat ? Number(d.hcat) : null; ui.histPage = 0; viewHistorique(); return; }
+  if (d.hmotif !== undefined) { ui.histMotif = d.hmotif || null; ui.histPage = 0; viewHistorique(); return; }
+  if (d.histpage !== undefined) { ui.histPage = Number(d.histpage); window.scrollTo(0, 0); viewHistorique(); return; }
   if (d.invcat) { ui.invCat = Number(d.invcat); viewInventaire(); return; }
   if (d.sort) { ui.sort = { col: d.sort, dir: ui.sort.col === d.sort ? -ui.sort.dir : 1 }; viewStock(); return; }
   if ((d.item || d.out) && t.closest('.row')?.dataset.justSwiped) { delete t.closest('.row').dataset.justSwiped; return; }

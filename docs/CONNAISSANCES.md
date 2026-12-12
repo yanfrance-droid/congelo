@@ -233,6 +233,7 @@ CREATE TABLE inventaires (
 ### Historique des sorties
 - Chaque sortie est archivée **pour toujours** : date et heure, produit, catégorie, quantité, date de congélation d'origine, motif (consommé par défaut, jeté en option).
 - Smartphone : onglet « Historique », le plus récent en haut, filtres par catégorie.
+- Affichage par pages de 300 sorties : « Voir les sorties plus anciennes » en bas de la liste passe aux 300 suivantes, « Revenir aux plus récentes » ramène au début (téléphone et PC). Aucune sortie n'est hors de portée de « Remettre », et l'écran ne porte jamais de liste géante.
 - PC : tableau complet, filtres par période et catégorie, recherche, export CSV.
 
 ### Annuler / Rétablir (undo / redo)
@@ -241,7 +242,7 @@ CREATE TABLE inventaires (
 - Pile de 50 actions **par appareil** : on n'annule jamais par accident l'action de quelqu'un d'autre du foyer.
 - Une nouvelle action après une annulation vide la pile « Rétablir » (comportement classique).
 - Le bandeau « Ajouté · Annuler » / « Sorti · Annuler » (5 s) est un raccourci vers le même mécanisme.
-- Si la denrée a été modifiée depuis par un autre appareil, l'annulation est refusée avec un message clair ; on passe alors par l'historique. Même chose si la sortie a entre-temps été restaurée depuis l'historique sur un autre appareil (sinon le produit compterait deux fois).
+- Si la denrée a été modifiée depuis par un autre appareil, l'annulation est refusée avec un message clair ; on passe alors par l'historique. Même chose si la sortie a entre-temps été restaurée depuis l'historique sur un autre appareil (sinon le produit compterait deux fois), et pour un article de la liste de courses coché, retiré ou acheté entre-temps ailleurs.
 - Annuler ou rétablir un changement de réglages de sauvegarde reprogramme aussitôt la sauvegarde automatique.
 
 ### Remettre depuis l'historique
@@ -266,10 +267,10 @@ CREATE TABLE inventaires (
   - le **＋** de l'écran Courses : même grille que le congélateur, plus « 🛒 Autres » (lait, pain… hors congélateur). **Une touche ajoute** ; retoucher en ajoute un de plus.
   - Un article déjà « à acheter » n'est pas doublé : l'ajout manuel augmente sa quantité, une proposition automatique ne change rien.
 - **Au magasin** : une touche = **dans le caddie** (coché, barré, en bas de la liste) ; retoucher = remis à acheter. **Balayage** vers la gauche = retiré, avec « Annuler ». Barre de progression « 3 / 8 dans le caddie ».
-- **Sans réseau** : la coche s'affiche tout de suite, est gardée sur le téléphone et part dès que le serveur répond (« ⏳ en attente de réseau »). Une coche sur un article retiré ailleurs entre-temps est abandonnée. Si la base a été **restaurée** (ou remise à zéro) entre la coche et son envoi, la coche est refusée et abandonnée, avec un message : la base change d'identifiant (`base_id` dans `reglages`) à chaque restauration, et chaque coche en attente porte celui de sa base.
+- **Sans réseau** : la coche s'affiche tout de suite, est gardée sur le téléphone et part dès que le serveur répond (« ⏳ en attente de réseau »). Si le serveur répond mais en erreur (panne, erreur 5xx), la coche est gardée de la même façon, avec un message, et renvoyée à la synchronisation suivante. Une coche sur un article retiré ailleurs entre-temps est abandonnée. Si la base a été **restaurée** (ou remise à zéro) entre la coche et son envoi, la coche est refusée et abandonnée, avec un message : la base change d'identifiant (`base_id` dans `reglages`) à chaque restauration, et chaque coche en attente porte celui de sa base.
 - **Synchronisation** : toutes les 5 s sur l'écran Courses (deux personnes au magasin). L'écran n'est redessiné que si la liste a changé, et jamais pendant une saisie, un balayage ou un panneau ouvert : le changement s'affiche juste après.
 - **Terminer les courses** : tout ce qui est dans le caddie est **acheté**. Les articles du congélateur (avec une catégorie) sont proposés **sans être cochés** : l'utilisateur touche ce qu'il range (un surgelé rangé par erreur fausserait le stock). Les articles choisis sont congelés aujourd'hui, dans le congélateur choisi (le dernier utilisé). Ce qui n'a pas été acheté reste sur la liste. « Annuler » défait tout, liste et congélateur.
-- **Rien n'est effacé** : états `a_acheter` → `caddie` → `achete` (avec `range_au_congelateur`), ou `retire`. Base des suggestions et des futures statistiques. Seule la remise à zéro vide la liste.
+- **Rien n'est effacé** : états `a_acheter` → `caddie` → `achete` (avec `range_au_congelateur`), ou `retire`. Base des suggestions et des futures statistiques. « Annuler » l'ajout d'un article le passe en `retire` (« Rétablir » le remet à acheter). Seule la remise à zéro vide la liste.
 - La barre du bas devient **Stock · Courses · ＋ · Historique · Réglages** ; « Vérifier » passe dans la zone pouce de l'écran Stock (sur PC, il reste dans la barre latérale).
 
 ## 6 ter. Bilan (D-034)

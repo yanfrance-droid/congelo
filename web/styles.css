@@ -225,6 +225,7 @@ details.advanced > summary::-webkit-details-marker { display: none; }
 .btn.good { background: var(--green-bg); border-color: transparent; color: var(--green); }
 .btn.warn { background: var(--orange-bg); border-color: transparent; color: var(--orange); }
 .btn.wide { width: 100%; }
+.hist-plus { margin: 12px 0; }
 .btn:disabled { opacity: .5; }
 .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
 .btn-row > .btn { flex: 1; }

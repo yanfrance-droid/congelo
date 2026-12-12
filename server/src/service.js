@@ -32,6 +32,9 @@ function writeRow(table, key, row) {
     if (table === 'archives') {
       // Une archive n'est jamais supprimée : on la marque annulée.
       db().prepare(`UPDATE archives SET statut = 'annulé' WHERE id = ?`).run(key);
+    } else if (table === 'courses') {
+      // Rien n'est effacé de la liste de courses (D-032) : annuler un ajout retire l'article.
+      db().prepare(`UPDATE courses SET etat = 'retire', termine_le = COALESCE(termine_le, ?) WHERE id = ?`).run(nowParis(), key);
     } else {
       db().prepare(`DELETE FROM ${table} WHERE ${PK[table]} = ?`).run(key);
     }
@@ -104,6 +107,13 @@ function applyState(target, expected) {
     // Une archive « absente » attendue peut exister avec le statut « annulé » (jamais supprimée).
     const ok = row === null ? (current === null || current.statut === 'annulé') : sameRow(current, row);
     if (!ok) throw conflict();
+  }
+  // Même contrôle pour la liste de courses : sans lui, annuler un ajout effacerait la coche,
+  // ou l'achat, fait entre-temps sur un autre téléphone.
+  for (const [key, row] of Object.entries(expected.courses ?? {})) {
+    const current = readRow('courses', Number(key));
+    const ok = row === null ? (current === null || current.etat === 'retire') : sameRow(current, row);
+    if (!ok) throw new HttpError(409, 'Cet article de courses a été modifié depuis sur un autre appareil : annulation impossible.');
   }
   // Un congélateur ne peut pas disparaître (annuler sa création, rétablir son retrait) s'il contient des produits.
   for (const [key, row] of Object.entries(target.congelateurs ?? {})) {
@@ -309,8 +319,15 @@ function cleanName(s) {
   return t.charAt(0).toUpperCase() + t.slice(1);
 }
 
+/** AAAA-MM-JJ et date réelle : Date.parse accepte « 2026-02-31 » (qu'il change en 3 mars), pas nous. */
+function dateValide(d) {
+  if (typeof d !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(d)) return false;
+  const t = Date.parse(`${d}T00:00:00Z`);
+  return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === d;
+}
+
 function checkDate(d) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || Number.isNaN(Date.parse(d))) throw new HttpError(400, 'Date invalide.');
+  if (!dateValide(d)) throw new HttpError(400, 'Date invalide.');
   if (d > todayParis()) throw new HttpError(400, 'La date de congélation ne peut pas être dans le futur.');
   return d;
 }
@@ -490,13 +507,15 @@ export function archives(q = {}) {
   if (q.depuis) { where.push('a.sorti_le >= ?'); args.push(String(q.depuis)); }
   if (q.jusqu) { where.push('a.sorti_le < ?'); args.push(addMonths(String(q.jusqu), 0) + 'T99'); }
   if (q.motif) { where.push('a.motif = ?'); args.push(String(q.motif)); }
-  // « tout » : sans limite (export CSV). Sinon 200 par défaut, 5000 au plus (affichage).
+  // « tout » : sans limite (export CSV). Sinon 200 par défaut, 5000 au plus (affichage) ;
+  // `offset` pour les pages suivantes (« Voir les sorties plus anciennes ») : aucune sortie hors de portée.
   const limit = q.limit === 'tout' ? -1 : Math.min(5000, parseInt(q.limit ?? 200, 10) || 200);
+  const offset = Math.max(0, parseInt(q.offset ?? 0, 10) || 0);
   return db().prepare(`SELECT a.*, c.nom AS categorie, c.icone, f.nom AS congelateur,
       CAST(julianday(substr(a.sorti_le,1,10)) - julianday(a.congele_le) AS INTEGER) AS jours_au_congelateur
     FROM archives a JOIN categories c ON c.id = a.categorie_id
     LEFT JOIN congelateurs f ON f.id = a.congelateur_id
-    WHERE ${where.join(' AND ')} ORDER BY a.sorti_le DESC, a.id DESC LIMIT ${limit}`).all(...args);
+    WHERE ${where.join(' AND ')} ORDER BY a.sorti_le DESC, a.id DESC LIMIT ${limit} OFFSET ${offset}`).all(...args);
 }
 
 export function restaurer(device, id) {

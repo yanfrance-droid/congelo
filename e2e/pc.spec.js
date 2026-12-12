@@ -127,3 +127,23 @@ test('bilan sur PC : onglet de l\'historique, graphiques côte à côte, détail
   const w = await page.evaluate(() => document.documentElement.scrollWidth);
   expect(w).toBeLessThanOrEqual(1440);
 });
+
+test('historique : au-delà de 300 sorties, « Voir les sorties plus anciennes » affiche la suite', async ({ page }) => {
+  const H = { 'x-device-id': 'e2e-histoire' };
+  const nom = `Ancien ${Date.now() % 100000}`;
+  let id;
+  for (let i = 0; i < 4; i++) id = (await (await page.request.post('/api/items', { headers: H, data: { produit: nom, categorie_id: 6, quantite: 80 } })).json()).id;
+  // La plus ancienne sortie, puis 300 autres plus récentes (jetées : elles ne changent pas « Les plus mangés »).
+  const premier = `${nom} premier`;
+  await page.request.post('/api/items', { headers: H, data: { produit: premier, categorie_id: 6 } });
+  const p = (await (await page.request.get('/api/state')).json()).stock.find((x) => x.produit === premier);
+  await page.request.post(`/api/items/${p.id}/sortie`, { headers: H, data: { quantite: 'tout', motif: 'jeté' } });
+  for (let i = 0; i < 300; i++) await page.request.post(`/api/items/${id}/sortie`, { headers: H, data: { quantite: 1, motif: 'jeté' } });
+  await page.locator('.sidebar').getByRole('button', { name: /Historique/ }).click();
+  await expect(page.locator('table.data tbody tr')).toHaveCount(300);
+  await expect(page.locator('table.data', { hasText: premier })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Voir les sorties plus anciennes' }).click();
+  await expect(page.locator('table.data tbody tr', { hasText: premier })).toHaveCount(1);
+  await page.locator('table.data tbody tr', { hasText: premier }).getByRole('button', { name: 'Remettre' }).click();
+  await expect(page.locator('#toast')).toContainText("date d'origine");
+});

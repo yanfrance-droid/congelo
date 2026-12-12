@@ -7,34 +7,36 @@ Rubriques : Ajouté · Modifié · Déprécié · Supprimé · Corrigé · Sécu
 
 ## [Non publié]
 
-### Corrigé
-- Une coche de courses faite sans réseau n'est plus appliquée si la base a été restaurée entre-temps : elle est abandonnée avec un message.
+## [0.3.0] — 2026-12-12
+
+Liste de courses, bilan et sauvegardes complètes. Migration de base 005 (table `courses`) appliquée automatiquement au démarrage, après une sauvegarde.
 
 ### Ajouté
-- **Bilan** (Historique → « 📊 Bilan ») : portions mangées et jetées ce mois-ci, part du gaspillage, graphique mois par mois, produits les plus mangés et les plus jetés (avec un conseil), temps moyen au congélateur par catégorie, résumé des courses. Sur 3, 6 ou 12 mois.
 - **Liste de courses** (onglet « Courses ») :
   - Ajout en une touche, depuis la même grille que le congélateur ou « Autres » (lait, pain…).
   - Au magasin : une touche met l'article dans le caddie, un balayage le retire, avec « Annuler ».
   - Proposition « 🛒 Courses » quand on sort le dernier paquet d'un produit, et suggestions d'après ce que le foyer consomme.
-  - « Terminer les courses » range en une touche les achats au congélateur, congelés aujourd'hui.
+  - « Terminer les courses » : on touche les surgelés qu'on range, ils entrent au congélateur avec la date du jour.
   - Synchronisée entre les téléphones toutes les 5 s, sans gêner une saisie. Les coches sont gardées sans réseau et envoyées ensuite.
   - Sur PC : liste à cocher, quantités modifiables, ajout au clavier, impression.
+- **Bilan** (Historique → « 📊 Bilan ») : portions mangées et jetées ce mois-ci, part du gaspillage, graphique mois par mois, produits les plus mangés et les plus jetés (avec un conseil), temps moyen au congélateur par catégorie, résumé des courses. Sur 3, 6 ou 12 mois.
+- **Sauvegardes** :
+  - Réglages en deux onglets, au pouce : « Général » et « Sauvegardes ».
+  - Voyant vert / rouge pour la sauvegarde locale et pour Nextcloud, avec l'explication en cas de problème.
+  - Aide pas à pas « Comment paramétrer la sauvegarde Nextcloud » (mot de passe d'application, adresse, utilisateur).
+  - Copie sur cet appareil : télécharger une copie complète sur un ordinateur ou un téléphone, et la réimporter (vérifiée, puis proposée dans « Restaurer »).
+  - Toutes les sauvegardes se restaurent : serveur, Nextcloud, copies importées et copies faites avant chaque mise à jour du serveur.
+  - Journal lisible des sauvegardes, copies et restaurations (50 dernières opérations).
+  - Chaque sauvegarde indique le nombre de produits, d'archives et d'articles de courses.
+- **Documentation** : README illustré de captures, [mode d'emploi](docs/MODE-EMPLOI.md) pas à pas pour le foyer.
 
 ### Modifié
-- Fin des courses : rien n'est coché d'avance pour le rangement au congélateur, on touche ce qu'on range.
-- Liste des sauvegardes : le nombre d'articles de la liste de courses est indiqué.
-- Barre du bas : « Courses » remplace « Vérifier », désormais dans la zone pouce de l'écran Stock (toujours dans la barre latérale sur PC).
-
-### Ajouté
-- Réglages en deux onglets, au pouce : « Général » et « Sauvegardes » (avec ses voyants).
-- Copie sur cet appareil : télécharger une copie complète sur un ordinateur ou un téléphone, et la réimporter (vérifiée, puis proposée dans « Restaurer »).
-- Toutes les sauvegardes se restaurent : serveur, Nextcloud, copies importées et copies faites avant chaque mise à jour du serveur.
-- Journal lisible des sauvegardes, copies et restaurations (50 dernières opérations).
-- Sauvegardes : voyant vert / rouge pour la sauvegarde locale et pour Nextcloud, visible même section fermée, avec l'explication en cas de problème.
-- Aide pas à pas « Comment paramétrer la sauvegarde Nextcloud » (mot de passe d'application, adresse, utilisateur).
-
-### Modifié
+- Barre du bas : « Courses » remplace « Vérifier », désormais en bouton « 📋 Vérifier » dans la zone pouce de l'écran Stock (toujours dans la barre latérale sur PC).
+- Historique en deux onglets : « 🕘 Sorties » et « 📊 Bilan ».
 - Messages d'erreur Nextcloud plus clairs : un refus 401 explique qu'avec la double authentification il faut un mot de passe d'application ; adresse injoignable, espace plein, accès interdit sont dits en clair.
+
+### Corrigé
+- Une coche de courses faite sans réseau n'est plus appliquée si la base a été restaurée entre-temps : elle est abandonnée avec un message.
 
 ## [0.2.0] — 2026-12-12
 

@@ -14,7 +14,10 @@ Référence des règles métier. En cas de doute, ce fichier fait foi ; s'il est
 | Sortie | Retrait d'une denrée (totale ou partielle). Toujours restaurable depuis l'historique. |
 | Mode inventaire (date) | Saisie de denrées déjà congelées avec une date choisie, conservée pour les ajouts suivants. |
 | Inventaire complet | Vérification du congélateur réel, catégorie par catégorie, pour corriger l'appli (§4 bis). |
-| Archive | Une sortie enregistrée dans la table `archives`. Jamais supprimée : sert à l'historique et aux futurs KPI. |
+| Archive | Une sortie enregistrée dans la table `archives`. Jamais supprimée : sert à l'historique et au bilan. |
+| Liste de courses | Articles à acheter, partagés par le foyer ; « dans le caddie » au magasin, puis achetés (§6 bis). |
+| Bilan | Statistiques calculées depuis les archives et les courses : mangé, jeté, gaspillage (§6 ter). |
+| Gaspillage | Portions jetées ÷ (portions mangées + jetées), en pour cent. |
 | Annuler / Rétablir | Undo / redo : défait ou refait les dernières actions de l'appareil. |
 
 ## 1 bis. Plateformes
@@ -131,7 +134,7 @@ Corriger une erreur (nom, catégorie, date de congélation, nombre de portions) 
 
 But : que l'appli corresponde **exactement** au contenu réel du congélateur, en quelques minutes, en touchant le moins possible.
 
-Dans l'interface, le mot « inventaire » est remplacé par **« Vérifier »** (onglet « Vérifier », « Commencer la vérification », « Vérification en cours », « Vérification terminée ») : le mot n'était pas compris. L'écran explique en clair à quoi ça sert et comment faire, avant le bouton. En base et dans l'API, les noms restent `inventaires`, `/api/inventaire/…`, motif `écart inventaire` (affiché « Absent à la vérification »).
+Dans l'interface, le mot « inventaire » est remplacé par **« Vérifier »** (bouton « 📋 Vérifier » de l'écran Stock, « Commencer la vérification », « Vérification en cours », « Vérification terminée ») : le mot n'était pas compris. L'écran explique en clair à quoi ça sert et comment faire, avant le bouton. En base et dans l'API, les noms restent `inventaires`, `/api/inventaire/…`, motif `écart inventaire` (affiché « Absent à la vérification »).
 
 ### Lancer une vérification
 - Onglet **« Vérifier »** dans la barre du bas (smartphone) ou le menu (PC), puis « Commencer la vérification ».
@@ -149,8 +152,8 @@ Pour chaque produit attendu, **une seule touche** :
 | −1 / +1 | Le nombre de portions a changé | Quantité corrigée, puis vérifié |
 | ✗ Absent | Le produit n'est plus là | Sorti et archivé avec `motif = 'écart inventaire'` |
 
-- **« Tout est bon »** en bas de chaque catégorie : marque tous les produits restants de la catégorie comme présents, en une touche.
-- **« + Oublié »** : ajoute un produit trouvé dans le congélateur mais absent de l'appli. Le panneau d'ajout habituel s'ouvre, avec la pastille de date (§4) pour indiquer quand il a été congelé.
+- **« ✔ Tout bon »** en bas de chaque catégorie : marque tous les produits restants de la catégorie comme présents, en une touche.
+- **« ＋ Pas dans la liste »** : ajoute un produit trouvé dans le congélateur mais absent de l'appli. Le panneau d'ajout habituel s'ouvre, avec la pastille de date (§4) pour indiquer quand il a été congelé.
 - Les produits vérifiés passent en bas de la liste, grisés : on voit tout de suite ce qu'il reste à contrôler.
 
 ### Fin de l'inventaire
@@ -290,7 +293,7 @@ Onglet « 📊 Bilan » de l'Historique (à côté de « 🕘 Sorties »), sur 3
 | `categories` | Les 6 catégories et leur durée | une catégorie |
 | `congelateurs` | Les congélateurs du foyer (Cuisine, Garage, Cellier…) | un congélateur |
 | `congelateur` | **Ce qu'il y a dans le congélateur maintenant** | un produit présent |
-| `archives` | **Tout ce qui est sorti, pour toujours** (base des futurs KPI) | une sortie |
+| `archives` | **Tout ce qui est sorti, pour toujours** (base du Bilan) | une sortie |
 | `courses` | La liste de courses, et tout ce qui a été acheté ou retiré (D-032) | un article |
 
 Plus des tables techniques : `journal` (annuler / rétablir), `reglages` et `journal_sauvegardes` (§8).

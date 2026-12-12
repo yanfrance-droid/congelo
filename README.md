@@ -1,95 +1,218 @@
-# Congélo 🧊
+<p align="center">
+  <img src="docs/captures/entete.png" alt="Congélo : le congélateur familial, géré au pouce" width="100%">
+</p>
 
-Gestion du congélateur familial, au pouce. Ajouter en choisissant puis en validant, sortir en 1 geste, voir quoi manger en premier.
+<p align="center">
+  <b>Ce qu'il y a dans le congélateur, quoi manger en premier, quoi racheter.</b><br>
+  Une appli web pour tout le foyer, pensée pour le téléphone et utilisable d'une seule main.
+</p>
 
-## Fonctionnalités (v0.1)
+<p align="center">
+  <img alt="version" src="https://img.shields.io/badge/version-0.3.0-0b5cab">
+  <img alt="Node.js 24" src="https://img.shields.io/badge/Node.js-24-3c873a">
+  <img alt="SQLite" src="https://img.shields.io/badge/base-SQLite-044a64">
+  <img alt="Docker" src="https://img.shields.io/badge/Docker-Compose-1d63ed">
+  <img alt="tests" src="https://img.shields.io/badge/tests-36%20%2B%2043%20e2e-1e7d34">
+</p>
 
-- Ajout « + » → choisir le produit → « Ajouter » ; date du jour par défaut, plusieurs portions d'un coup si besoin.
-- « Vérifier le congélateur » (inventaire guidé), catégorie par catégorie (Il y est / −1 +1 / Absent / Pas dans la liste), expliqué à l'écran, reprise possible, résumé des écarts.
-- Poids facultatif par paquet (500 g, 200 g…) : une ligne par poids, statistiques possibles en kilos.
-- Vue inventaire organisée par catégorie et feuille imprimable sur PC.
-- Saisie de l'existant avec une autre date de congélation.
-- Accueil clair : « 3 produits à manger vite », puis le stock en sections À manger vite / Bientôt / Tranquille, calculées selon la durée de conservation de chaque catégorie.
-- Sortie par le bouton « Sortir 1 » ou par balayage, annuler / rétablir (undo / redo) sur toutes les actions.
-- Historique permanent des sorties : « Remettre » (retour au congélateur à la date d'origine) ou « Supprimer » (erreur de saisie), tous deux annulables.
-- Remise à zéro (congélateur + historique) depuis les réglages, avec sauvegarde automatique juste avant.
-- Stock partagé entre tous les appareils du foyer.
-- Optimisée pour smartphone (Android, iPhone), au pouce ; toutes les fonctions aussi sur PC, en mise en page large.
-- Base SQLite très simple : `categories`, `congelateur` (ce qu'il y a dedans), `archives` (tout ce qui est sorti, conservé pour les KPI). Vues prêtes à lire : `vue_congelateur`, `vue_archives`, `kpi_sorties_par_mois`.
+<p align="center">
+  <a href="docs/MODE-EMPLOI.md"><b>📖 Mode d'emploi</b></a> ·
+  <a href="#-installation">Installation</a> ·
+  <a href="#-mise-à-jour">Mise à jour</a> ·
+  <a href="#-sauvegardes">Sauvegardes</a> ·
+  <a href="#-développement">Développement</a>
+</p>
 
-## Installation (serveur Docker) — une seule ligne
+---
 
-Dans PuTTY, connecté au serveur, depuis n'importe quel dossier :
+## Pourquoi Congélo ?
+
+Personne n'a envie de remplir un formulaire devant le congélateur ouvert. Congélo réduit chaque geste au minimum :
+
+| | |
+|---|---|
+| ➕ **Ajouter en 3 touches** | « + », le produit, « Ajouter ». Date du jour par défaut. Le poids et le nombre de portions sont facultatifs. |
+| 👆 **Sortir d'un geste** | Un balayage ou « Sortir 1 ». Pas de « Êtes-vous sûr ? » : « Annuler » suffit. |
+| 🔴 **Voir quoi manger en premier** | Le stock est rangé en *À manger vite / Bientôt / Tranquille*. La date limite est calculée toute seule, d'après des sources fiables (FoodSafety.gov, UFC-Que Choisir). |
+| 🛒 **Faire les courses** | La liste est partagée et se met à jour sur tous les téléphones. Une touche met un article dans le caddie, et les surgelés achetés se rangent au congélateur en une touche. |
+| 📊 **Comprendre sa consommation** | Ce qui est mangé, ce qui est jeté, le gaspillage mois par mois. |
+| ↶ **Droit à l'erreur** | Annuler / rétablir, et tout ce qui sort est archivé : on peut toujours le remettre. |
+| 💾 **Ne jamais rien perdre** | Sauvegardes automatiques sur le serveur et sur Nextcloud, copie sur l'ordinateur, voyants vert / rouge. |
+
+Pas de compte, pas de photo, pas de date à saisir. Une seule base sur le serveur de la maison : tous les téléphones voient la même chose.
+
+## Aperçu
+
+### Sur le téléphone
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/captures/mobile-01-stock.png" width="240" alt="Écran Stock"><br><sub><b>Le stock</b>, trié par urgence</sub></td>
+    <td align="center"><img src="docs/captures/mobile-03-ajout.png" width="240" alt="Ajout d'un produit"><br><sub><b>Ajouter</b> : choisir, puis valider</sub></td>
+    <td align="center"><img src="docs/captures/mobile-04-sortie-annuler.png" width="240" alt="Sortie avec Annuler"><br><sub><b>Sortir</b> en un geste, avec « Annuler »</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/captures/mobile-05-courses.png" width="240" alt="Liste de courses"><br><sub><b>Les courses</b> : une touche = dans le caddie</sub></td>
+    <td align="center"><img src="docs/captures/mobile-08-bilan.png" width="240" alt="Bilan"><br><sub><b>Le bilan</b> : mangé, jeté, gaspillage</sub></td>
+    <td align="center"><img src="docs/captures/mobile-11-stock-sombre.png" width="240" alt="Thème sombre"><br><sub><b>Thème sombre</b>, automatique</sub></td>
+  </tr>
+</table>
+
+### Sur le PC
+
+Toutes les fonctions, à la souris et au clavier : un tableau modifiable directement dans les cellules, des filtres, l'export CSV, l'impression et les raccourcis Ctrl+Z / Ctrl+Y.
+
+<p align="center"><img src="docs/captures/pc-01-stock.png" width="88%" alt="Stock sur PC"></p>
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/captures/pc-02-courses.png" alt="Courses sur PC"><br><sub>Liste de courses, imprimable</sub></td>
+    <td align="center"><img src="docs/captures/pc-04-bilan.png" alt="Bilan sur PC"><br><sub>Bilan sur 3, 6 ou 12 mois</sub></td>
+  </tr>
+</table>
+
+## Fonctionnalités
+
+<details open>
+<summary><b>Au quotidien</b></summary>
+
+- **Ajout** : « + », la catégorie, le produit (simple choix), puis « Ajouter Poulet (1 portion) · Cuisine ». Le produit reste choisi pour ajouter un autre paquet.
+- **Durée de conservation** par produit, affichée dès qu'on le choisit (« Se garde 9 mois »), avec sa source.
+- **Sortie** par balayage ou « Sortir 1 ». La fiche du produit permet aussi : tout sortir, sortir une partie du paquet (200 g d'un sachet de 500 g), garder 1 mois de plus, tout jeter, déplacer, corriger.
+- **Plusieurs congélateurs** (Cuisine, Garage, Cellier…). Chaque produit sait où il est rangé. Avec un seul congélateur, l'appli n'en parle pas.
+- **Poids facultatif** d'un paquet (500 g, 1 kg…).
+- **Saisie de l'existant** avec une autre date de congélation (mois ou date précise).
+</details>
+
+<details>
+<summary><b>Liste de courses</b></summary>
+
+- Ajout en une touche depuis les produits du congélateur, ou « Autres » (lait, pain, œufs…).
+- Suggestions d'après ce que le foyer consomme, et proposition « 🛒 Courses » quand on sort le dernier paquet d'un produit.
+- Au magasin : une touche met l'article dans le caddie, un balayage le retire.
+- **Synchronisée** entre les téléphones toutes les 5 s, sans jamais gêner une saisie en cours.
+- **Sans réseau au fond du magasin ?** Les coches sont gardées sur le téléphone et envoyées dès le retour du réseau.
+- « Terminer les courses » : on touche les surgelés qu'on range, ils entrent au congélateur avec la date du jour.
+</details>
+
+<details>
+<summary><b>Vérifier le congélateur</b></summary>
+
+Un inventaire complet guidé, catégorie par catégorie : « Il y est », −1 / +1, « Absent », « Pas dans la liste ». On peut s'arrêter et reprendre plus tard, et un résumé des écarts s'affiche à la fin. Un rappel apparaît tous les 3 mois. Sur PC, une feuille imprimable est disponible.
+</details>
+
+<details>
+<summary><b>Historique et bilan</b></summary>
+
+- Historique permanent des sorties : « Remettre » au congélateur avec la date d'origine, ou « Supprimer » une erreur de saisie.
+- **Bilan** : portions mangées et jetées ce mois-ci, part du gaspillage, graphique mois par mois, produits les plus mangés et les plus jetés (avec un conseil), temps moyen au congélateur, résumé des courses.
+- Couleurs lisibles par les daltoniens, et chiffres toujours écrits.
+</details>
+
+<details>
+<summary><b>Sauvegardes et sécurité des données</b></summary>
+
+- Sauvegardes automatiques **sur le serveur** et **sur Nextcloud**, à l'heure choisie, avec des voyants vert / rouge.
+- **Copie sur cet appareil** : télécharger la base sur un ordinateur, et la réimporter.
+- **Tout se restaure** : serveur, Nextcloud, copies importées, copies faites avant chaque mise à jour.
+- Journal lisible de toutes les opérations.
+- Mot de passe Nextcloud chiffré, jamais renvoyé par l'API ni écrit dans les journaux.
+</details>
+
+## 🚀 Installation
+
+Sur un serveur Linux avec Docker, en une seule ligne, depuis n'importe quel dossier :
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/yanfrance-droid/congelo/main/scripts/install.sh | sudo bash
 ```
 
-Le script fait tout : récupère le code dans **`/opt/congelo`**, vérifie Docker et le port 3002, génère la clé secrète `.env`, construit l'image, démarre l'appli, vérifie qu'elle répond et affiche les adresses (maison et Tailscale). Ensuite, sur chaque téléphone : ouvrir l'adresse puis « Ajouter à l'écran d'accueil ».
+Le script fait tout :
+- il récupère le code dans **`/opt/congelo`** et vérifie Docker et le port 3002 ;
+- il génère la clé secrète (`.env`), construit l'image et démarre l'appli ;
+- il vérifie qu'elle répond et affiche les adresses (maison et Tailscale).
 
-Cette ligne suppose un dépôt GitHub **public** (il ne contient aucune donnée ni aucun secret : `data/`, `backups/` et `.env` restent sur le serveur). Avec un dépôt privé : copier `scripts/install.sh` sur le serveur, lancer `sudo bash install.sh`, puis suivre les indications pour ajouter la clé de déploiement affichée.
+**Ensuite, sur chaque téléphone**, ouvrir l'adresse (par exemple `http://192.168.0.59:3002`), puis :
+- **iPhone** : Safari → Partager → « Sur l'écran d'accueil » ;
+- **Android** : Chrome → ⋮ → « Ajouter à l'écran d'accueil ».
 
-Congélo tourne dans `/opt/congelo` (code, `data/`, `backups/`, `.env`). Elle n'apparaît pas dans Dockge (qui ne lit que son dossier de piles) mais reste visible avec `docker ps`.
+<details>
+<summary>Dépôt privé, Dockge, erreur <code>$'\r'</code></summary>
 
-Si le script refuse de démarrer avec une erreur `$'\r'`, il a été enregistré au format Windows : `sed -i 's/\r$//' install.sh update.sh`.
+- Le dépôt ne contient aucune donnée ni aucun secret : `data/`, `backups/` et `.env` restent sur le serveur.
+- Avec un dépôt **privé** : copier `scripts/install.sh` sur le serveur, lancer `sudo bash install.sh`, puis ajouter la clé de déploiement affichée.
+- Congélo tourne dans `/opt/congelo`. L'appli n'apparaît pas dans Dockge (qui ne lit que son propre dossier de piles), mais elle est visible avec `docker ps`.
+- Si un script refuse de démarrer avec une erreur `$'\r'`, il a été enregistré au format Windows : `sed -i 's/\r$//' install.sh update.sh`.
+</details>
 
-## Mise à jour
+## 🔄 Mise à jour
 
-Depuis ton dossier docker (ou n'importe où) :
 ```bash
-sudo bash update.sh          # mise à jour + nettoyage des images de Congélo
-sudo bash update.sh --all    # idem + suppression de toutes les images Docker non utilisées
+sudo bash /opt/congelo/scripts/update.sh          # mise à jour + nettoyage des images de Congélo
+sudo bash /opt/congelo/scripts/update.sh --all    # idem + suppression de toutes les images Docker inutilisées
 ```
-Le script agit toujours sur `/opt/congelo` et utilise automatiquement sa dernière version.
 
 Le script :
-1. récupère le nouveau code depuis GitHub (`git pull`) ;
-2. met l'image actuelle de côté et construit la nouvelle, pendant que l'appli tourne ;
-3. arrête l'appli quelques secondes et sauvegarde la base dans `backups/` (10 dernières conservées) ;
-4. redémarre et vérifie que l'appli répond ; **en cas d'échec, revient automatiquement à la version précédente et remet la base d'avant la mise à jour** ;
-5. fait le ménage : ancienne image, images orphelines et cache de construction (`prune`).
+1. récupère le nouveau code (`git pull`) et construit la nouvelle image pendant que l'appli tourne ;
+2. arrête l'appli quelques secondes et **copie la base** (`backups/avant-maj_…`, les 10 dernières sont gardées) ;
+3. redémarre et vérifie que l'appli répond. **En cas d'échec, il revient tout seul à la version précédente, avec la base d'avant** ;
+4. fait le ménage (ancienne image, cache de construction).
 
-## Développement
+Les migrations de la base s'appliquent toutes seules au démarrage, après une sauvegarde.
+
+## 💾 Sauvegardes
+
+Tout se règle dans l'appli : **Réglages → Sauvegardes**.
+
+| | Où | Par défaut |
+|---|---|---|
+| **Serveur** | `backups/` dans `/opt/congelo` | chaque jour à 03:00, 14 gardées |
+| **Nextcloud** | dossier `Congelo/Sauvegardes` (WebDAV) | même heure, 30 gardées |
+| **Cet appareil** | téléchargement manuel (`.db.gz`) | à la demande |
+| **Avant mise à jour** | `backups/avant-maj_…` | à chaque `update.sh`, 10 gardées |
+
+- Pour Nextcloud, il faut un **mot de passe d'application** (Nextcloud → Paramètres personnels → Sécurité), obligatoire si la double authentification est activée. L'aide pas à pas est dans l'appli.
+- Un voyant rouge et un bandeau sur l'écran principal signalent tout échec, ou une sauvegarde trop ancienne.
+- Avant chaque restauration, l'état actuel est d'abord sauvegardé. Si cette sauvegarde échoue, rien n'est remplacé.
+
+> **À garder précieusement :** le fichier `/opt/congelo/.env` (clé secrète). Sans lui, il faudra ressaisir le mot de passe Nextcloud.
+
+## 🔒 Sécurité et réseau
+
+Pas de compte, pas de HTTPS, **aucun port ouvert sur Internet**.
+
+- À la maison : `http://192.168.0.59:3002` (adresse du serveur, port 3002).
+- Dehors, au magasin par exemple : avec **[Tailscale](https://tailscale.com)**, à l'adresse Tailscale du serveur, port 3002.
+- **Ne jamais exposer l'appli directement sur Internet.**
+
+Sans HTTPS, les navigateurs n'autorisent ni mode hors connexion ni notifications. L'appli a donc besoin du réseau, avec une exception : les coches de la liste de courses, gardées sur le téléphone.
+
+## 🛠 Développement
 
 ```bash
 npm install
 npm run dev          # http://localhost:3002, base dans ./data (réglages dans .env.dev)
-npm test             # 36 tests : logique, API, annuler/rétablir, inventaire, sauvegardes
+npm test             # 36 tests : logique, API, annuler / rétablir, courses, bilan, sauvegardes
 npm run e2e:install  # une fois : navigateurs de Playwright (Chromium, WebKit)
-npm run e2e          # parcours de bout en bout : Android 360×800, iPhone 390×844, PC 1440×900
+npm run e2e          # 43 parcours : Android 360×800, iPhone 390×844, PC 1440×900
 ```
 
-Avec Chrome ou Edge déjà installé, on peut se passer du Chromium de Playwright : `PW_CHANNEL=chrome npm run e2e -- --project=android --project=pc` (sous PowerShell : `$env:PW_CHANNEL='chrome'; npm run e2e -- --project=android --project=pc`). Le projet `iphone` a besoin de WebKit (`npm run e2e:install`).
+<details>
+<summary>Notes Windows, Chrome déjà installé</summary>
 
-Node.js 24 requis. Sous Windows, `better-sqlite3` est compilé à l'installation s'il n'existe pas de binaire prêt pour la version de Node : il faut alors les « Build Tools for Visual Studio » (charge de travail « Développement Desktop en C++ »). Sur le serveur, l'image Docker s'en charge.
+- Avec Chrome ou Edge déjà installé, on peut se passer du Chromium de Playwright : `PW_CHANNEL=chrome npm run e2e -- --project=android --project=pc` (PowerShell : `$env:PW_CHANNEL='chrome'; npm run e2e -- --project=android --project=pc`). Le projet `iphone` a besoin de WebKit (`npm run e2e:install`).
+- Node.js 24 requis. Sous Windows, `better-sqlite3` est compilé à l'installation s'il n'existe pas de binaire prêt : il faut alors les « Build Tools for Visual Studio » (charge « Développement Desktop en C++ »). Sur le serveur, l'image Docker s'en charge.
+</details>
 
-## Sauvegarde
+**Technique** : Node.js 24, Fastify, SQLite (better-sqlite3), HTML / CSS / JavaScript sans framework, croner, WebDAV en `fetch` natif, Docker Compose. Base lisible en 5 tables françaises : `categories`, `congelateurs`, `congelateur`, `archives`, `courses`.
 
-Réglages dans l'appli : **Réglages → Sauvegardes**.
+## 📚 Documentation
 
-- **Locale** : chaque jour à 03:00 par défaut, dans `backups/` sur le serveur (14 conservées).
-- **Nextcloud** : même sauvegarde envoyée par WebDAV dans `Congelo/Sauvegardes` (30 conservées). Utiliser un **mot de passe d'application** Nextcloud (Paramètres → Sécurité).
-- Heure, fréquence et conservation réglables ; boutons « Tester la connexion » et « Sauvegarder maintenant ».
-- Un bandeau s'affiche dans l'appli si la dernière sauvegarde (locale ou Nextcloud) a échoué, ou si aucune n'a réussi depuis plus de 48 h (8 jours en hebdomadaire).
-- Restauration depuis l'appli, avec sauvegarde automatique de l'état actuel juste avant (si elle échoue, rien n'est restauré).
-- `scripts/update.sh` fait en plus une copie `avant-maj_…` avant chaque mise à jour.
-
-**À conserver précieusement** : le fichier `.env` (clé secrète). Sans lui, le mot de passe Nextcloud enregistré devra être ressaisi.
-
-## Sécurité
-
-Pas de compte utilisateur, pas de HTTPS, aucun port ouvert sur Internet.
-- À la maison : `http://192.168.0.59:3002`.
-- À l'extérieur (au supermarché, par exemple) : via **Tailscale**, avec l'adresse Tailscale du serveur, port 3002.
-- Ne jamais exposer l'appli directement sur Internet.
-
-Sans HTTPS, les navigateurs n'autorisent ni mode hors connexion ni notifications : l'appli a besoin du réseau. Le raccourci sur l'écran d'accueil fonctionne (Android : Chrome → « Ajouter à l'écran d'accueil » ; iPhone : Safari → Partager → « Sur l'écran d'accueil »).
-
-## Documentation
-
-| Fichier | Contenu |
-|---|---|
-| [AGENTS.md](AGENTS.md) | Règles pour développer sur le projet (humains et agents IA) |
-| [docs/CONNAISSANCES.md](docs/CONNAISSANCES.md) | Règles métier, durées, alertes, modèle de données |
-| [docs/DECISIONS.md](docs/DECISIONS.md) | Journal des décisions |
-| [CHANGELOG.md](CHANGELOG.md) | Historique des versions |
+| Fichier | Pour qui | Contenu |
+|---|---|---|
+| [docs/MODE-EMPLOI.md](docs/MODE-EMPLOI.md) | **Le foyer** | Mode d'emploi illustré, pas à pas |
+| [CHANGELOG.md](CHANGELOG.md) | Tous | Ce qui change à chaque version |
+| [AGENTS.md](AGENTS.md) | Développeurs, agents IA | Règles d'or du projet, conventions |
+| [docs/CONNAISSANCES.md](docs/CONNAISSANCES.md) | Développeurs | Règles métier, durées, alertes, modèle de données |
+| [docs/API.md](docs/API.md) | Développeurs | Contrat de l'API REST |
+| [docs/DECISIONS.md](docs/DECISIONS.md) | Développeurs | Journal des décisions (D-001 à D-034) |

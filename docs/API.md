@@ -1,4 +1,4 @@
-# API Congélo — v0.1
+# API Congélo
 
 API REST JSON servie sur le même port que l'interface (`3002`), préfixe `/api`.
 
@@ -21,7 +21,7 @@ API REST JSON servie sur le même port que l'interface (`3002`), préfixe `/api`
 Réponse :
 ```json
 {
-  "version": "0.1.0",
+  "version": "0.3.0",
   "today": "2026-12-12",
   "categories": [{ "id": 1, "nom": "Légumes", "icone": "🥦", "duree_mois": 10 }],
   "congelateurs": [{ "id": 1, "nom": "Cuisine", "ordre": 1, "produits": 9 }],
@@ -81,7 +81,7 @@ Toutes ces actions s'annulent. Annuler la création d'un congélateur qui contie
 |---|---|---|---|
 | POST | `/api/inventaire/demarrer` | — | Démarre (ou reprend) un inventaire |
 | POST | `/api/inventaire/verifier` | `{ item_id, action: "present" \| "absent" \| "quantite", quantite? }` | Vérifie un produit |
-| POST | `/api/inventaire/categorie-ok` | `{ categorie_id, congelateur_id? }` | « Tout est bon » pour la catégorie (dans ce congélateur seulement si `congelateur_id`) |
+| POST | `/api/inventaire/categorie-ok` | `{ categorie_id, congelateur_id? }` | « ✔ Tout bon » pour la catégorie (dans ce congélateur seulement si `congelateur_id`) |
 | POST | `/api/inventaire/terminer` | — | Clôture et renvoie le résumé |
 
 ## Liste de courses (D-032)
@@ -94,7 +94,7 @@ Toutes ces actions s'annulent. Annuler la création d'un congélateur qui contie
 | POST | `/api/courses/:id/retirer` | — | Retire (état `retire`, la ligne reste) |
 | POST | `/api/courses/terminer` | `{ ranger: [id…], congelateur_id? }` | Caddie → acheté ; les articles de `ranger` (avec catégorie) entrent au congélateur, congelés aujourd'hui. 400 si caddie vide ou article non rangeable. Une seule action à annuler |
 
-`/api/state` contient aussi `courses` (même forme), et `POST /api/items/:id/sortie` renvoie `reste` (paquets restants de ce produit) et `sur_liste` : l'interface propose les courses quand `reste = 0`.
+`/api/state` contient aussi `courses` (même forme) et `base_id` (identifiant de la base, renouvelé à chaque restauration et remise à zéro), et `POST /api/items/:id/sortie` renvoie `reste` (paquets restants de ce produit) et `sur_liste` : l'interface propose les courses quand `reste = 0`.
 
 ## Réglages
 
@@ -107,7 +107,7 @@ Toutes ces actions s'annulent. Annuler la création d'un congélateur qui contie
 
 | Méthode | Route | Effet |
 |---|---|---|
-| GET | `/api/sauvegardes` | Liste locale + Nextcloud, 20 dernières lignes du journal (50 dernières lignes), `maj` (copies d'avant mise à jour), `base: { taille_octets, archives, entretien_le }`, `voyants: { local, nextcloud }` avec chacun `{ etat: "ok" \| "echec" \| "attente" \| "inactif", message, le }` (Nextcloud : connexion vérifiée à chaque appel) |
+| GET | `/api/sauvegardes` | Liste locale + Nextcloud, `journal` (50 dernières opérations), `maj` (copies d'avant mise à jour), `base: { taille_octets, archives, entretien_le }`, `voyants: { local, nextcloud }` avec chacun `{ etat: "ok" \| "echec" \| "attente" \| "inactif", message, le }` (Nextcloud : connexion vérifiée à chaque appel) |
 | POST | `/api/sauvegardes/maintenant` | Sauvegarde immédiate, suivie de l'entretien de la base s'il est dû (au plus une fois par semaine) |
 | POST | `/api/sauvegardes/tester-nextcloud` | Teste l'accès WebDAV avec les réglages enregistrés |
 | POST | `/api/raz` | `{ confirmation: "RAZ" }` — sauvegarde locale puis vide congélateur, historique, inventaires et pile annuler ; garde réglages et catégories. 400 sans confirmation ; 500 et rien d'effacé si la sauvegarde échoue. Renvoie `{ produits, archives, sauvegarde, message }` |

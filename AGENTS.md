@@ -24,7 +24,7 @@ La cible réelle : un foyer où personne ne prendra le temps de remplir un formu
 7. **Stock partagé** : une seule base sur le serveur, tous les téléphones du foyer voient la même chose.
 8. **HTTP simple, accès via Tailscale** : pas de HTTPS, pas de port ouvert sur Internet. L'appli demande une connexion au serveur (Wi-Fi maison ou Tailscale). Pas de service worker ni de mode hors connexion (impossibles sans HTTPS) : en cas de perte réseau, afficher un message clair et ne rien perdre de la saisie en cours. Seule exception assumée (D-032) : au magasin, les coches de la liste de courses sont gardées sur le téléphone (`localStorage`) et envoyées dès que le serveur répond, avec un indicateur « en attente ».
 9. **Smartphone d'abord** : l'appli est conçue et optimisée pour Android et iPhone, au pouce. Le PC a accès à **toutes les fonctions** (ajout, sortie, modification, restauration, réglages), avec une mise en page adaptée à la souris et au clavier.
-10. **Rien ne disparaît** : tout ce qui sort du congélateur est archivé pour toujours dans `archives`, base des futurs KPI.
+10. **Rien ne disparaît** : tout ce qui sort du congélateur est archivé pour toujours dans `archives`, base du Bilan (D-034).
 11. **Base très simple et lisible** : 5 tables en français (`categories`, `congelateurs`, `congelateur`, `archives`, `courses`), voir docs/CONNAISSANCES.md §7. La liste de courses (D-032) : rien n'y est effacé, un article acheté ou retiré change d'état. Plusieurs congélateurs (D-026) : chaque produit sait où il est rangé ; avec un seul congélateur, l'appli n'en parle pas.
 12. **Sauvegardes à la pro** : locale + Nextcloud, planifiées et réglables dans l'appli (voir docs/CONNAISSANCES.md §8). Une sauvegarde ne bloque jamais l'appli ; un échec s'affiche sur l'écran principal.
 
@@ -77,7 +77,10 @@ congelo/
 │   ├── install.sh         # installation sur le serveur Docker
 │   └── update.sh          # mise à jour, sauvegarde, retour arrière, prune
 ├── docs/
+│   ├── MODE-EMPLOI.md     # mode d'emploi illustré, pour le foyer
+│   ├── captures/          # captures d'écran du README et du mode d'emploi
 │   ├── CONNAISSANCES.md   # règles métier, modèle de données, glossaire
+│   ├── API.md             # contrat de l'API REST
 │   └── DECISIONS.md       # journal des décisions (ADR)
 ├── .env.dev               # réglages de développement local (aucun vrai secret)
 ├── playwright.config.js   # formats testés : Android, iPhone, PC
@@ -140,14 +143,15 @@ Une fonctionnalité est terminée quand :
 - [ ] elle est testée (unitaire pour la logique, e2e pour le parcours) ;
 - [ ] elle fonctionne sur un écran de 360 px de large, d'une main ;
 - [ ] le CHANGELOG est à jour ;
-- [ ] la base de connaissances est à jour si une règle métier a bougé.
+- [ ] la base de connaissances est à jour si une règle métier a bougé ;
+- [ ] le mode d'emploi (`docs/MODE-EMPLOI.md`) explique la fonctionnalité, en mots simples, et ses captures montrent l'écran actuel.
 
 ## 8. À ne pas faire
 
 - Ajouter un champ obligatoire dans le parcours d'ajout.
 - Ajouter une fenêtre de confirmation (utiliser « Annuler »). Seules exceptions : la restauration d'une sauvegarde (D-019) et la remise à zéro (D-022), qui remplacent ou vident toute la base.
 - Mettre un bouton d'action en haut de l'écran.
-- Supprimer une ligne de `archives` : une sortie est archivée pour toujours (futurs KPI). Une erreur corrigée passe en `statut = 'restauré'` (« Remettre ») ou `'supprimé'` (« Supprimer »). Seule exception : la remise à zéro, après une sauvegarde réussie (D-022).
+- Supprimer une ligne de `archives` : une sortie est archivée pour toujours (base du Bilan). Une erreur corrigée passe en `statut = 'restauré'` (« Remettre ») ou `'supprimé'` (« Supprimer »). Seule exception : la remise à zéro, après une sauvegarde réussie (D-022).
 - Modifier la base sans passer par l'API (sinon l'action échappe à l'historique et à l'annulation).
 - Exposer l'appli sur Internet sans authentification (voir README, section sécurité).
 - Renvoyer le mot de passe Nextcloud par l'API, l'écrire dans les journaux ou le stocker en clair.

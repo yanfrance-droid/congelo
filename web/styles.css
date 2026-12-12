@@ -242,7 +242,15 @@ details.advanced > summary::-webkit-details-marker { display: none; }
   position: relative; border: 1px solid var(--line); background: var(--surface-2); border-radius: 12px;
   min-height: 52px; padding: 8px 10px; text-align: left; font-weight: 600; font-size: .95rem;
 }
-.prod:active { background: var(--brand); color: var(--brand-ink); }
+.prod:active { background: var(--surface-2); }
+/* Produit choisi (pas encore ajouté) : bien visible. */
+.prod[aria-pressed="true"] { background: var(--brand); color: var(--brand-ink); border-color: var(--brand); font-weight: 700; }
+/* Historique (smartphone) : texte sur toute la largeur, les deux boutons en dessous. */
+.hist-row { flex-wrap: wrap; }
+.hist-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; width: 100%; }
+.hist-actions .btn { min-height: 48px; }
+.add-go { min-height: 56px; font-size: 1.05rem; margin-top: 10px; }
+.add-go:disabled { opacity: .55; }
 .prod .count {
   position: absolute; top: -6px; right: -6px; background: var(--brand); color: var(--brand-ink);
   border-radius: 999px; font-size: .78rem; padding: 2px 7px; font-weight: 800;

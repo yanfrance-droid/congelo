@@ -14,7 +14,8 @@ const tableRow = (page, name) => page.locator(`table.data tr:has(input[data-edit
 async function addOther(page, name) {
   await page.locator('.sidebar').getByRole('button', { name: /Ajouter/ }).click();
   await sheet(page).getByRole('textbox', { name: 'Autre produit' }).fill(name);
-  await sheet(page).getByRole('button', { name: 'Ajouter', exact: true }).click();
+  await sheet(page).getByRole('button', { name: 'Choisir', exact: true }).click();
+  await sheet(page).locator('[data-a="go"]').click();
   await expect(toast(page)).toContainText(`Ajouté : ${name}`);
   await sheet(page).getByRole('button', { name: 'Terminé' }).click();
 }

@@ -6,7 +6,7 @@ Instructions pour tout agent IA (ou développeur) qui travaille sur ce dépôt.
 ## 1. Le produit en une phrase
 
 Congélo gère le contenu d'un congélateur familial depuis le téléphone, **d'une seule main, au pouce** :
-ajouter en 2 touches, sortir en 1 geste, voir d'un coup d'œil quoi consommer en premier.
+ajouter en 3 touches sans surprise (choisir, puis valider), sortir en 1 geste, voir d'un coup d'œil quoi consommer en premier.
 
 La cible réelle : un foyer où personne ne prendra le temps de remplir un formulaire.
 **Chaque touche en plus est un bug.**
@@ -14,7 +14,7 @@ La cible réelle : un foyer où personne ne prendra le temps de remplir un formu
 ## 2. Règles d'or (non négociables)
 
 1. **Pouce d'abord** : tout élément interactif est dans la moitié basse de l'écran. Cibles ≥ 48 px.
-2. **2 touches pour ajouter** un produit habituel (« + » puis le produit). Ne jamais ajouter d'étape obligatoire.
+2. **3 touches pour ajouter** un produit habituel : « + », le produit (simple choix, rien n'est encore ajouté), puis « Ajouter … » qui valide (D-022). Portions et date sont facultatives. Ne jamais ajouter d'autre étape obligatoire.
 3. **1 geste pour sortir** (balayage). Pas de boîte de confirmation : on propose « Annuler » à la place.
 4. **Date du jour par défaut** pour la congélation. Le mode inventaire permet une autre date (voir docs/CONNAISSANCES.md §4).
    L'inventaire complet (§4 bis) se fait en une touche par produit, catégorie par catégorie.
@@ -141,9 +141,9 @@ Une fonctionnalité est terminée quand :
 ## 8. À ne pas faire
 
 - Ajouter un champ obligatoire dans le parcours d'ajout.
-- Ajouter une fenêtre de confirmation (utiliser « Annuler »). Seule exception : la restauration d'une sauvegarde, qui remplace toute la base (D-019).
+- Ajouter une fenêtre de confirmation (utiliser « Annuler »). Seules exceptions : la restauration d'une sauvegarde (D-019) et la remise à zéro (D-022), qui remplacent ou vident toute la base.
 - Mettre un bouton d'action en haut de l'écran.
-- Supprimer une ligne de `archives` : une sortie est archivée pour toujours (futurs KPI). Une erreur corrigée passe en `statut = 'restauré'`.
+- Supprimer une ligne de `archives` : une sortie est archivée pour toujours (futurs KPI). Une erreur corrigée passe en `statut = 'restauré'` (« Remettre ») ou `'supprimé'` (« Supprimer »). Seule exception : la remise à zéro, après une sauvegarde réussie (D-022).
 - Modifier la base sans passer par l'API (sinon l'action échappe à l'historique et à l'annulation).
 - Exposer l'appli sur Internet sans authentification (voir README, section sécurité).
 - Renvoyer le mot de passe Nextcloud par l'API, l'écrire dans les journaux ou le stocker en clair.

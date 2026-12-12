@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 import Database from 'better-sqlite3';
 import { Cron } from 'croner';
 import { getDb, getDbPath, openDb, closeDb, migrate } from './db.js';
-import { getReglages, HttpError, entretien, entretienDu, infoBase } from './service.js';
+import { getReglages, HttpError, entretien, entretienDu, infoBase, remiseAZero } from './service.js';
 import { decrypt } from './crypto.js';
 import { nowParis } from '../../web/logic.js';
 
@@ -271,6 +271,19 @@ export function entretienApresSauvegarde(r, now = new Date()) {
     log.error({ err: e.message }, 'entretien de la base en échec');
     return null;
   }
+}
+
+/** Remise à zéro : sauvegarde locale obligatoire avant ; sans elle, rien n'est effacé. */
+export async function razApresSauvegarde({ confirmation } = {}) {
+  if (confirmation !== 'RAZ') throw new HttpError(400, 'Confirmation manquante : rien n\'a été effacé.');
+  const avant = await runBackup('avant_raz', { forceLocal: true });
+  if (avant.local !== 'ok') {
+    throw new HttpError(500, `Impossible de sauvegarder l'état actuel (${avant.local}) : remise à zéro annulée, rien n'a été effacé.`);
+  }
+  const n = remiseAZero();
+  log.info({ ...n, sauvegarde: avant.fichier }, 'remise à zéro');
+  return { ok: true, ...n, sauvegarde: avant.fichier,
+    message: `Appli remise à zéro (${n.produits} produits, ${n.archives} lignes d'historique effacés). Sauvegarde faite avant : restaurable depuis les réglages.` };
 }
 
 /** (Re)programme la sauvegarde automatique selon les réglages. */

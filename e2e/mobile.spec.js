@@ -14,7 +14,8 @@ const unique = (info, base) => `${base} ${info.project.name} ${Date.now() % 1000
 async function addOther(page, name) {
   await page.getByRole('button', { name: 'Ajouter un produit' }).click();
   await sheet(page).getByRole('textbox', { name: 'Autre produit' }).fill(name);
-  await sheet(page).getByRole('button', { name: 'Ajouter', exact: true }).click();
+  await sheet(page).getByRole('button', { name: 'Choisir', exact: true }).click();
+  await sheet(page).locator('[data-a="go"]').click();
   await expect(toast(page)).toContainText(`Ajouté : ${name}`);
   await sheet(page).getByRole('button', { name: 'Terminé' }).click();
   await expect(sheet(page)).toHaveCount(0);
@@ -22,9 +23,22 @@ async function addOther(page, name) {
 
 const row = (page, name) => page.locator('button.row-main', { has: page.locator('.name', { hasText: name }) });
 
-test('ajout en 2 touches : « + » puis le produit, date du jour', async ({ page }) => {
+test('ajout : « + », choisir le produit (rien n\'est ajouté), puis « Ajouter » valide', async ({ page }) => {
   await page.getByRole('button', { name: 'Ajouter un produit' }).click(); // touche 1
-  await sheet(page).getByRole('button', { name: 'Petits pois' }).click(); // touche 2
+  const go = sheet(page).locator('[data-a="go"]');
+  await expect(go).toBeDisabled();
+  await expect(go).toHaveText('Choisissez un produit');
+  await sheet(page).locator('[data-p="Petits pois"]').click(); // touche 2 : choix seulement
+  await expect(sheet(page).locator('[data-p="Petits pois"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(toast(page)).not.toContainText('Ajouté');
+  // On peut changer d'avis : un autre produit remplace le choix.
+  await sheet(page).locator('[data-p="Brocolis"]').click();
+  await sheet(page).locator('[data-p="Petits pois"]').click();
+  await expect(sheet(page).locator('[data-p="Brocolis"]')).toHaveAttribute('aria-pressed', 'false');
+  await expect(go).toHaveText(/Ajouter Petits pois \(1 portion\)/);
+  const box = await go.boundingBox();
+  expect(box.y + box.height / 2, 'bouton de validation au pouce').toBeGreaterThan(page.viewportSize().height / 2);
+  await go.click(); // touche 3 : validation
   await expect(toast(page)).toContainText('Ajouté : Petits pois');
   await expect(toast(page).getByRole('button', { name: 'Annuler' })).toBeVisible();
   // Le panneau se ferme tout seul : aucune touche de plus n'est nécessaire.
@@ -58,7 +72,8 @@ test('ajout de plusieurs portions d\'un coup, sans touche de plus pour 1 portion
   await sheet(page).getByRole('button', { name: 'Une portion de plus' }).click();
   await expect(sheet(page).locator('.stepper .v')).toHaveText('3 portions');
   await sheet(page).getByRole('textbox', { name: 'Autre produit' }).fill(name);
-  await sheet(page).getByRole('button', { name: 'Ajouter', exact: true }).click();
+  await sheet(page).getByRole('button', { name: 'Choisir', exact: true }).click();
+  await sheet(page).locator('[data-a="go"]').click();
   await expect(toast(page)).toContainText(`Ajouté : 3 × ${name}`);
   // Après l'ajout, le compteur revient à 1.
   await expect(sheet(page).locator('.stepper .v')).toHaveText('1 portion');
@@ -177,6 +192,7 @@ test('panneau ouvert : le message « Annuler » reste en bas sans cacher les bou
   const { height } = page.viewportSize();
   await page.getByRole('button', { name: 'Ajouter un produit' }).click();
   await sheet(page).getByRole('button', { name: 'Carottes' }).click();
+  await sheet(page).locator('[data-a="go"]').click();
   await expect(toast(page)).toContainText('Ajouté : Carottes');
   const t = await toast(page).boundingBox();
   expect(t.y + t.height / 2).toBeGreaterThan(height / 2);
@@ -213,11 +229,13 @@ test('perte du réseau : message clair, la saisie en cours reste ouverte', async
   await page.getByRole('button', { name: 'Ajouter un produit' }).click();
   await page.route('**/api/items', (route) => route.abort('internetdisconnected'));
   await sheet(page).getByRole('button', { name: 'Épinards' }).click();
+  await sheet(page).locator('[data-a="go"]').click();
   await expect(toast(page)).toContainText('Pas de connexion au serveur');
   await expect(page.locator('#net-status')).toBeVisible();
   await expect(sheet(page)).toBeVisible(); // rien n'est perdu : on peut réessayer
   await page.unroute('**/api/items');
-  await sheet(page).getByRole('button', { name: 'Épinards' }).click();
+  // Le choix est resté : il suffit de valider à nouveau.
+  await sheet(page).locator('[data-a="go"]').click();
   await expect(toast(page)).toContainText('Ajouté : Épinards');
   await expect(page.locator('#net-status')).toBeHidden();
 });
@@ -259,9 +277,42 @@ test('date précise : le choix reste ouvert jusqu\'à « Utiliser »', async ({ 
   await use.click();
   await expect(sheet(page).getByRole('button', { name: /Congelé le 15 mars 2026/ })).toBeVisible();
   await sheet(page).getByRole('textbox', { name: 'Autre produit' }).fill(name);
-  await sheet(page).getByRole('button', { name: 'Ajouter', exact: true }).click();
+  await sheet(page).getByRole('button', { name: 'Choisir', exact: true }).click();
+  await sheet(page).locator('[data-a="go"]').click();
   await expect(toast(page)).toContainText(`Ajouté : ${name}`);
   await sheet(page).getByRole('button', { name: 'Terminé' }).click();
   await row(page, name).click();
   await expect(sheet(page)).toContainText('Congelé le 15 mars 2026');
+});
+
+test('historique : « Supprimer » efface la ligne sans remettre le produit, et s\'annule', async ({ page }, info) => {
+  const name = unique(info, 'Erreur');
+  await addOther(page, name);
+  await page.locator('.row-wrap', { has: row(page, name) }).getByRole('button', { name: `Sortir 1 portion : ${name}` }).click();
+  await expect(row(page, name)).toHaveCount(0);
+  await page.locator('.bottom-nav').getByRole('button', { name: 'Historique' }).click();
+  const ligne = page.locator('.hist-row', { hasText: name });
+  await expect(ligne).toHaveCount(1);
+  await ligne.getByRole('button', { name: `Supprimer de l'historique : ${name}` }).click();
+  await expect(toast(page)).toContainText(`Supprimé de l'historique : ${name}`);
+  await expect(page.locator('dialog')).toHaveCount(0); // pas de confirmation : « Annuler » suffit
+  await expect(page.locator('.hist-row', { hasText: name })).toHaveCount(0);
+  await toast(page).getByRole('button', { name: 'Annuler' }).click();
+  await expect(page.locator('.hist-row', { hasText: name })).toHaveCount(1);
+  await page.locator('.bottom-nav').getByRole('button', { name: 'Stock' }).click();
+  await expect(row(page, name)).toHaveCount(0); // le produit n'est jamais revenu au congélateur
+});
+
+test('remise à zéro : demande une confirmation, « Annuler » n\'efface rien', async ({ page }, info) => {
+  const name = unique(info, 'Garde');
+  await addOther(page, name);
+  await page.locator('.bottom-nav').getByRole('button', { name: 'Réglages' }).click();
+  await page.locator('details.advanced > summary').click();
+  await page.getByRole('button', { name: /Remettre l'appli à zéro/ }).click();
+  const d = page.locator('dialog.confirm');
+  await expect(d).toContainText('Une sauvegarde est faite juste avant');
+  await d.getByRole('button', { name: 'Annuler' }).click();
+  await expect(d).toHaveCount(0);
+  await page.locator('.bottom-nav').getByRole('button', { name: 'Stock' }).click();
+  await expect(row(page, name)).toHaveCount(1);
 });

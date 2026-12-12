@@ -52,6 +52,7 @@ Réponse :
 |---|---|---|
 | GET | `/api/archives?categorie_id=&depuis=&jusqu=&limit=200` | Sorties, plus récentes en premier (statut `sorti` uniquement) |
 | POST | `/api/archives/:id/restaurer` | Remet au congélateur avec la date d'origine ; l'archive passe en `restauré` |
+| POST | `/api/archives/:id/supprimer` | Retire la sortie de l'historique (erreur de saisie) sans remettre le produit ; l'archive passe en `supprimé` ; annulable. 400 si déjà retirée |
 
 ## Annuler / Rétablir
 
@@ -85,6 +86,7 @@ Réponse :
 | GET | `/api/sauvegardes` | Liste locale + Nextcloud, 20 dernières lignes du journal, `base: { taille_octets, archives, entretien_le }` |
 | POST | `/api/sauvegardes/maintenant` | Sauvegarde immédiate, suivie de l'entretien de la base s'il est dû (au plus une fois par semaine) |
 | POST | `/api/sauvegardes/tester-nextcloud` | Teste l'accès WebDAV avec les réglages enregistrés |
+| POST | `/api/raz` | `{ confirmation: "RAZ" }` — sauvegarde locale puis vide congélateur, historique, inventaires et pile annuler ; garde réglages et catégories. 400 sans confirmation ; 500 et rien d'effacé si la sauvegarde échoue. Renvoie `{ produits, archives, sauvegarde, message }` |
 | POST | `/api/sauvegardes/restaurer` | `{ source: "local" \| "nextcloud", fichier }` — sauvegarde l'état actuel puis restaure ; 500 et aucun changement si cette sauvegarde préalable échoue |
 
 ## Exports (PC)

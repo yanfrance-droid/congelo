@@ -148,11 +148,12 @@ CREATE TABLE inventaires (
 
 ## 5. Ajout
 
-- Parcours : « + » → touche sur un produit habituel = ajout immédiat (1 portion, date active). Toujours 2 touches.
-- Le panneau se lit de haut en bas : « 1. Catégorie » (4 gros boutons), puis le nombre de portions et la date de congélation sur une ligne, puis « 2. Touchez le produit pour l'ajouter ».
-- Compteur de portions **facultatif** (− / +, 1 par défaut, 99 au plus) : pour ranger 4 portions d'un coup, « + » trois fois puis le produit. Après chaque ajout, il revient à 1.
-- Toucher plusieurs fois le même produit dans le panneau incrémente la quantité de la même saisie.
-- « Autre… » : un seul champ texte, le produit devient ensuite un produit habituel de sa catégorie.
+- Parcours (D-022) : « + » → touche sur un produit = **simple choix** (le produit passe en bleu, rien n'est ajouté) → gros bouton « ＋ Ajouter Poulet (1 portion) » = ajout. 3 touches.
+- Changer d'avis : toucher un autre produit remplace le choix ; retoucher le produit choisi l'annule. Changer de catégorie annule le choix.
+- Le panneau se lit de haut en bas : « 1. Catégorie », « 2. Produit » (et « Autre produit » + « Choisir »), « 3. Portions et date », puis « Ajouter … » et « Terminé ». Après le choix d'un produit, le bouton « Ajouter » est amené à l'écran.
+- Compteur de portions **facultatif** (− / +, 1 par défaut, 99 au plus). Après chaque ajout, il revient à 1 et le choix est vidé. Le choix est gardé pendant le choix de la date et en cas d'échec réseau (il suffit de revalider).
+- Ajouter plusieurs fois le même produit incrémente la quantité de la même saisie.
+- « Autre produit » : un seul champ texte, puis « Choisir » ; le produit devient ensuite un produit habituel de sa catégorie.
 - Les produits habituels sont triés par fréquence d'utilisation.
 - Retour visuel : vibration courte + bandeau « Ajouté · Annuler » (5 s).
 
@@ -181,6 +182,11 @@ CREATE TABLE inventaires (
 - Sur n'importe quelle sortie de l'historique, sans limite de durée : « Remettre » (remet le produit au congélateur ; le mot « Restaurer » est réservé aux sauvegardes).
 - La denrée revient avec sa **date de congélation d'origine** et la quantité sortie.
 - L'archive n'est pas supprimée : elle passe en statut « restauré » (exclue des KPI). La restauration peut elle-même être annulée.
+
+### Supprimer une ligne de l'historique (erreur de saisie)
+- Bouton « Supprimer » sur chaque sortie, sans confirmation : la ligne disparaît de l'historique, des exports et des KPI, et le produit **ne revient pas** au congélateur (à la différence de « Remettre »).
+- En base, la ligne n'est jamais effacée : `statut = 'supprimé'`. « Annuler » la remet dans l'historique.
+- Une ligne supprimée ne peut plus être remise au congélateur.
 
 **Sécurité alimentaire** : « Remettre » corrige une erreur de saisie. Un aliment réellement décongelé ne se recongèle pas tel quel ; s'il est cuisiné ensuite, il s'ajoute comme une nouvelle denrée, à la date du jour.
 
@@ -223,7 +229,7 @@ CREATE TABLE archives (                  -- ce qui est sorti : jamais supprimé
   congele_le    TEXT NOT NULL,           -- date de congélation d'origine
   sorti_le      TEXT NOT NULL,           -- date et heure de sortie
   motif         TEXT NOT NULL DEFAULT 'consommé',  -- consommé | jeté | écart inventaire
-  statut        TEXT NOT NULL DEFAULT 'sorti'      -- sorti | restauré (erreur corrigée) | annulé (sortie défaite par « Annuler »)
+  statut        TEXT NOT NULL DEFAULT 'sorti'      -- sorti | restauré (« Remettre ») | supprimé (« Supprimer », erreur de saisie) | annulé (sortie défaite par « Annuler »)
 );
 
 CREATE TABLE journal (                   -- technique : annuler / rétablir
@@ -342,6 +348,13 @@ En cas d'échec Nextcloud (serveur arrêté, mot de passe changé), la sauvegard
 - Si la sauvegarde automatique est désactivée, l'entretien ne se fait qu'après « Sauvegarder maintenant ».
 - **Réglages → Sauvegardes** affiche la taille de la base, le nombre de sorties archivées et la date du dernier entretien.
 
+### Remise à zéro (D-022)
+- **Réglages → Sauvegardes (avancé) → « Remettre l'appli à zéro… »**, avec une confirmation (une des deux seules de l'appli, avec la restauration).
+- Vide `congelateur`, `archives`, `inventaires` et `journal` (plus rien à annuler). Garde `categories`, `reglages` (durées, sauvegardes, Nextcloud) et `journal_sauvegardes`.
+- Une sauvegarde locale (`avant_raz`) est faite juste avant ; si elle échoue, **rien n'est effacé**. Pour revenir en arrière : restaurer cette sauvegarde.
+- Côté API, la demande doit porter `{ "confirmation": "RAZ" }`.
+- C'est la seule action qui efface vraiment des lignes de `archives`.
+
 ### Restauration
 - Depuis **Réglages → Sauvegardes → Voir les sauvegardes** : liste des sauvegardes locales et Nextcloud, avec date, taille et contenu (nombre de produits et d'archives).
 - « Restaurer » demande une confirmation (seule confirmation de l'appli, car l'action remplace toute la base).
@@ -365,7 +378,7 @@ En cas d'échec Nextcloud (serveur arrêté, mot de passe changé), la sauvegard
 CREATE TABLE journal_sauvegardes (
   id            INTEGER PRIMARY KEY,
   le            TEXT NOT NULL,          -- date et heure
-  declenchement TEXT NOT NULL,          -- automatique | manuel | avant_restauration | restauration
+  declenchement TEXT NOT NULL,          -- automatique | manuel | avant_restauration | restauration | avant_raz
   destination   TEXT NOT NULL,          -- local | nextcloud
   fichier       TEXT,
   taille_octets INTEGER,

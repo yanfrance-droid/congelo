@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { getDb } from './db.js';
 import * as svc from './service.js';
 import { encrypt } from './crypto.js';
-import { runBackup, listBackups, testerNextcloud, restoreBackup, schedule, entretienApresSauvegarde } from './backup.js';
+import { runBackup, listBackups, testerNextcloud, restoreBackup, schedule, entretienApresSauvegarde, razApresSauvegarde } from './backup.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
@@ -44,6 +44,7 @@ export function buildApp({ logger = true } = {}) {
 
   app.get('/api/archives', async (req) => svc.archives(req.query));
   app.post('/api/archives/:id/restaurer', async (req) => ({ ok: true, ...svc.restaurer(device(req), req.params.id) }));
+  app.post('/api/archives/:id/supprimer', async (req) => ({ ok: true, ...svc.supprimerArchive(device(req), req.params.id) }));
 
   // Annuler / rétablir peut toucher aux réglages de sauvegarde : on reprogramme à chaque fois.
   app.post('/api/undo', async (req) => { const r = svc.undo(device(req)); schedule(); return r; });
@@ -71,6 +72,7 @@ export function buildApp({ logger = true } = {}) {
     try { return await testerNextcloud(); } catch (e) { reply.code(400); return { ok: false, error: e.message }; }
   });
   app.post('/api/sauvegardes/restaurer', async (req) => restoreBackup(req.body ?? {}));
+  app.post('/api/raz', async (req) => razApresSauvegarde(req.body ?? {}));
 
   const sendCsv = (reply, name, content) => reply
     .header('Content-Type', 'text/csv; charset=utf-8')

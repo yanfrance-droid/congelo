@@ -368,11 +368,13 @@ function bindSwipes(root) {
 }
 
 // ---------- Panneau d'ajout ----------
-// Ajout : 1. catégorie (en haut, bien visible), 2. le produit. Une touche sur un produit l'ajoute.
-// Le nombre de portions (1 par défaut) et la date (aujourd'hui par défaut) se changent juste au-dessus des produits.
-function openAdd({ inventaire = false } = {}) {
-  let cat = ui.cat || S.categories[0].id;
-  let qty = 1;
+// Ajout : 1. catégorie, 2. le produit (sélectionné, rien n'est encore ajouté),
+// 3. portions et date si besoin, puis le gros bouton « Ajouter … » valide (D-022).
+function openAdd({ inventaire = false, etat = {} } = {}) {
+  // « etat » : le choix en cours, retrouvé au retour du choix de la date.
+  let cat = etat.cat ?? (ui.cat || S.categories[0].id);
+  let qty = etat.qty ?? 1;
+  let sel = etat.sel ?? null; // produit choisi, pas encore ajouté
   const counts = {};
   let closeTimer;
 
@@ -381,6 +383,10 @@ function openAdd({ inventaire = false } = {}) {
     <h2>${inventaire ? 'Ajouter un produit oublié' : 'Ajouter au congélateur'}</h2>
     <p class="add-step">1. Catégorie</p>
     <div class="cat-tabs">${S.categories.map((c) => `<button class="cat-tab" data-c="${c.id}" aria-pressed="${c.id === cat}"><span class="e">${c.icone}</span>${esc(c.nom)}</button>`).join('')}</div>
+    <p class="add-step">2. Produit</p>
+    <div class="prod-grid">${(S.habituels[cat] || []).map((p) => `<button class="prod" data-p="${esc(p)}" aria-pressed="${sel === p}">${esc(p)}${counts[cat + p] ? `<span class="count">×${counts[cat + p]}</span>` : ''}</button>`).join('')}</div>
+    <form class="other-form" data-a="other"><input type="text" name="nom" placeholder="Autre produit (${esc(catById(cat).nom.toLowerCase())})…" maxlength="60" autocomplete="off" aria-label="Autre produit"><button class="btn" type="submit">Choisir</button></form>
+    <p class="add-step">3. Portions et date</p>
     <div class="add-opts">
       <div class="stepper" role="group" aria-label="Nombre de portions">
         <button data-q="-1" aria-label="Une portion de moins" ${qty <= 1 ? 'disabled' : ''}>−</button>
@@ -389,40 +395,49 @@ function openAdd({ inventaire = false } = {}) {
       </div>
       <button class="date-pill ${ui.addDate ? 'other' : ''}" data-a="date">${dateLabel()}</button>
     </div>
-    <p class="add-step">2. Touchez le produit pour l'ajouter</p>
-    <div class="prod-grid">${(S.habituels[cat] || []).map((p) => `<button class="prod" data-p="${esc(p)}">${esc(p)}${counts[cat + p] ? `<span class="count">×${counts[cat + p]}</span>` : ''}</button>`).join('')}</div>
-    <form class="other-form" data-a="other"><input type="text" name="nom" placeholder="Autre produit (${esc(catById(cat).nom.toLowerCase())})…" maxlength="60" autocomplete="off" aria-label="Autre produit"><button class="btn primary" type="submit">Ajouter</button></form>
-    <div class="btn-row" style="margin-top:10px"><button class="btn wide" data-a="close">Terminé</button></div>`;
+    <button class="btn primary wide add-go" data-a="go" ${sel ? '' : 'disabled'}>${sel ? `＋ Ajouter ${esc(sel)} (${portions(qty)})` : 'Choisissez un produit'}</button>
+    <div class="btn-row" style="margin-top:8px"><button class="btn wide" data-a="close">Terminé</button></div>`;
 
   const sheet = openSheet(html());
-  const redraw = () => { sheet.innerHTML = '<div class="grab"></div>' + html(); };
+  const redraw = () => { const top = sheet.scrollTop; sheet.innerHTML = '<div class="grab"></div>' + html(); sheet.scrollTop = top; };
+  const showGo = () => sheet.querySelector('[data-a="go"]')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   const scheduleClose = () => { clearTimeout(closeTimer); if (!inventaire && !isDesk()) closeTimer = setTimeout(closeSheet, 3500); };
-  const add = async (produit) => {
+  const choose = (produit) => {
     clearTimeout(closeTimer);
+    const p = produit.charAt(0).toUpperCase() + produit.slice(1);
+    sel = sel === p ? null : p; // retoucher le produit choisi le désélectionne
+    redraw();
+    if (sel) showGo();
+  };
+  const add = async () => {
+    if (!sel) return;
+    clearTimeout(closeTimer);
+    const produit = sel;
     const n = qty;
     try {
       await act('POST', '/api/items', { produit, categorie_id: cat, quantite: n, congele_le: ui.addDate || undefined, inventaire },
         n > 1 ? `Ajouté : ${n} × ${produit}` : `Ajouté : ${produit}`);
-      const key = cat + produit.charAt(0).toUpperCase() + produit.slice(1);
-      counts[key] = (counts[key] || 0) + n;
+      counts[cat + produit] = (counts[cat + produit] || 0) + n;
+      sel = null;
       qty = 1;
       if ($('#sheet-root .sheet')) { redraw(); scheduleClose(); }
-    } catch { /* message déjà affiché, la saisie reste */ }
+    } catch { /* message déjà affiché, le choix reste */ }
   };
 
   sheet.addEventListener('click', (e) => {
     const t = e.target.closest('button');
     if (!t) return;
-    if (t.dataset.c) { cat = Number(t.dataset.c); clearTimeout(closeTimer); redraw(); }
+    if (t.dataset.c) { cat = Number(t.dataset.c); sel = null; clearTimeout(closeTimer); redraw(); }
     else if (t.dataset.q) { qty = Math.max(1, Math.min(99, qty + Number(t.dataset.q))); clearTimeout(closeTimer); redraw(); }
-    else if (t.dataset.p) add(t.dataset.p);
+    else if (t.dataset.p) choose(t.dataset.p);
+    else if (t.dataset.a === 'go') add();
     else if (t.dataset.a === 'close') closeSheet();
-    else if (t.dataset.a === 'date') openDatePicker(() => openAdd({ inventaire }));
+    else if (t.dataset.a === 'date') openDatePicker(() => openAdd({ inventaire, etat: { cat, qty, sel } }));
   });
   sheet.addEventListener('submit', (e) => {
     e.preventDefault();
     const nom = e.target.nom.value.trim();
-    if (nom) { add(nom); }
+    if (nom) { sel = null; choose(nom); }
   });
 }
 
@@ -554,20 +569,24 @@ async function viewHistorique() {
       <span style="flex:1"></span><a class="btn" href="/api/export/archives.csv">Export CSV</a></div>${motifs}
       ${rows.length ? `<table class="data"><thead><tr><th>Sorti le</th><th>Catégorie</th><th>Produit</th><th>Portions</th><th>Comment</th><th>Congelé le</th><th>Resté au congélateur</th><th></th></tr></thead><tbody>
       ${rows.map((a) => `<tr><td>${fmtDateTime(a.sorti_le)}</td><td>${a.icone} ${esc(a.categorie)}</td><td>${esc(a.produit)}</td><td>${a.quantite}</td><td>${esc(motifTexte(a.motif))}</td><td>${fmtDate(a.congele_le)}</td><td>${dureeTexte(a.jours_au_congelateur)}</td>
-        <td class="actions"><button class="btn" data-restore="${a.id}" title="Annule la sortie : le produit revient avec sa date de congélation">Remettre</button></td></tr>`).join('')}</tbody></table>` : '<div class="empty">Aucune sortie pour ce filtre.</div>'}`;
+        <td class="actions"><button class="btn" data-restore="${a.id}" title="Le produit revient au congélateur avec sa date de congélation">Remettre</button>
+          <button class="btn danger" data-hsuppr="${a.id}" data-nom="${esc(a.produit)}" title="Erreur de saisie : la ligne disparaît de l'historique, le produit ne revient pas">Supprimer</button></td></tr>`).join('')}</tbody></table>` : '<div class="empty">Aucune sortie pour ce filtre.</div>'}`;
     $('#h-depuis').onchange = (e) => { ui.histDepuis = e.target.value || null; viewHistorique(); };
     return;
   }
   const byDay = {};
   for (const a of rows) (byDay[a.sorti_le.slice(0, 10)] ??= []).push(a);
   setDock(catChips(ui.histCat, 'hcat') + motifs.replace('class="chips"', 'class="chips" style="padding:0"'));
-  v.innerHTML = (rows.length ? `<p class="muted small intro">Tout ce qui est sorti du congélateur. Une erreur ? « Remettre » le replace avec sa date d'origine.</p>` + Object.entries(byDay).map(([d, list]) => `
+  v.innerHTML = (rows.length ? `<p class="muted small intro">Tout ce qui est sorti du congélateur. Une erreur ? « Remettre » si le produit est encore au congélateur, « Supprimer » pour effacer la ligne.</p>` + Object.entries(byDay).map(([d, list]) => `
     <div class="group-title">${fmtDate(d)}</div>
-    <ul class="list">${list.map((a) => `<li class="row" style="cursor:default">
+    <ul class="list">${list.map((a) => `<li class="row hist-row" style="cursor:default">
       <span class="cat" aria-hidden="true">${a.icone}</span>
       <span class="main"><span class="name">${esc(a.produit)} · ${portions(a.quantite)}</span>
       <span class="sub">${esc(motifTexte(a.motif))} · resté ${dureeTexte(a.jours_au_congelateur)} au congélateur</span></span>
-      <button class="btn" style="min-height:48px" data-restore="${a.id}" aria-label="Remettre au congélateur : ${esc(a.produit)}">Remettre</button></li>`).join('')}</ul>`).join('')
+      <span class="hist-actions">
+        <button class="btn" data-restore="${a.id}" aria-label="Remettre au congélateur : ${esc(a.produit)}">Remettre</button>
+        <button class="btn danger" data-hsuppr="${a.id}" data-nom="${esc(a.produit)}" aria-label="Supprimer de l'historique : ${esc(a.produit)}">Supprimer</button>
+      </span></li>`).join('')}</ul>`).join('')
     : '<div class="empty"><div class="big">🕘</div><p>Rien n\'est encore sorti du congélateur.</p></div>');
 }
 
@@ -720,6 +739,10 @@ async function viewReglages() {
         <div class="field-row"><span class="small"><b>${esc(x.fichier.slice(8, 24).replace('_', ' ').replace(/-(\d\d)$/, ':$1'))}</b> · ${x.source === 'local' ? 'local' : 'Nextcloud'} · ${Math.max(1, Math.round(x.taille_octets / 1024))} Ko
         ${x.meta ? `<br><span class="muted">${x.meta.produits_au_congelateur} produits, ${x.meta.archives} archives</span>` : ''}</span>
         <button class="btn" data-restore-backup="${esc(x.fichier)}" data-source="${x.source}">Restaurer</button></div>`).join('') || '<p class="muted small">Aucune sauvegarde.</p>'}
+      <h3>Remise à zéro</h3>
+      <p class="small muted">Vide le congélateur et tout l'historique (par exemple après des essais). Les réglages sont gardés. Une sauvegarde est faite juste avant.</p>
+      <button class="btn danger wide" data-raz="1">Remettre l'appli à zéro…</button>
+
       ${b.journal.length ? `<details><summary class="small" style="min-height:48px;display:flex;align-items:center">Journal des sauvegardes</summary><ul class="small">${b.journal.map((j) => `<li>${fmtDateTime(j.le)} · ${esc(j.destination)} · ${j.resultat === 'ok' ? '✔' : '✗ ' + esc(j.message || '')}</li>`).join('')}</ul></details>` : ''}
     </details>
 
@@ -778,6 +801,19 @@ document.addEventListener('click', async (e) => {
   if (d.inv) { invVerifier(Number(d.id), d.inv); return; }
   if (d.restore) {
     act('POST', `/api/archives/${d.restore}/restaurer`, {}, 'Remis au congélateur avec sa date d\'origine').then(() => viewHistorique()).catch(() => {});
+    return;
+  }
+  if (d.hsuppr) {
+    act('POST', `/api/archives/${d.hsuppr}/supprimer`, {}, `Supprimé de l'historique : ${d.nom}`).then(() => viewHistorique()).catch(() => {});
+    return;
+  }
+  if (d.raz) {
+    const ok = await confirmDialog("Remettre l'appli à zéro ? Le congélateur et tout l'historique seront vidés pour tout le foyer. Les réglages sont gardés. Une sauvegarde est faite juste avant : vous pourrez revenir en arrière en la restaurant.", 'Tout effacer');
+    if (!ok) return;
+    try {
+      const r = await api('POST', '/api/raz', { confirmation: 'RAZ' }, { timeout: TIMEOUT_LONG_MS });
+      ui.view = 'stock'; await refresh(); toast(r.message);
+    } catch (err) { toast(err.message, null, true); }
     return;
   }
   if (d.restoreBackup) {

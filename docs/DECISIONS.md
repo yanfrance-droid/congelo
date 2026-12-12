@@ -6,6 +6,15 @@ Statuts : Proposée · Acceptée · Remplacée.
 
 ---
 
+## D-022 — Ajout « choisir puis valider », « Supprimer » dans l'historique, remise à zéro
+- **Date** : 2026-12-12 · **Statut** : Acceptée · **Remplace** : la règle d’or n° 2 « 2 touches » · **Précise** : D-004, D-019, règle d'or n° 10
+- **Contexte** : retour du foyer : toucher un produit l'ajoutait aussitôt, « sans laisser le choix » ; pour corriger une erreur, il faut pouvoir supprimer une ligne de l'historique ; il faut pouvoir remettre l'appli à zéro (après des essais).
+- **Décision** :
+  - Ajout : toucher un produit le **sélectionne** ; le gros bouton « Ajouter … (n portions) » valide. 3 touches. Portions et date restent facultatives.
+  - Historique : bouton « Supprimer » à côté de « Remettre ». La ligne passe en `statut = 'supprimé'` (jamais effacée), hors historique, exports et KPI ; sans confirmation, annulable.
+  - Remise à zéro dans les réglages : confirmation (comme la restauration, D-019), sauvegarde locale obligatoire juste avant, puis vidage de `congelateur`, `archives`, `inventaires`, `journal`. Réglages et catégories gardés.
+- **Conséquences** : une touche de plus pour ajouter, mais plus d'ajout par erreur. La remise à zéro est la seule exception à « une archive n'est jamais effacée » ; elle reste réversible par la sauvegarde faite avant. Deux confirmations dans l'appli au lieu d'une.
+
 ## D-021 — Entretien automatique : journaux techniques seulement
 - **Date** : 2026-12-12 · **Statut** : Acceptée
 - **Contexte** : question du foyer « comment maintenir la base plus tard ? ». `archives` ne pèse qu'environ 100 Ko par an et doit rester complète (règle d'or n° 10). En revanche `journal` (copie complète de chaque action pour annuler) et `journal_sauvegardes` grossissaient sans fin, sans utilité au-delà de 50 actions par appareil.

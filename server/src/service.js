@@ -394,6 +394,38 @@ export function restaurer(device, id) {
   });
 }
 
+/**
+ * Supprime une sortie de l'historique (erreur de saisie) SANS remettre le produit au congélateur.
+ * La ligne n'est jamais effacée : elle passe en statut « supprimé » (hors historique et hors KPI),
+ * et l'action s'annule comme les autres.
+ */
+export function supprimerArchive(device, id) {
+  const a = readRow('archives', Number(id));
+  if (!a) throw new HttpError(404, 'Archive introuvable.');
+  if (a.statut !== 'sorti') throw new HttpError(400, "Cette ligne n'est plus dans l'historique.");
+  return mutate(device, 'suppression', `Suppression ${a.produit}`, (ctx) => {
+    ctx.touch('archives', a.id);
+    db().prepare(`UPDATE archives SET statut = 'supprimé' WHERE id = ?`).run(a.id);
+  });
+}
+
+/**
+ * Remise à zéro : vide le congélateur, l'historique, les inventaires et la pile annuler / rétablir.
+ * Garde les catégories, les réglages et le suivi des sauvegardes. Seule action qui efface vraiment
+ * des archives (D-022) : l'appelant DOIT avoir fait une sauvegarde réussie juste avant.
+ */
+export function remiseAZero() {
+  const n = db().transaction(() => {
+    const produits = db().prepare('DELETE FROM congelateur').run().changes;
+    const archives = db().prepare('DELETE FROM archives').run().changes;
+    db().prepare('DELETE FROM inventaires').run();
+    db().prepare('DELETE FROM journal').run();
+    return { produits, archives };
+  })();
+  db().pragma('wal_checkpoint(TRUNCATE)');
+  return n;
+}
+
 // ---------- Inventaire ----------
 
 export function inventaireDemarrer(device) {

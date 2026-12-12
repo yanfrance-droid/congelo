@@ -1,16 +1,17 @@
 # Congélo 🧊
 
-Gestion du congélateur familial, au pouce. Ajouter en 2 touches, sortir en 1 geste, voir quoi manger en premier.
+Gestion du congélateur familial, au pouce. Ajouter en choisissant puis en validant, sortir en 1 geste, voir quoi manger en premier.
 
 ## Fonctionnalités (v0.1)
 
-- Ajout rapide « + » → produit habituel, date du jour par défaut ; plusieurs portions d'un coup si besoin.
+- Ajout « + » → choisir le produit → « Ajouter » ; date du jour par défaut, plusieurs portions d'un coup si besoin.
 - Inventaire complet guidé, catégorie par catégorie (Présent / − + / Absent / Oublié), reprise possible, résumé des écarts.
 - Vue inventaire organisée par catégorie et feuille imprimable sur PC.
 - Saisie de l'existant avec une autre date de congélation.
 - Accueil clair : « 3 produits à manger vite », puis le stock en sections À manger vite / Bientôt / Tranquille, calculées selon la durée de conservation de chaque catégorie.
 - Sortie par le bouton « Sortir 1 » ou par balayage, annuler / rétablir (undo / redo) sur toutes les actions.
-- Historique permanent des sorties, avec restauration à la date d'origine.
+- Historique permanent des sorties : « Remettre » (retour au congélateur à la date d'origine) ou « Supprimer » (erreur de saisie), tous deux annulables.
+- Remise à zéro (congélateur + historique) depuis les réglages, avec sauvegarde automatique juste avant.
 - Stock partagé entre tous les appareils du foyer.
 - Optimisée pour smartphone (Android, iPhone), au pouce ; toutes les fonctions aussi sur PC, en mise en page large.
 - Base SQLite très simple : `categories`, `congelateur` (ce qu'il y a dedans), `archives` (tout ce qui est sorti, conservé pour les KPI). Vues prêtes à lire : `vue_congelateur`, `vue_archives`, `kpi_sorties_par_mois`.
@@ -52,7 +53,7 @@ Le script :
 ```bash
 npm install
 npm run dev          # http://localhost:3002, base dans ./data (réglages dans .env.dev)
-npm test             # 19 tests : logique, API, annuler/rétablir, inventaire, sauvegardes
+npm test             # 21 tests : logique, API, annuler/rétablir, inventaire, sauvegardes
 npm run e2e:install  # une fois : navigateurs de Playwright (Chromium, WebKit)
 npm run e2e          # parcours de bout en bout : Android 360×800, iPhone 390×844, PC 1440×900
 ```

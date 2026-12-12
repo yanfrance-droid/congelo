@@ -360,3 +360,74 @@ test('export CSV des archives : complet, sans limite de 5000 lignes', async () =
   // L'écran Historique reste limité (pas de liste géante).
   assert.equal((await call('GET', '/api/archives?limit=999999')).body.length, 5000);
 });
+
+test('historique : « Supprimer » retire la ligne sans remettre le produit, s\'annule, et rien n\'est effacé', async () => {
+  const db = getDb();
+  const add = await call('POST', '/api/items', { produit: 'Saisie fausse', categorie_id: 2 }, 'S');
+  await call('POST', `/api/items/${add.body.id}/sortie`, { quantite: 'tout' }, 'S');
+  const a = (await call('GET', '/api/archives?limit=5')).body.find((x) => x.produit === 'Saisie fausse');
+  assert.ok(a);
+
+  const r = await call('POST', `/api/archives/${a.id}/supprimer`, {}, 'S');
+  assert.equal(r.status, 200);
+  assert.ok(!(await call('GET', '/api/archives?limit=50')).body.some((x) => x.id === a.id), 'absente de l\'historique');
+  assert.ok(!(await state('S')).stock.some((i) => i.produit === 'Saisie fausse'), 'pas remise au congélateur');
+  assert.equal(db.prepare('SELECT statut FROM archives WHERE id = ?').get(a.id).statut, 'supprimé', 'jamais effacée en base');
+  assert.ok(!(await call('GET', '/api/export/archives.csv')).body.includes('Saisie fausse'), 'absente de l\'export');
+  // Supprimer deux fois : refusé.
+  assert.equal((await call('POST', `/api/archives/${a.id}/supprimer`, {}, 'S')).status, 400);
+  // Annuler la remet dans l'historique.
+  assert.equal((await call('POST', '/api/undo', {}, 'S')).status, 200);
+  assert.equal(db.prepare('SELECT statut FROM archives WHERE id = ?').get(a.id).statut, 'sorti');
+  // Une ligne supprimée ne peut plus être « remise » au congélateur.
+  await call('POST', `/api/archives/${a.id}/supprimer`, {}, 'S');
+  assert.equal((await call('POST', `/api/archives/${a.id}/restaurer`, {}, 'S')).status, 400);
+});
+
+test('remise à zéro : confirmation obligatoire, sauvegarde avant, réglages gardés', async () => {
+  const db = getDb();
+  await call('PUT', '/api/reglages', { seuil_alerte_jours: 21 }, 'R');
+  await call('POST', '/api/items', { produit: 'Avant RAZ', categorie_id: 1 }, 'R');
+  const produitsAvant = db.prepare('SELECT COUNT(*) AS n FROM congelateur').get().n;
+  const archivesAvant = db.prepare('SELECT COUNT(*) AS n FROM archives').get().n;
+  assert.ok(produitsAvant > 0 && archivesAvant > 0);
+
+  // Sans confirmation : rien n'est effacé.
+  assert.equal((await call('POST', '/api/raz', {})).status, 400);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM congelateur').get().n, produitsAvant);
+
+  // Sauvegarde impossible : rien n'est effacé.
+  const pieges = [];
+  for (const decalage of [0, 60000]) {
+    const st = logic.nowParis(new Date(Date.now() + decalage)).slice(0, 16).replace('T', '_').replace(':', '-');
+    for (const suffixe of ['', '-2', '-3', '-4', '-5']) {
+      const p = path.join(process.env.BACKUP_DIR, `congelo_${st}${suffixe}.json`);
+      if (!fs.existsSync(p)) { fs.mkdirSync(p); pieges.push(p); }
+    }
+  }
+  try {
+    const r = await call('POST', '/api/raz', { confirmation: 'RAZ' });
+    assert.equal(r.status, 500);
+    assert.match(r.body.error, /rien n'a été effacé/);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM archives').get().n, archivesAvant);
+  } finally {
+    for (const p of pieges) fs.rmSync(p, { recursive: true, force: true });
+  }
+
+  // Avec confirmation et sauvegarde : tout est vidé, sauf réglages et catégories.
+  const r = await call('POST', '/api/raz', { confirmation: 'RAZ' });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.archives, archivesAvant);
+  assert.ok(fs.existsSync(path.join(process.env.BACKUP_DIR, r.body.sauvegarde)), 'sauvegarde faite avant');
+  for (const t of ['congelateur', 'archives', 'journal', 'inventaires']) {
+    assert.equal(db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get().n, 0, t);
+  }
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM categories').get().n, 4);
+  assert.equal((await state('R')).reglages.seuil_alerte_jours, 21);
+  assert.equal((await state('R')).undo.canUndo, false);
+
+  // La sauvegarde d'avant se restaure : on retrouve tout.
+  const back = await call('POST', '/api/sauvegardes/restaurer', { source: 'local', fichier: r.body.sauvegarde });
+  assert.equal(back.status, 200);
+  assert.equal(getDb().prepare('SELECT COUNT(*) AS n FROM archives').get().n, archivesAvant);
+});

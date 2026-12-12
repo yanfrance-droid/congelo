@@ -335,6 +335,27 @@ test('réglages : la section Sauvegardes reste ouverte, la saisie n\'est pas eff
   await expect(page.locator('details.advanced')).toHaveAttribute('open', '');
 });
 
+test('thème : Auto / Clair / Sombre, gardé après rechargement', async ({ page }) => {
+  const theme = () => page.evaluate(() => document.documentElement.dataset.theme);
+  const fond = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.locator('.bottom-nav').getByRole('button', { name: 'Réglages' }).click();
+  await expect(page.getByRole('button', { name: /Auto/ })).toHaveAttribute('aria-pressed', 'true');
+  expect(await theme()).toBe('light');
+  await page.getByRole('button', { name: /Sombre/ }).click();
+  expect(await theme()).toBe('dark');
+  expect(await fond()).toBe('rgb(15, 23, 32)');
+  await page.reload();
+  expect(await theme()).toBe('dark'); // gardé sur l'appareil, appliqué avant l'affichage
+  await page.locator('.bottom-nav').getByRole('button', { name: 'Réglages' }).click();
+  await expect(page.getByRole('button', { name: /Sombre/ })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: /Clair/ }).click();
+  await page.emulateMedia({ colorScheme: 'dark' });
+  expect(await theme()).toBe('light'); // « Clair » ignore le réglage du téléphone
+  await page.getByRole('button', { name: /Auto/ }).click();
+  expect(await theme()).toBe('dark'); // « Auto » suit le téléphone
+});
+
 test('vérifier le congélateur : l\'écran explique à quoi ça sert', async ({ page }) => {
   await page.locator('.bottom-nav').getByRole('button', { name: 'Vérifier' }).click();
   await expect(page.getByRole('heading', { name: 'Vérifier le congélateur' })).toBeVisible();

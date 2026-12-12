@@ -6,6 +6,12 @@ Statuts : Proposée · Acceptée · Remplacée.
 
 ---
 
+## D-025 — Thème au choix : Auto / Clair / Sombre
+- **Date** : 2026-12-12 · **Statut** : Acceptée
+- **Contexte** : le thème suivait seulement le réglage du téléphone ; on veut pouvoir le choisir.
+- **Décision** : Réglages → Apparence, 3 boutons. Choix gardé sur chaque appareil (`localStorage`, clé `congelo.theme`), pas dans la base : chacun son écran. `web/theme.js`, chargé dans `<head>`, pose `data-theme` avant l'affichage (pas de flash) ; « Auto » suit le téléphone en direct.
+- **Conséquences** : le CSS sombre dépend de `:root[data-theme="dark"]` et non plus de `prefers-color-scheme`.
+
 ## D-024 — Catégories Desserts et Divers
 - **Date** : 2026-12-12 · **Statut** : Acceptée
 - **Contexte** : les glaces et le gruyère râpé n'entraient dans aucune des 4 catégories ; les ranger ailleurs donnait une date limite fausse.

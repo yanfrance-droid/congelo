@@ -18,10 +18,11 @@
   --safe-b: env(safe-area-inset-bottom, 0px);
   --nav-h: 64px;
   --dock-h: 0px;
-  color-scheme: light dark;
+  color-scheme: light;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
+/* Sombre : choisi dans Réglages, ou automatique selon le téléphone (theme.js pose data-theme). */
+:root[data-theme="dark"] {
+    color-scheme: dark;
     --bg: #0f1720;
     --surface: #17212c;
     --surface-2: #1f2b38;
@@ -37,8 +38,11 @@
     --green: #7bd88f;
     --green-bg: #173123;
     --shadow: none;
-  }
 }
+
+.theme-choix { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.theme-choix .btn { min-height: 48px; white-space: nowrap; padding: 0 6px; gap: 4px; }
+.theme-choix .btn[aria-pressed="true"] { border-color: var(--brand); background: var(--surface-2); color: var(--text); font-weight: 700; }
 
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }

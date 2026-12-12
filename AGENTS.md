@@ -89,6 +89,7 @@ congelo/
     ├── app.js
     ├── logic.js           # règles métier pures, partagées avec le serveur
     ├── styles.css
+    ├── theme.js           # thème Auto / Clair / Sombre, appliqué avant l'affichage
     └── manifest.webmanifest   # icône et nom pour l'écran d'accueil
 ```
 
@@ -127,7 +128,7 @@ Le point d'entrée est `server/src/index.js` ; la base est au chemin `DB_PATH` (
 - **Export** : CSV du stock et des archives depuis le PC (séparateur `;`, UTF-8 avec BOM pour Excel).
 - **Journaux** : journaux structurés en JSON sur la sortie standard (`docker compose logs`), sans aucun secret.
 - **Accessibilité** : contrastes AA, libellés sur les boutons-icônes, taille de texte du téléphone respectée.
-- **Thème** : clair / sombre selon le réglage du téléphone.
+- **Thème** : clair / sombre selon le réglage du téléphone par défaut (« Auto »), ou choisi dans Réglages → Apparence (D-025).
 
 ## 7. Définition de « terminé »
 

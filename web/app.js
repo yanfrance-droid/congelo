@@ -738,7 +738,15 @@ async function viewReglages() {
   const sw = (key, on, label) => `<div class="field-row"><span>${label}</span><label class="switch"><input type="checkbox" data-sw="${key}" ${on ? 'checked' : ''} aria-label="${esc(label)}"><span></span></label></div>`;
   const last = b.journal.find((j) => j.resultat === 'ok');
   const jours = ['', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
+  const th = window.congeloTheme?.get() ?? 'auto';
   v.innerHTML = `
+    <div class="card"><h2>Apparence</h2>
+      <p class="muted small" style="margin-top:0">Réglage propre à cet appareil.</p>
+      <div class="theme-choix" role="group" aria-label="Thème">
+        ${[['auto', '📱 Auto'], ['clair', '☀️ Clair'], ['sombre', '🌙 Sombre']].map(([k, l]) => `<button class="btn" data-theme-choix="${k}" aria-pressed="${th === k}">${l}</button>`).join('')}
+      </div>
+      <p class="muted small">Auto : comme le réglage du téléphone.</p></div>
+
     <div class="card"><h2>Conservation</h2>
       <p class="muted small" style="margin-top:0">Combien de mois chaque catégorie se garde au congélateur. La date « à manger avant » se calcule toute seule.</p>
       ${r.categories.map((c) => `<div class="field-row"><span>${c.icone} ${esc(c.nom)}</span><span class="unit"><input type="number" min="1" max="36" value="${c.duree_mois}" data-duree="${c.id}" style="width:80px" aria-label="Durée ${esc(c.nom)} en mois"> mois</span></div>`).join('')}
@@ -822,6 +830,11 @@ document.addEventListener('click', async (e) => {
   const t = e.target.closest('button, a');
   if (!t) return;
   const d = t.dataset;
+  if (d.themeChoix) {
+    window.congeloTheme?.set(d.themeChoix);
+    document.querySelectorAll('[data-theme-choix]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.themeChoix === d.themeChoix)));
+    return;
+  }
   if (d.view) { ui.view = d.view; ui.search = ''; window.scrollTo(0, 0); render(); return; }
   if (d.tile) {
     if (isDesk()) { ui.tile = ui.tile === d.tile ? null : d.tile; viewStock(); } else openAlert(d.tile);

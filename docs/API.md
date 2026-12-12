@@ -21,7 +21,7 @@ API REST JSON servie sur le même port que l'interface (`3002`), préfixe `/api`
 Réponse :
 ```json
 {
-  "version": "0.3.0",
+  "version": "0.3.1",
   "today": "2026-12-12",
   "categories": [{ "id": 1, "nom": "Légumes", "icone": "🥦", "duree_mois": 10 }],
   "congelateurs": [{ "id": 1, "nom": "Cuisine", "ordre": 1, "produits": 9 }],

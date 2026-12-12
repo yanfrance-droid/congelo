@@ -7,6 +7,10 @@ Rubriques : Ajouté · Modifié · Déprécié · Supprimé · Corrigé · Sécu
 
 ## [Non publié]
 
+## [0.3.1] — 2026-12-12
+
+Corrections issues de trois audits du code : rien ne se perd ni ne s'écrase entre les téléphones. Aucune migration de base.
+
 ### Corrigé
 - Courses : une coche que le serveur refuse à cause d'une panne (erreur 500) n'est plus perdue. Elle reste « en attente » et repart toute seule, avec un message.
 - Courses : « Annuler » ne peut plus défaire ce qu'un autre téléphone a fait entre-temps (coche, achat) : l'annulation est refusée avec un message. Annuler l'ajout d'un article le retire de la liste sans l'effacer de la base.

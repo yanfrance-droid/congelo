@@ -7,6 +7,10 @@ Rubriques : Ajouté · Modifié · Déprécié · Supprimé · Corrigé · Sécu
 
 ## [Non publié]
 
+## [0.2.0] — 2026-12-12
+
+Mise à jour vérifiée sur le serveur (PC et iPhone). Migrations de base 002 à 004 appliquées automatiquement, sauvegarde faite avant.
+
 ### Ajouté
 - Durées conseillées par produit, d'après des sources fiables (FoodSafety.gov, UFC-Que Choisir) : steak haché 3 mois, poulet 9 mois, saumon 2 mois, cabillaud 6 mois, pain 1 mois… Rien à saisir : la durée s'affiche dès le choix du produit et dans sa fiche ; liste et sources dans Réglages → Conservation.
 - Fiche produit : « Sortir une partie du paquet… » (ex. 200 g d'un sachet de 500 g : il en reste 300 g, avec la même date).

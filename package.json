@@ -1,6 +1,6 @@
 {
   "name": "congelo",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Gestion du congélateur familial, au pouce.",
   "private": true,
   "type": "module",

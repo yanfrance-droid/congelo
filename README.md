@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-0.3.1-0b5cab">
+  <img alt="version" src="https://img.shields.io/badge/version-0.4.0-0b5cab">
   <img alt="Node.js 24" src="https://img.shields.io/badge/Node.js-24-3c873a">
   <img alt="SQLite" src="https://img.shields.io/badge/base-SQLite-044a64">
   <img alt="Docker" src="https://img.shields.io/badge/Docker-Compose-1d63ed">

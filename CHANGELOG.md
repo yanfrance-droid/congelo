@@ -7,7 +7,9 @@ Rubriques : Ajouté · Modifié · Déprécié · Supprimé · Corrigé · Sécu
 
 ## [Non publié]
 
-Migration de base 006 (rubriques des courses, « Garder », heure d'annulation), appliquée automatiquement au démarrage, après une sauvegarde.
+## [0.4.0] — 2026-12-18
+
+Courses mieux rangées et attentives au congélateur, durée de conservation au choix, « Annuler » plus sûr. Migration de base 006 (rubriques des courses, « Garder », heure d'annulation), appliquée automatiquement au démarrage, après une sauvegarde.
 
 ### Ajouté
 - Courses : rubriques « 🐾 Animaux » (croquettes, pâtée, litière…) et « 🥤 Boissons » (eaux, jus, sodas, café, thé, bière, vins…), à côté de « 🛒 Autres ». Aucun produit n'est dans deux rubriques. Sur PC, un menu « Rubrique » choisit où ranger un article tapé.

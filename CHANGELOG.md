@@ -7,6 +7,16 @@ Rubriques : Ajouté · Modifié · Déprécié · Supprimé · Corrigé · Sécu
 
 ## [Non publié]
 
+Migration de base 006 (rubriques des courses, « Garder », heure d'annulation), appliquée automatiquement au démarrage, après une sauvegarde.
+
+### Ajouté
+- Courses : rubriques « 🐾 Animaux » (croquettes, pâtée, litière…) et « 🥤 Boissons » (eaux, jus, sodas, café, thé, bière, vins…), à côté de « 🛒 Autres ». Aucun produit n'est dans deux rubriques. Sur PC, un menu « Rubrique » choisit où ranger un article tapé.
+- Courses : un article déjà au congélateur l'indique (« 🧊 2 au congélateur · Garage »). À l'ajout, « Retirer de la liste » en une touche ; sur la ligne, « Garder » pour l'acheter quand même. La grille d'ajout montre les produits en stock (« 🧊2 »).
+- Durée de conservation choisie, facultative : « changer » sous « ⏱ Se garde… », à l'ajout ou dans la fiche (1 mois à 1 an). Le choix est retenu pour ce produit, pour tous ses paquets et les prochains ; liste et « Oublier » dans Réglages → Conservation.
+
+### Modifié
+- Annuler / Rétablir : seulement pour les actions des 10 dernières minutes ; le bouton ↶ affiche ce qu'il va annuler ; une double touche ne défait qu'une action. Pour une erreur plus ancienne : Historique → « Remettre », ou la fiche du produit.
+
 ## [0.3.1] — 2026-12-12
 
 Corrections issues de trois audits du code : rien ne se perd ni ne s'écrase entre les téléphones. Aucune migration de base.

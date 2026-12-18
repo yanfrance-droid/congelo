@@ -6,6 +6,28 @@ Statuts : Proposée · Acceptée · Remplacée.
 
 ---
 
+## D-038 — Durée de conservation choisie par produit (facultative)
+- **Date** : 2026-12-18 · **Statut** : Acceptée · **Précise** : D-029
+- **Contexte** : le foyer voulait que l'appli demande le nombre de mois à garder. Une question à chaque ajout casserait les 3 touches (règle 2) ; la date limite saisie est interdite (règle 6).
+- **Décision** : rien n'est demandé. Le conseil s'affiche dès le choix du produit ; « changer » (à l'ajout ou dans la fiche) propose 1 à 12 mois. Le choix est **retenu pour le produit** (nom normalisé, dans sa catégorie) et vaut pour tous ses paquets et les prochains : on ne le fait qu'une fois. On choisit une **durée** ; la date limite reste calculée (règle 6 respectée). Stockage dans `reglages.durees_perso` (JSON), sans table nouvelle ; changement annulable (journal), et oubli possible dans Réglages.
+- **Alternatives écartées** : demander la durée à chaque ajout (une étape obligatoire de plus) ; une durée par paquet (à ressaisir à chaque fois, et deux paquets du même produit auraient deux règles).
+
+## D-037 — Annuler / Rétablir bridés
+- **Date** : 2026-12-18 · **Statut** : Acceptée · **Précise** : D-004
+- **Contexte** : ↶ pouvait défaire, sans le voir, une action vieille de plusieurs jours ; une double touche défaisait deux actions.
+- **Décision** : fenêtre de **10 minutes** (le serveur refuse au-delà, `journal.le` ; pour Rétablir, `journal.annule_le`, migration 006) ; le libellé de l'action est écrit sur le bouton ↶ ; anti-rafale de 0,6 s côté appareil, séparé pour ↶ et ↷ (Ctrl+Z puis Ctrl+Y reste possible). Les erreurs anciennes passent par l'Historique (« Remettre ») ou la fiche, qui gardent la date d'origine (règle 5).
+- **Alternatives écartées** : confirmation avant d'annuler (interdite, §8) ; limite en nombre d'actions (ne protège pas d'une action ancienne).
+
+## D-036 — Courses : « déjà au congélateur »
+- **Date** : 2026-12-18 · **Statut** : Acceptée
+- **Contexte** : on achetait ce qui dormait déjà au congélateur, parfois dans un autre.
+- **Décision** : le serveur compare chaque article à acheter au stock de tous les congélateurs (nom normalisé, comme les doublons de la liste) et renvoie `au_congelateur` (portions, congélateurs). L'appli l'affiche sur la ligne et dans le message d'ajout, avec « Retirer de la liste » (= Annuler) ou « Garder » (`courses.garder`, migration 006) qui fait taire l'avertissement pour cet article. Pas de boîte de dialogue.
+
+## D-035 — Courses : rubriques Animaux et Boissons
+- **Date** : 2026-12-18 · **Statut** : Acceptée · **Précise** : D-032
+- **Contexte** : la rubrique « Autres » mélangeait tout ce qui n'est pas surgelé.
+- **Décision** : colonne `courses.rayon` (`autres` | `animaux` | `boissons`, migration 006), renseignée seulement pour un article sans catégorie du congélateur ; les anciens articles hors congélateur passent en `autres`. Les listes de produits sont dans `web/logic.js` (`RAYONS_COURSES`), et un test vérifie qu'**aucun nom n'apparaît dans deux rubriques**, catégories du congélateur comprises. Pain et Beurre, qui se congèlent, restent dans Divers.
+
 ## D-034 — Bilan : statistiques dans l'Historique
 - **Date** : 2026-12-12 · **Statut** : Acceptée
 - **Contexte** : les sorties sont archivées depuis la v0.1 pour de futurs KPI ; le foyer veut voir ce qui est mangé, jeté, acheté.

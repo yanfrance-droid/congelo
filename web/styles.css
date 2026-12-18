@@ -88,7 +88,9 @@ button { cursor: pointer; }
 .dock .cat-tab { min-height: 50px; }
 .dock .btn-row .btn { min-height: 48px; }
 .dock .progress { margin: 0 0 6px; height: 6px; }
-.dock .undo-chip { flex: none; width: 48px; border: 1px solid var(--line); background: var(--surface); border-radius: 999px; font-size: 1.15rem; min-height: 48px; }
+.dock .undo-chip { flex: none; display: inline-flex; align-items: center; gap: 4px; min-width: 48px; max-width: 42%; padding: 0 12px; border: 1px solid var(--line); background: var(--surface); color: var(--text); border-radius: 999px; font-size: 1.15rem; min-height: 48px; }
+.undo-txt { font-size: .8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.toolbar [data-action="undo"] { width: auto; min-width: 48px; max-width: 260px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 12px; }
 .list-bottom { min-height: calc(100dvh - 200px - var(--dock-h)); display: flex; flex-direction: column; justify-content: flex-end; }
 
 .bottom-nav {
@@ -601,3 +603,14 @@ a.btn { text-decoration: none; color: inherit; display: inline-flex; align-items
 details.tableau table { width: 100%; font-size: .85rem; }
 .bilan-grille { display: grid; gap: 14px; }
 @media (min-width: 1024px) { .bilan-grille { grid-template-columns: 1fr 1fr; } .cols { height: 220px; } }
+
+/* Courses : déjà au congélateur (D-036) */
+.course-row .au-cong, .courses-table .au-cong { color: var(--orange); font-weight: 700; }
+.course-row .garder { flex: none; min-height: 48px; padding: 0 12px; align-self: center; }
+.courses-table .garder { min-height: 36px; padding: 0 10px; margin-left: 6px; }
+.prod .count.stock { background: var(--surface); color: var(--text); border: 1px solid var(--line); }
+
+/* Durée choisie (facultative, D-038) */
+.garde-btn { display: inline-block; background: none; border: 0; padding: 10px 0; min-height: 48px; text-align: left; color: var(--text); cursor: pointer; }
+.garde-btn u { color: var(--brand); }
+.chips.durees { margin-top: 4px; }

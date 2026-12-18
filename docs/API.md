@@ -31,7 +31,8 @@ Réponse :
   "tuiles": { "depasse": 0, "bientot": 1, "ok": 5 },
   "habituels": { "1": ["Haricots verts", "Petits pois"] },
   "reglages": { "seuil_alerte_jours": 30, "inventaire_rappel_mois": 3 },
-  "undo": { "canUndo": true, "canRedo": false, "undoLabel": "Ajout Steak haché" },
+  "undo": { "canUndo": true, "canRedo": false, "undoLabel": "Ajout Steak haché", "redoLabel": null, "fenetre_min": 10 },
+  "durees_perso": { "3|steak hache": 2 },
   "sauvegarde": { "alerte": false, "derniere": "2026-12-12T03:00:00", "message": null },
   "inventaire": { "enCours": null, "dernier": "2026-10-01T10:00:00", "rappel": false }
 }
@@ -41,7 +42,8 @@ Réponse :
 
 | Méthode | Route | Corps | Effet |
 |---|---|---|---|
-| POST | `/api/items` | `{ produit, categorie_id, quantite=1, congele_le=aujourd'hui, poids_g=null, congelateur_id=premier }` | Ajoute ; si même produit, catégorie, date, poids et congélateur existent déjà, augmente la quantité. `poids_g` : grammes d'un paquet, 1 à 20000, facultatif (400 sinon). `congelateur_id` inconnu ou retiré : 400 |
+| POST | `/api/items` | `{ produit, categorie_id, quantite=1, congele_le=aujourd'hui, poids_g=null, congelateur_id=premier }` | Ajoute ; si même produit, catégorie, date, poids et congélateur existent déjà, augmente la quantité. `poids_g` : grammes d'un paquet, 1 à 20000, facultatif (400 sinon). `congelateur_id` inconnu ou retiré : 400. `duree_mois` (facultatif, 1 à 24, D-038) : durée choisie, retenue pour ce produit dans sa catégorie (400 sinon) ; même action à annuler que l'ajout |
+| PUT | `/api/durees` | `{ produit, categorie_id, duree_mois: number \| null }` | Durée choisie pour un produit (D-038) ; `null` ou la durée conseillée = l'oublier. Renvoie `duree: { mois, source, fourchette }` (`source` : `perso`, le nom de la source du conseil, ou `null` pour la durée de la catégorie). Annulable (libellé « Durée : Poulet, 6 mois »). 400 si hors 1 à 24 |
 | PATCH | `/api/items/:id` | `{ produit?, quantite?, congele_le?, categorie_id?, poids_g?, congelateur_id? }` | Modifie (`poids_g: null` efface le poids). Changer `congelateur_id` = déplacer (libellé « Poulet → Garage ») |
 | POST | `/api/items/:id/sortie` | `{ quantite=1 \| "tout", motif="consommé" }` ou `{ grammes, motif? }` | Sort et archive (`motif` : `consommé`, `jeté`). Avec `grammes` : sort une partie d'un paquet (D-028), renvoie `{ grammes, reste_g, id }` (`id` = ligne du paquet entamé). 400 si le poids du paquet est inconnu ou si `grammes` ≥ poids du paquet |
 | POST | `/api/items/:id/prolonger` | `{ mois=1 }` | Repousse la date limite |
@@ -70,8 +72,10 @@ Toutes ces actions s'annulent. Annuler la création d'un congélateur qui contie
 
 | Méthode | Route | Effet |
 |---|---|---|
-| POST | `/api/undo` | Annule la dernière action de l'appareil |
-| POST | `/api/redo` | Rétablit la dernière action annulée de l'appareil |
+| POST | `/api/undo` | Annule la dernière action de l'appareil, si elle date de moins de 10 minutes (D-037) |
+| POST | `/api/redo` | Rétablit la dernière action annulée de l'appareil, si elle a été annulée il y a moins de 10 minutes |
+
+400 « Rien à annuler depuis 10 minutes… » au-delà de la fenêtre. `undo` (dans `/api/state` et `/api/courses`) : `{ canUndo, canRedo, undoLabel, redoLabel, fenetre_min }`, déjà filtré par la fenêtre.
 
 409 si le produit a été modifié depuis par un autre appareil, ou si la sortie à annuler a été restaurée depuis l'historique ailleurs. Après annuler / rétablir, la sauvegarde automatique est reprogrammée.
 
@@ -88,9 +92,9 @@ Toutes ces actions s'annulent. Annuler la création d'un congélateur qui contie
 
 | Méthode | Route | Corps | Effet |
 |---|---|---|---|
-| GET | `/api/courses` | — | `{ liste, suggestions, caddie, base_id, undo }` — léger, pour la synchronisation toutes les 5 s. `liste` : articles `a_acheter` puis `caddie` ; `suggestions` : `{ produit, categorie_id, raison: "fini" \| "presque", consommations }` |
-| POST | `/api/courses` | `{ produit, categorie_id?: number \| null, quantite?, origine?: "manuel" \| "dernier" \| "suggestion" }` | Ajoute ; déjà « à acheter » : quantité ajoutée (manuel) ou rien (`deja: true`). `categorie_id` null = hors congélateur. Variante `{ articles: [{ produit, categorie_id }], origine? }` : plusieurs articles en une seule action (un seul « Annuler »), ceux déjà sur la liste sont ignorés ; renvoie `ids` |
-| PATCH | `/api/courses/:id` | `{ caddie?: boolean, quantite?, base? }` | Coche / décoche (idempotent : peut être renvoyé après une coupure), change la quantité. 404 si l'article n'est plus sur la liste ; 409 si `base` (identifiant de base au moment de la coche) ne correspond plus : la base a été restaurée depuis |
+| GET | `/api/courses` | — | `{ liste, suggestions, caddie, base_id, undo }` — léger, pour la synchronisation toutes les 5 s. `liste` : articles `a_acheter` puis `caddie`, avec `rayon` (`autres` \| `animaux` \| `boissons`, null si l'article a une catégorie), `garder` (0 / 1) et `au_congelateur` (`{ portions, lieux: [noms] }` ou null ; seulement pour `a_acheter`, null si `garder`, D-036) ; `suggestions` : `{ produit, categorie_id, raison: "fini" \| "presque", consommations }` |
+| POST | `/api/courses` | `{ produit, categorie_id?: number \| null, rayon?: "autres" \| "animaux" \| "boissons", quantite?, origine?: "manuel" \| "dernier" \| "suggestion" }` | Ajoute ; déjà « à acheter » : quantité ajoutée (manuel) ou rien (`deja: true`). `categorie_id` null = hors congélateur, rangé dans `rayon` (`autres` par défaut, 400 « Rubrique inconnue. » sinon, D-035). Renvoie `au_congelateur` (voir GET). Variante `{ articles: [{ produit, categorie_id }], origine? }` : plusieurs articles en une seule action (un seul « Annuler »), ceux déjà sur la liste sont ignorés ; renvoie `ids` |
+| PATCH | `/api/courses/:id` | `{ caddie?: boolean, quantite?, garder?: boolean, base? }` | Coche / décoche (idempotent : peut être renvoyé après une coupure), change la quantité ; `garder: true` = acheter quand même malgré « déjà au congélateur » (annulable). 404 si l'article n'est plus sur la liste ; 409 si `base` (identifiant de base au moment de la coche) ne correspond plus : la base a été restaurée depuis |
 | POST | `/api/courses/:id/retirer` | — | Retire (état `retire`, la ligne reste) |
 | POST | `/api/courses/terminer` | `{ ranger: [id…], congelateur_id? }` | Caddie → acheté ; les articles de `ranger` (avec catégorie) entrent au congélateur, congelés aujourd'hui. 400 si caddie vide ou article non rangeable. Une seule action à annuler |
 

@@ -1,7 +1,7 @@
 // Opérations métier. Toute modification passe par mutate() : elle est journalisée et annulable.
 import fs from 'node:fs';
 import { getDb, getDbPath } from './db.js';
-import { enrichir, dureeConservation, todayParis, nowParis, addMonths, daysBetween } from '../../web/logic.js';
+import { enrichir, dureeConservation, cleDureePerso, todayParis, nowParis, addMonths, daysBetween, normaliserNom, RAYON_IDS } from '../../web/logic.js';
 
 export class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -18,6 +18,10 @@ export const HABITUELS_DEFAUT = {
 
 const PK = { congelateur: 'id', archives: 'id', reglages: 'cle', categories: 'id', inventaires: 'id', congelateurs: 'id', courses: 'id' };
 const UNDO_DEPTH = 50;
+// « Annuler » sert au « oups, je viens de me tromper » (D-037) : seulement les actions des 10 dernières minutes.
+// Au-delà : Historique → « Remettre », la fiche du produit ou les Réglages. « Rétablir » : 10 minutes après l'annulation.
+export const UNDO_FENETRE_MIN = 10;
+const limiteFenetre = () => nowParis(new Date(Date.now() - UNDO_FENETRE_MIN * 60000));
 
 const db = () => getDb();
 
@@ -181,8 +185,11 @@ export function undo(device) {
   return db().transaction(() => {
     const e = db().prepare(`SELECT * FROM journal WHERE appareil = ? AND annule = 0 ORDER BY id DESC LIMIT 1`).get(device);
     if (!e) throw new HttpError(400, 'Rien à annuler.');
+    if (e.le < limiteFenetre()) {
+      throw new HttpError(400, `Rien à annuler depuis ${UNDO_FENETRE_MIN} minutes. Pour une erreur plus ancienne : Historique → « Remettre », ou la fiche du produit.`);
+    }
     applyState(JSON.parse(e.avant), JSON.parse(e.apres));
-    db().prepare(`UPDATE journal SET annule = 1 WHERE id = ?`).run(e.id);
+    db().prepare(`UPDATE journal SET annule = 1, annule_le = ? WHERE id = ?`).run(nowParis(), e.id);
     return { ok: true, libelle: e.libelle };
   })();
 }
@@ -191,6 +198,7 @@ export function redo(device) {
   return db().transaction(() => {
     const e = db().prepare(`SELECT * FROM journal WHERE appareil = ? AND annule = 1 ORDER BY id ASC LIMIT 1`).get(device);
     if (!e) throw new HttpError(400, 'Rien à rétablir.');
+    if (!e.annule_le || e.annule_le < limiteFenetre()) throw new HttpError(400, `Rien à rétablir depuis ${UNDO_FENETRE_MIN} minutes.`);
     applyState(JSON.parse(e.apres), JSON.parse(e.avant));
     db().prepare(`UPDATE journal SET annule = 0 WHERE id = ?`).run(e.id);
     return { ok: true, libelle: e.libelle };
@@ -200,9 +208,16 @@ export function redo(device) {
 export function undoInfoPublic(device) { return undoInfo(device); }
 
 function undoInfo(device) {
-  const u = db().prepare(`SELECT libelle FROM journal WHERE appareil = ? AND annule = 0 ORDER BY id DESC LIMIT 1`).get(device);
-  const r = db().prepare(`SELECT libelle FROM journal WHERE appareil = ? AND annule = 1 ORDER BY id ASC LIMIT 1`).get(device);
-  return { canUndo: !!u, canRedo: !!r, undoLabel: u?.libelle ?? null, redoLabel: r?.libelle ?? null };
+  const limite = limiteFenetre();
+  const u = db().prepare(`SELECT libelle, le FROM journal WHERE appareil = ? AND annule = 0 ORDER BY id DESC LIMIT 1`).get(device);
+  const r = db().prepare(`SELECT libelle, annule_le FROM journal WHERE appareil = ? AND annule = 1 ORDER BY id ASC LIMIT 1`).get(device);
+  const peutAnnuler = !!u && u.le >= limite;
+  const peutRetablir = !!r && !!r.annule_le && r.annule_le >= limite;
+  return {
+    canUndo: peutAnnuler, canRedo: peutRetablir,
+    undoLabel: peutAnnuler ? u.libelle : null, redoLabel: peutRetablir ? r.libelle : null,
+    fenetre_min: UNDO_FENETRE_MIN,
+  };
 }
 
 // ---------- Lecture ----------
@@ -259,9 +274,10 @@ export function stock() {
   const today = todayParis();
   const seuil = Number(getReglages().seuil_alerte_jours ?? 30);
   const cats = Object.fromEntries(categories().map((c) => [c.id, c]));
+  const perso = dureesPerso();
   return db().prepare(`SELECT * FROM congelateur`).all()
     .map((i) => {
-      const d = dureeConservation(i.produit, i.categorie_id, cats[i.categorie_id].duree_mois); // durée du produit, sinon de la catégorie
+      const d = dureeConservation(i.produit, i.categorie_id, cats[i.categorie_id].duree_mois, perso); // choisie, du produit, sinon de la catégorie
       return { ...enrichir(i, d.mois, today, seuil), duree_source: d.source, duree_fourchette: d.fourchette };
     })
     .sort((a, b) => a.date_limite.localeCompare(b.date_limite) || a.produit.localeCompare(b.produit, 'fr'));
@@ -351,8 +367,44 @@ export function state(device, version) {
     sauvegarde: sauvegardeInfo(),
     inventaire: inventaireInfo(),
     courses: coursesInfo(),
+    durees_perso: dureesPerso(),
     base_id: baseId(),
   };
+}
+
+// ---------- Durées choisies par le foyer (D-038) ----------
+// Facultatif : sans choix, la durée conseillée (produit, sinon catégorie) s'applique. Un choix vaut pour ce produit,
+// dans cette catégorie, pour tous ses paquets et les ajouts suivants. Réglage `durees_perso` : { « cat|nom » : mois }.
+
+export function dureesPerso() {
+  try { return JSON.parse(getReglages().durees_perso || '{}') ?? {}; } catch { return {}; }
+}
+
+function moisValide(m) {
+  if (m === null || m === undefined || m === '') return null;
+  const n = Number(m);
+  if (!Number.isInteger(n) || n < 1 || n > 24) throw new HttpError(400, 'Durée invalide (1 à 24 mois).');
+  return n;
+}
+
+/** Retient (ou oublie, si mois = null ou = conseil) la durée choisie pour ce produit. */
+function fixerDureePerso(ctx, produit, categorie, mois) {
+  const perso = dureesPerso();
+  const cle = cleDureePerso(produit, categorie.id);
+  const conseil = dureeConservation(produit, categorie.id, categorie.duree_mois).mois;
+  const avant = perso[cle] ?? null;
+  if (mois === null || mois === conseil) delete perso[cle]; else perso[cle] = mois;
+  if ((perso[cle] ?? null) !== avant) setReglage(ctx, 'durees_perso', JSON.stringify(perso));
+}
+
+export function changerDuree(device, body = {}) {
+  const produit = cleanName(body.produit);
+  const categorie = categorieOrThrow(Number(body.categorie_id));
+  const mois = moisValide(body.duree_mois);
+  return mutate(device, 'reglage', `Durée : ${produit}, ${mois ? `${mois} mois` : 'conseil'}`, (ctx) => {
+    fixerDureePerso(ctx, produit, categorie, mois);
+    return { duree: dureeConservation(produit, categorie.id, categorie.duree_mois, dureesPerso()) };
+  });
 }
 
 // ---------- Congélateur ----------
@@ -410,13 +462,17 @@ function checkPoids(v) {
 
 export function addItem(device, body) {
   const produit = cleanName(body.produit);
-  const categorie_id = categorieOrThrow(Number(body.categorie_id)).id;
+  const categorie = categorieOrThrow(Number(body.categorie_id));
+  const categorie_id = categorie.id;
   const quantite = Math.max(1, Math.min(99, parseInt(body.quantite ?? 1, 10) || 1));
   const congele_le = checkDate(body.congele_le ?? todayParis());
   const poids_g = checkPoids(body.poids_g);
   const congelateur_id = congelateurOrThrow(body.congelateur_id).id;
   const inv = body.inventaire ? inventaireInfo().enCours : null;
+  // Durée choisie à l'ajout (facultative, D-038) : retenue pour ce produit, dans la même action (un seul « Annuler »).
+  const duree = body.duree_mois === undefined ? undefined : moisValide(body.duree_mois);
   return mutate(device, 'ajout', `Ajout ${produit}`, (ctx) => {
+    if (duree !== undefined) fixerDureePerso(ctx, produit, categorie, duree);
     const id = insertItem(ctx, { produit, categorie_id, quantite, congele_le, poids_g, congelateur_id, verifie_le: inv ? nowParis() : null });
     if (inv) {
       ctx.touch('inventaires', inv.id);
@@ -653,9 +709,35 @@ export function suggestionsCourses(limite = 6) {
     .map((r) => ({ produit: r.produit, categorie_id: r.categorie_id, raison: r.reste === 0 ? 'fini' : 'presque', consommations: r.n }));
 }
 
+/** Ce qui est au congélateur, par nom (sans majuscules, accents ni pluriel) : portions et congélateurs. */
+function stockParNom() {
+  const m = new Map();
+  for (const r of db().prepare(`SELECT c.produit, c.quantite, g.nom AS lieu FROM congelateur c LEFT JOIN congelateurs g ON g.id = c.congelateur_id ORDER BY g.ordre, g.id`).all()) {
+    const k = normaliserNom(r.produit);
+    const e = m.get(k) ?? { portions: 0, lieux: [] };
+    e.portions += r.quantite;
+    if (r.lieu && !e.lieux.includes(r.lieu)) e.lieux.push(r.lieu);
+    m.set(k, e);
+  }
+  return m;
+}
+
+/** Déjà au congélateur ? (D-036) null si non, ou si l'on a choisi « Garder » (acheter quand même). */
+function auCongelateur(c, stock = stockParNom()) {
+  return c.garder ? null : (stock.get(normaliserNom(c.produit)) ?? null);
+}
+
+function rayonValide(r) {
+  if (r === undefined || r === null || r === '') return 'autres';
+  if (!RAYON_IDS.includes(r)) throw new HttpError(400, 'Rubrique inconnue.');
+  return r;
+}
+
 export function coursesInfo() {
+  const stock = stockParNom();
   const liste = db().prepare(`SELECT * FROM courses WHERE etat IN ${COURSE_ETATS_ACTIFS}
-    ORDER BY CASE etat WHEN 'a_acheter' THEN 0 ELSE 1 END, COALESCE(categorie_id, 99), ajoute_le, id`).all();
+    ORDER BY CASE etat WHEN 'a_acheter' THEN 0 ELSE 1 END, COALESCE(categorie_id, 99), ajoute_le, id`).all()
+    .map((c) => ({ ...c, au_congelateur: c.etat === 'a_acheter' ? auCongelateur(c, stock) : null }));
   return { liste, suggestions: suggestionsCourses(), caddie: liste.filter((c) => c.etat === 'caddie').length, base_id: baseId() };
 }
 
@@ -676,12 +758,12 @@ export function ajouterCourses(device, body = {}) {
       if (existant) {
         if (existant.categorie_id === null && a.categorie_id !== null) {
           ctx.touch('courses', existant.id);
-          db().prepare(`UPDATE courses SET categorie_id = ? WHERE id = ?`).run(a.categorie_id, existant.id);
+          db().prepare(`UPDATE courses SET categorie_id = ?, rayon = NULL WHERE id = ?`).run(a.categorie_id, existant.id);
         }
         continue;
       }
-      const info = db().prepare(`INSERT INTO courses (produit, categorie_id, quantite, origine, ajoute_le) VALUES (?, ?, 1, ?, ?)`)
-        .run(a.produit, a.categorie_id, origine, nowParis());
+      const info = db().prepare(`INSERT INTO courses (produit, categorie_id, rayon, quantite, origine, ajoute_le) VALUES (?, ?, ?, 1, ?, ?)`)
+        .run(a.produit, a.categorie_id, a.categorie_id === null ? 'autres' : null, origine, nowParis());
       ctx.touchNew('courses', Number(info.lastInsertRowid));
       ids.push(Number(info.lastInsertRowid));
     }
@@ -693,6 +775,7 @@ export function ajouterCourse(device, body = {}) {
   const produit = cleanName(body.produit);
   const categorie_id = body.categorie_id === null || body.categorie_id === undefined || body.categorie_id === ''
     ? null : categorieOrThrow(Number(body.categorie_id)).id;
+  const rayon = categorie_id === null ? rayonValide(body.rayon) : null;
   const quantite = Math.max(1, Math.min(99, parseInt(body.quantite ?? 1, 10) || 1));
   const origine = ['manuel', 'dernier', 'suggestion'].includes(body.origine) ? body.origine : 'manuel';
   const deja = db().prepare(`SELECT * FROM courses WHERE lower(produit) = lower(?) AND etat = 'a_acheter'`).get(produit);
@@ -703,17 +786,17 @@ export function ajouterCourse(device, body = {}) {
       // pour que l'article soit proposé au rangement.
       const categorie = deja.categorie_id ?? categorie_id;
       if (origine === 'manuel' || categorie !== deja.categorie_id) ctx.touch('courses', deja.id);
-      if (categorie !== deja.categorie_id) db().prepare(`UPDATE courses SET categorie_id = ? WHERE id = ?`).run(categorie, deja.id);
+      if (categorie !== deja.categorie_id) db().prepare(`UPDATE courses SET categorie_id = ?, rayon = NULL WHERE id = ?`).run(categorie, deja.id);
       if (origine === 'manuel') {
         db().prepare(`UPDATE courses SET quantite = MIN(99, quantite + ?) WHERE id = ?`).run(quantite, deja.id);
       }
-      return { id: deja.id, deja: true };
+      return { id: deja.id, deja: true, au_congelateur: auCongelateur(readRow('courses', deja.id)) };
     }
-    const info = db().prepare(`INSERT INTO courses (produit, categorie_id, quantite, origine, ajoute_le) VALUES (?, ?, ?, ?, ?)`)
-      .run(produit, categorie_id, quantite, origine, nowParis());
+    const info = db().prepare(`INSERT INTO courses (produit, categorie_id, rayon, quantite, origine, ajoute_le) VALUES (?, ?, ?, ?, ?, ?)`)
+      .run(produit, categorie_id, rayon, quantite, origine, nowParis());
     const id = Number(info.lastInsertRowid);
     ctx.touchNew('courses', id);
-    return { id, deja: false };
+    return { id, deja: false, au_congelateur: auCongelateur({ produit, garder: 0 }) };
   });
 }
 
@@ -733,6 +816,10 @@ export function modifierCourse(device, id, body = {}) {
       vals.push(etat, body.caddie ? nowParis() : null);
       libelle = body.caddie ? `Dans le caddie : ${c.produit}` : `À acheter : ${c.produit}`;
     }
+  }
+  if (body.garder !== undefined) {
+    const g = body.garder ? 1 : 0;
+    if (g !== c.garder) { sets.push('garder = ?'); vals.push(g); libelle = g ? `Acheter quand même : ${c.produit}` : `Courses : ${c.produit}`; }
   }
   if (body.quantite !== undefined) {
     const q = parseInt(body.quantite, 10);
@@ -838,12 +925,12 @@ export function bilan(q = {}) {
     d.n += s.quantite;
   }
 
-  const achats = db().prepare(`SELECT produit, categorie_id, quantite, termine_le, range_au_congelateur FROM courses
+  const achats = db().prepare(`SELECT produit, categorie_id, rayon, quantite, termine_le, range_au_congelateur FROM courses
     WHERE etat = 'achete' AND termine_le >= ?`).all(depuis);
   const parAchat = new Map();
   for (const a of achats) {
     const k = a.produit.toLowerCase();
-    const e = parAchat.get(k) ?? { produit: a.produit, categorie_id: a.categorie_id, fois: 0 };
+    const e = parAchat.get(k) ?? { produit: a.produit, categorie_id: a.categorie_id, rayon: a.rayon ?? null, fois: 0 };
     e.fois += 1;
     parAchat.set(k, e);
   }

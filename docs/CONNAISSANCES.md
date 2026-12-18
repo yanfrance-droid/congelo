@@ -74,6 +74,16 @@ L'appli connaît la durée des produits courants ; elle passe **avant** celle de
 - Les vues SQL (`vue_congelateur`) gardent la durée de la catégorie ; l'appli et les exports utilisent la durée du produit.
 Les fourchettes sont indicatives et à revérifier auprès de sources officielles (ANSES, fabricants).
 
+### Durée choisie par le foyer (facultative, D-038)
+Le foyer peut choisir combien de temps il garde **un produit** : elle passe avant le conseil du produit et celui de la catégorie. On choisit une **durée**, jamais une date : la date limite reste calculée (règle 6).
+
+- **À l'ajout** : sous le congélateur, « ⏱ Se garde 3 mois au congélateur · conseil FoodSafety.gov · changer ». « changer » déplie 1, 2, 3, 4, 6, 9 mois, 1 an et « Conseil (3 mois) ». Rien n'est obligatoire : sans y toucher, le conseil s'applique, toujours en 3 touches.
+- Le choix est **retenu pour ce produit** (même nom, sans tenir compte des majuscules, accents ni pluriel, dans sa catégorie) : il vaut pour tous ses paquets en stock et pour les prochains ajouts. Le panneau affiche ensuite « Se garde 2 mois · votre choix ».
+- **Dans la fiche** : « changer » sous la durée, mêmes choix. Choisir la durée conseillée efface le choix (plus rien n'est retenu).
+- **Réglages → Conservation → « Vos durées »** : la liste des choix du foyer, chacun avec « Oublier ».
+- Annulable comme le reste ; annuler l'ajout fait aussi oublier le choix fait dans le même ajout. De 1 à 24 mois.
+- Stockage : `reglages.durees_perso` (JSON, clé `catégorie|nom normalisé` → mois). Aucune table nouvelle.
+
 ## 3. Statut d'alerte
 
 Calcul : `joursRestants = dateLimite - aujourdhui` (en jours).
@@ -240,6 +250,10 @@ CREATE TABLE inventaires (
 ### Annuler / Rétablir (undo / redo)
 - Boutons ↶ Annuler et ↷ Rétablir dans la barre du bas (smartphone) et la barre d'outils (PC), plus Ctrl+Z / Ctrl+Y sur PC.
 - Concerne **toutes** les actions : ajout, sortie, modification de date ou de quantité, restauration, réglages.
+- **Bridé (D-037)** :
+  - **10 minutes** : ↶ ne défait que les actions des 10 dernières minutes, et ↷ ne refait qu'une annulation de moins de 10 minutes. Au-delà, ↶ disparaît ; une erreur plus ancienne se corrige dans l'Historique (« Remettre ») ou la fiche du produit.
+  - **On voit ce qu'on annule** : le bouton ↶ porte le libellé de l'action (« ↶ Sorti Bolognaise », sur PC dans la bulle et le libellé du bouton).
+  - **Anti-rafale** : une touche est ignorée moins de 0,6 s après la précédente, et pendant qu'une annulation est en cours. Une double touche ne défait qu'une action.
 - Pile de 50 actions **par appareil** : on n'annule jamais par accident l'action de quelqu'un d'autre du foyer.
 - Un réglage, une catégorie ou un congélateur changé ensuite sur un autre appareil : l'annulation est refusée, avec un message (sinon on écraserait son choix).
 - Une nouvelle action après une annulation vide la pile « Rétablir » (comportement classique).
@@ -269,6 +283,10 @@ CREATE TABLE inventaires (
   - le **＋** de l'écran Courses : même grille que le congélateur, plus « 🛒 Autres » (lait, pain… hors congélateur). **Une touche ajoute** ; retoucher en ajoute un de plus.
   - Même nom ajouté depuis « Autres » et depuis le congélateur (Beurre, Pain…) : une seule ligne, avec la catégorie du congélateur, pour qu'il soit proposé au rangement.
   - Un article déjà « à acheter » n'est pas doublé : l'ajout manuel augmente sa quantité, une proposition automatique ne change rien.
+- **Rubriques hors congélateur (D-035)** : « 🛒 Autres » (lait, œufs, épicerie, entretien), « 🐾 Animaux » (croquettes, pâtée, litière…), « 🥤 Boissons » (eaux, jus, sodas, café, thé, bière, vins…). Le panneau d'ajout affiche les 6 catégories puis ces 3 rubriques. **Aucun nom dans deux rubriques**, congélateur compris (un test le vérifie) : Pain et Beurre restent dans Divers. Sur PC, le menu « Rubrique » choisit où ranger un article tapé au clavier (Autres par défaut). La liste et l'impression sont groupées par catégorie puis par rubrique.
+- **Déjà au congélateur (D-036)** : un article à acheter dont le nom est en stock (même nom sans majuscules, accents ni pluriel, tous congélateurs) affiche « 🧊 2 au congélateur · Garage ». Dans la grille d'ajout, les produits en stock portent un badge « 🧊2 ».
+  - À l'ajout, le message dit « 🛒 Steak haché ajouté · 🧊 déjà 4 au congélateur » avec « Retirer de la liste » (une touche, comme Annuler).
+  - « Garder » sur la ligne : on l'achète quand même, l'avertissement disparaît pour cet article (`courses.garder = 1`), annulable.
 - **Au magasin** : une touche = **dans le caddie** (coché, barré, en bas de la liste) ; retoucher = remis à acheter. **Balayage** vers la gauche = retiré, avec « Annuler ». Barre de progression « 3 / 8 dans le caddie ».
 - **Sans réseau** : la coche s'affiche tout de suite, est gardée sur le téléphone et part dès que le serveur répond (« ⏳ en attente de réseau »). Si le serveur répond mais en erreur (panne, erreur 5xx), la coche est gardée de la même façon, avec un message, et renvoyée à la synchronisation suivante. Une coche sur un article retiré ailleurs entre-temps est abandonnée. Si la base a été **restaurée** (ou remise à zéro) entre la coche et son envoi, la coche est refusée et abandonnée, avec un message : la base change d'identifiant (`base_id` dans `reglages`) à chaque restauration, et chaque coche en attente porte celui de sa base.
 - **Synchronisation** : toutes les 5 s sur l'écran Courses (deux personnes au magasin). L'écran n'est redessiné que si la liste a changé, et jamais pendant une saisie, un balayage ou un panneau ouvert : le changement s'affiche juste après.
@@ -302,6 +320,8 @@ Onglet « 📊 Bilan » de l'Historique (à côté de « 🕘 Sorties »), sur 3
 | `courses` | La liste de courses, et tout ce qui a été acheté ou retiré (D-032) | un article |
 
 Plus des tables techniques : `journal` (annuler / rétablir), `reglages` et `journal_sauvegardes` (§8).
+
+Migration 006 : `courses.rayon` (`autres` | `animaux` | `boissons`, seulement pour un article sans catégorie du congélateur, D-035), `courses.garder` (0 / 1 : « Garder » malgré « déjà au congélateur », D-036), `journal.annule_le` (D-037).
 
 ```sql
 CREATE TABLE categories (
@@ -351,7 +371,8 @@ CREATE TABLE journal (                   -- technique : annuler / rétablir
   action    TEXT NOT NULL,               -- ajout | sortie | modification | restauration | reglage
   avant     TEXT,                        -- état avant (JSON)
   apres     TEXT,                        -- état après (JSON)
-  annule    INTEGER NOT NULL DEFAULT 0
+  annule    INTEGER NOT NULL DEFAULT 0,
+  annule_le TEXT                         -- migration 006 : heure de l'annulation (fenêtre de 10 min pour Rétablir, D-037)
 );
 
 CREATE TABLE reglages (

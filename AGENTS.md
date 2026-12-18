@@ -86,7 +86,7 @@ congelo/
 ├── playwright.config.js   # formats testés : Android, iPhone, PC
 ├── e2e/                   # tests de bout en bout (parcours dans le navigateur)
 ├── server/                # API Fastify + SQLite
-│   ├── migrations/        # 001_init.sql, 002_poids.sql, 003_desserts_divers.sql, 004_congelateurs.sql, 005_courses.sql… : appliquées au démarrage
+│   ├── migrations/        # 001_init.sql, 002_poids.sql, 003_desserts_divers.sql, 004_congelateurs.sql, 005_courses.sql, 006_rayons_garder_annule.sql… : appliquées au démarrage
 │   ├── src/               # index.js (entrée), app.js (routes), service.js (métier), backup.js, db.js, crypto.js
 │   └── test/
 └── web/                   # interface web (mobile + PC)

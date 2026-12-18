@@ -501,12 +501,12 @@ test('durée conseillée : affichée dès le choix du produit, sans rien saisir'
   await page.getByRole('button', { name: 'Ajouter un produit' }).click();
   await sheet(page).locator('.cat-tab', { hasText: 'Viandes' }).click();
   await sheet(page).locator('[data-p="Steak haché"]').click();
-  await expect(sheet(page).locator('.garde')).toContainText('Se garde 3 mois au congélateur');
-  await expect(sheet(page).locator('.garde')).toContainText('FoodSafety.gov');
+  await expect(sheet(page).locator('.garde-btn')).toContainText('Se garde 3 mois au congélateur');
+  await expect(sheet(page).locator('.garde-btn')).toContainText('FoodSafety.gov');
   await sheet(page).locator('.cat-tab', { hasText: 'Légumes' }).click();
   await sheet(page).getByRole('textbox', { name: 'Autre produit' }).fill('Frites maison');
   await sheet(page).getByRole('button', { name: 'Choisir', exact: true }).click();
-  await expect(sheet(page).locator('.garde')).toContainText('durée des légumes'); // pas de source : durée de la catégorie
+  await expect(sheet(page).locator('.garde-btn')).toContainText('durée des légumes'); // pas de source : durée de la catégorie
   await sheet(page).getByRole('button', { name: 'Terminé' }).click();
 });
 
@@ -747,4 +747,92 @@ test('bilan : onglet dans Historique, une sortie compte dans le mois, les onglet
   await expect(page.locator('.col')).toHaveCount(3);
   await page.getByRole('tab', { name: /Sorties/ }).click();
   await expect(page.locator('.hist-row', { hasText: name })).toHaveCount(1);
+});
+
+test('annuler : le bouton dit ce qu\'il va défaire', async ({ page }, info) => {
+  const name = unique(info, 'Libellé');
+  await addOther(page, name);
+  const chip = page.locator('#dock .undo-chip');
+  await expect(chip).toContainText(`Ajout ${name}`);
+  await expect(chip).toHaveAttribute('aria-label', `Annuler : Ajout ${name}`);
+  await chip.click();
+  await expect(toast(page)).toContainText(`Annulé : Ajout ${name}`);
+});
+
+test('annuler : une double touche rapide sur ↶ ne défait qu\'une action', async ({ page }, info) => {
+  const a = unique(info, 'Rafale A');
+  const b = unique(info, 'Rafale B');
+  await addOther(page, a);
+  await addOther(page, b);
+  await page.locator('#dock .undo-chip').dblclick();
+  await expect(toast(page)).toContainText(`Annulé : Ajout ${b}`);
+  await page.waitForTimeout(1000);
+  await expect(row(page, b)).toHaveCount(0);
+  await expect(row(page, a)).toHaveCount(1); // la première action n'a pas été défaite
+});
+
+test('courses : rubriques Animaux et Boissons dans l\'ajout, classées sur la liste', async ({ page }, info) => {
+  await nav(page, 'Courses');
+  await page.getByRole('button', { name: 'Ajouter aux courses' }).click();
+  await sheet(page).locator('.cat-tab', { hasText: 'Animaux' }).click();
+  await expect(sheet(page).locator('[data-p="Croquettes chat"]')).toBeVisible();
+  await sheet(page).locator('[data-p="Litière"]').click();
+  await expect(toast(page)).toContainText('Ajouté aux courses : Litière');
+  await sheet(page).locator('.cat-tab', { hasText: 'Boissons' }).click();
+  await expect(sheet(page).locator('[data-p="Eau gazeuse"]')).toBeVisible();
+  await sheet(page).getByRole('button', { name: 'Terminé' }).click();
+  await expect(page.locator('.section-title', { hasText: 'Animaux' })).toBeVisible();
+  await expect(courseRow(page, 'Litière')).toHaveCount(1);
+  const l = await (await page.request.get('/api/courses')).json();
+  const litiere = l.liste.find((c) => c.produit === 'Litière');
+  expect(litiere.rayon).toBe('animaux');
+  await page.request.post(`/api/courses/${litiere.id}/retirer`, { headers: { 'x-device-id': 'e2e-rayons' } });
+});
+
+test('courses : déjà au congélateur, on peut retirer en une touche, ou « Garder »', async ({ page }, info) => {
+  const name = unique(info, 'En stock');
+  const H = { 'x-device-id': 'e2e-stock' };
+  await page.request.post('/api/items', { headers: H, data: { produit: name, categorie_id: 2, quantite: 2 } });
+  await page.reload();
+  await nav(page, 'Courses');
+  // À l'ajout : prévenu tout de suite, « Retirer de la liste » en une touche.
+  await page.getByRole('button', { name: 'Ajouter aux courses' }).click();
+  await sheet(page).getByRole('textbox', { name: 'Autre article' }).fill(name);
+  await sheet(page).getByRole('textbox', { name: 'Autre article' }).press('Enter');
+  await expect(toast(page)).toContainText('déjà 2 au congélateur');
+  await toast(page).getByRole('button', { name: 'Retirer de la liste' }).click();
+  await expect(toast(page)).toContainText('Annulé');
+  await sheet(page).getByRole('button', { name: 'Terminé' }).click();
+  await expect(courseRow(page, name)).toHaveCount(0);
+  // Sur la liste : l'avertissement, et « Garder » pour l'acheter quand même.
+  await page.request.post('/api/courses', { headers: H, data: { produit: name } });
+  await expect(courseRow(page, name)).toContainText('2 au congélateur', { timeout: 8_000 });
+  const garder = page.locator('#view').getByRole('button', { name: `Acheter quand même : ${name}`, exact: true });
+  await garder.click();
+  await expect(courseRow(page, name)).not.toContainText('au congélateur');
+  await expect(garder).toHaveCount(0);
+});
+
+test('durée : facultative à l\'ajout, retenue pour le produit, visible dans la fiche', async ({ page }, info) => {
+  const name = unique(info, 'Recette');
+  await page.getByRole('button', { name: 'Ajouter un produit' }).click();
+  await sheet(page).getByRole('textbox', { name: 'Autre produit' }).fill(name);
+  await sheet(page).getByRole('button', { name: 'Choisir', exact: true }).click();
+  await sheet(page).locator('.garde-btn').click();
+  await sheet(page).getByRole('group', { name: 'Se garde combien de temps' }).getByRole('button', { name: '2 mois' }).click();
+  await expect(sheet(page).locator('.garde-btn')).toContainText('Se garde 2 mois');
+  await expect(sheet(page).locator('.garde-btn')).toContainText('votre choix');
+  await sheet(page).locator('[data-a="go"]').click();
+  await expect(toast(page)).toContainText(`Ajouté : ${name}`);
+  await sheet(page).getByRole('button', { name: 'Terminé' }).click();
+  await row(page, name).first().click();
+  await expect(sheet(page).locator('.facts')).toContainText('Se garde 2 mois');
+  await expect(sheet(page).locator('.facts')).toContainText('votre choix');
+  // Dans la fiche, le choix reste replié jusqu'à « changer » ; 4 mois s'appliquent à tous les paquets, annulable.
+  const choix = sheet(page).getByRole('group', { name: 'Se garde combien de temps' });
+  await expect(choix).toBeHidden();
+  await sheet(page).locator('.garde-btn').click();
+  await choix.getByRole('button', { name: '4 mois' }).click();
+  await expect(toast(page)).toContainText(`${name} : se garde 4 mois`);
+  await expect(sheet(page).locator('.facts')).toContainText('Se garde 4 mois');
 });

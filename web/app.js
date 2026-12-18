@@ -1,5 +1,5 @@
 // Congélo — interface (smartphone d'abord, PC ensuite). Aucune dépendance.
-import { texteRestant, todayParis, addMonths, portions, STATUTS, dureeTexte, poidsTexte, portionsPoids, POIDS_RAPIDES, dureeConservation, DUREES_PRODUITS, SOURCES_DUREES } from './logic.js';
+import { texteRestant, todayParis, addMonths, portions, STATUTS, dureeTexte, poidsTexte, portionsPoids, POIDS_RAPIDES, dureeConservation, DUREES_PRODUITS, SOURCES_DUREES, RAYONS_COURSES, normaliserNom, DUREES_CHOIX } from './logic.js';
 
 // ---------- Utilitaires ----------
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -119,19 +119,33 @@ async function act(method, url, body, message, { undo = true } = {}) {
   }
 }
 
+// Anti-rafale : une touche à la fois, et deux touches identiques à moins d'une demi-seconde comptent pour une (D-037).
+// « Rétablir » juste après « Annuler » reste possible : c'est un autre geste, pas une rafale.
+let undoOccupe = false;
+const undoDernier = { undo: 0, redo: 0 };
+function undoPermis(sens) {
+  const t = Date.now();
+  if (undoOccupe || t - undoDernier[sens] < 600) return false;
+  undoDernier[sens] = t;
+  return true;
+}
 async function doUndo() {
+  if (!undoPermis('undo')) return;
+  undoOccupe = true;
   try {
     const r = await api('POST', '/api/undo');
     await refresh();
     toast(`Annulé : ${r.libelle}`, { label: 'Rétablir', fn: doRedo });
-  } catch (e) { toast(e.message, null, true); }
+  } catch (e) { toast(e.message, null, true); } finally { undoOccupe = false; }
 }
 async function doRedo() {
+  if (!undoPermis('redo')) return;
+  undoOccupe = true;
   try {
     const r = await api('POST', '/api/redo');
     await refresh();
     toast(`Rétabli : ${r.libelle}`, { label: 'Annuler', fn: doUndo });
-  } catch (e) { toast(e.message, null, true); }
+  } catch (e) { toast(e.message, null, true); } finally { undoOccupe = false; }
 }
 
 // ---------- Bandeau (toast) ----------
@@ -196,19 +210,47 @@ function setDock(html) {
   d.innerHTML = isDesk() ? '' : bannersHtml + html;
   document.documentElement.style.setProperty('--dock-h', `${d.innerHTML ? d.offsetHeight : 0}px`);
 }
-const undoChip = () => (S.undo.canUndo ? `<button class="undo-chip" data-action="undo" aria-label="Annuler : ${esc(S.undo.undoLabel || '')}">↶</button>` : '');
+// Le bouton dit ce qu'il va défaire (« ↶ Ajout Poulet ») : on ne défait jamais à l'aveugle (D-037).
+const undoChip = () => (S.undo.canUndo ? `<button class="undo-chip" data-action="undo" aria-label="Annuler : ${esc(S.undo.undoLabel || '')}"><span aria-hidden="true">↶</span><span class="undo-txt">${esc(S.undo.undoLabel || '')}</span></button>` : '');
 
 // ---------- Rendu général ----------
 function catById(id) { return S.categories.find((c) => c.id === id); }
 
-/** « Se garde 3 mois » + d'où vient la durée (D-029). */
-function gardeTexte(produit, categorieId) {
+/** Durée retenue pour ce produit : choisie par le foyer (D-038), du produit (D-029), sinon de la catégorie. */
+function dureeDe(produit, categorieId, { sansChoix = false } = {}) {
+  return dureeConservation(produit, categorieId, catById(categorieId).duree_mois, sansChoix ? null : S.durees_perso);
+}
+const moisTexte = (m) => (m === 12 ? '1 an' : `${m} mois`);
+/** « Se garde 3 mois » + d'où vient la durée. `choix` : durée choisie dans le panneau, pas encore enregistrée. */
+function gardeTexte(produit, categorieId, choix = null) {
   const c = catById(categorieId);
-  const d = dureeConservation(produit, categorieId, c.duree_mois);
-  const mois = d.mois === 12 ? '1 an' : `${d.mois} mois`;
+  const d = choix ? { mois: choix, source: 'perso' } : dureeDe(produit, categorieId);
+  const mois = moisTexte(d.mois);
+  if (d.source === 'perso') return `Se garde ${mois} au congélateur <span class="muted">· votre choix</span>`;
   return d.source
     ? `Se garde ${mois} au congélateur <span class="muted">· conseil ${esc(SOURCES_DUREES[d.source].nom.split(' (')[0])}</span>`
     : `Se garde ${mois} au congélateur <span class="muted">· durée des ${esc(c.nom.toLowerCase())}</span>`;
+}
+/** Réglages : les durées choisies par le foyer, avec « Oublier » pour revenir au conseil. */
+function vosDureesHtml() {
+  const l = Object.entries(S.durees_perso ?? {}).map(([cle, mois]) => {
+    const [cat, nom] = [Number(cle.split('|')[0]), cle.slice(cle.indexOf('|') + 1)];
+    return { cat, nom: nom.charAt(0).toUpperCase() + nom.slice(1), mois };
+  }).filter((x) => catById(x.cat)).sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
+  if (!l.length) return '<p class="small muted">Vos durées : aucune. Touchez « ⏱ Se garde… » à l\'ajout ou dans la fiche d\'un produit pour en choisir une.</p>';
+  return `<h3 class="small">Vos durées <span class="muted">(${l.length})</span></h3>
+    <table class="durees-table"><tbody>${l.map((x) => `<tr><td>${catById(x.cat).icone} ${esc(x.nom)}</td><td><b>${moisTexte(x.mois)}</b></td>
+      <td><button class="btn" data-oublier-duree="${esc(x.nom)}" data-cat="${x.cat}" aria-label="Oublier la durée de ${esc(x.nom)}">Oublier</button></td></tr>`).join('')}</tbody></table>`;
+}
+
+/** Choix de la durée (facultatif) : 1 à 12 mois, et « Conseil » pour revenir à la durée conseillée. */
+function dureeChipsHtml(produit, categorieId, choix, attr) {
+  const conseil = dureeDe(produit, categorieId, { sansChoix: true }).mois;
+  const actuelle = choix ?? dureeDe(produit, categorieId).mois;
+  return `<div class="chips poids durees" role="group" aria-label="Se garde combien de temps">
+    ${DUREES_CHOIX.map((m) => `<button class="chip" data-${attr}="${m}" aria-pressed="${actuelle === m}">${moisTexte(m)}</button>`).join('')}
+    <button class="chip" data-${attr}="conseil" aria-pressed="false">Conseil (${moisTexte(conseil)})</button>
+  </div>`;
 }
 
 // ---------- Congélateurs (D-026) ----------
@@ -245,8 +287,18 @@ function render() {
   if (fab) fab.setAttribute('aria-label', ui.view === 'courses' ? 'Ajouter aux courses' : 'Ajouter un produit');
   $('.bottom-nav').innerHTML = mob.join('');
 
-  document.querySelectorAll('[data-action="undo"]').forEach((b) => { b.disabled = !S.undo.canUndo; b.title = S.undo.undoLabel ? `Annuler : ${S.undo.undoLabel}` : 'Rien à annuler'; });
-  document.querySelectorAll('[data-action="redo"]').forEach((b) => { b.disabled = !S.undo.canRedo; b.title = S.undo.redoLabel ? `Rétablir : ${S.undo.redoLabel}` : 'Rien à rétablir'; });
+  const fenetre = `Rien à annuler depuis ${S.undo.fenetre_min ?? 10} minutes`;
+  document.querySelectorAll('.toolbar [data-action="undo"]').forEach((b) => {
+    b.disabled = !S.undo.canUndo;
+    b.title = S.undo.undoLabel ? `Annuler : ${S.undo.undoLabel} (Ctrl+Z)` : fenetre;
+    b.setAttribute('aria-label', S.undo.undoLabel ? `Annuler : ${S.undo.undoLabel}` : 'Annuler');
+    b.innerHTML = `<span aria-hidden="true">↶</span>${S.undo.undoLabel ? `<span class="undo-txt">${esc(S.undo.undoLabel)}</span>` : ''}`;
+  });
+  document.querySelectorAll('.toolbar [data-action="redo"]').forEach((b) => {
+    b.disabled = !S.undo.canRedo;
+    b.title = S.undo.redoLabel ? `Rétablir : ${S.undo.redoLabel} (Ctrl+Y)` : 'Rien à rétablir';
+    b.setAttribute('aria-label', S.undo.redoLabel ? `Rétablir : ${S.undo.redoLabel}` : 'Rétablir');
+  });
 
   renderBanners();
   setDock('');
@@ -444,8 +496,22 @@ function sortirParBalayage(id, row) {
 // ---------- Liste de courses (D-032) ----------
 // Une touche : dans le caddie (ou retour). Balayage : retirer, avec « Annuler ». Rien n'est effacé.
 // Sans réseau, les coches sont gardées sur le téléphone et envoyées dès que le serveur répond.
-const HORS = { id: 'hors', icone: '🛒', nom: 'Autres' }; // articles hors congélateur
-const COURANTS_HORS = ['Lait', 'Pain', 'Œufs', 'Beurre', 'Yaourts', 'Fruits', 'Légumes frais', 'Fromage', 'Café', 'Eau', 'Papier toilette', 'Lessive'];
+// Rubriques : les 6 catégories du congélateur, puis Autres, Animaux, Boissons (hors congélateur, D-035).
+const rubriqueId = (c) => c.categorie_id ?? (c.rayon || 'autres');
+const rubrique = (id) => (typeof id === 'number' ? catById(id) : RAYONS_COURSES.find((r) => r.id === id) ?? RAYONS_COURSES[0]);
+const rubriques = () => [...S.categories, ...RAYONS_COURSES];
+const lireRubrique = (v) => (/^\d+$/.test(String(v)) ? Number(v) : String(v));
+const versCourse = (rub) => (typeof rub === 'number' ? { categorie_id: rub } : { categorie_id: null, rayon: rub });
+/** « 🧊 2 au congélateur · Garage » : avertissement « déjà au congélateur » (D-036). */
+function texteAuCongelateur(a) {
+  if (!a) return '';
+  return `🧊 ${a.portions} au congélateur${plusieursLieux() && a.lieux?.length ? ` · ${a.lieux.map(esc).join(', ')}` : ''}`;
+}
+/** Portions de ce produit au congélateur (pour la grille d'ajout), d'après le stock affiché. */
+function portionsAuCongelateur(produit) {
+  const n = normaliserNom(produit);
+  return (S.stock ?? []).filter((i) => normaliserNom(i.produit) === n).reduce((t, i) => t + i.quantite, 0);
+}
 const ATTENTE_KEY = 'congelo.courses.attente';
 function coursesEnAttente() { try { return JSON.parse(localStorage.getItem(ATTENTE_KEY) || '[]'); } catch { return []; } }
 function memoriserAttente(l) { try { localStorage.setItem(ATTENTE_KEY, JSON.stringify(l)); } catch { /* stockage indisponible */ } }
@@ -456,12 +522,17 @@ function listeCourses() {
   return (S.courses?.liste ?? []).map((c) => (attente.has(c.id) ? { ...c, etat: attente.get(c.id) ? 'caddie' : 'a_acheter', enAttente: true } : c));
 }
 
-async function ajouterAuxCourses({ produit, categorie_id = null, quantite = 1, origine = 'manuel' }, { silencieux = false } = {}) {
+async function ajouterAuxCourses({ produit, categorie_id = null, rayon = null, quantite = 1, origine = 'manuel' }, { silencieux = false } = {}) {
   try {
-    const r = await api('POST', '/api/courses', { produit, categorie_id, quantite, origine });
+    const r = await api('POST', '/api/courses', { produit, categorie_id, rayon, quantite, origine });
     vibrate();
     await refresh();
-    if (!silencieux) toast(r.deja && origine !== 'manuel' ? `${produit} est déjà sur la liste` : `🛒 Ajouté aux courses : ${produit}`, r.deja && origine !== 'manuel' ? null : { label: 'Annuler', fn: doUndo });
+    if (silencieux) return r;
+    if (r.deja && origine !== 'manuel') toast(`${produit} est déjà sur la liste`);
+    else if (r.au_congelateur && !r.deja) {
+      // Déjà au congélateur : on le dit tout de suite, et on peut le retirer en une touche (l'annulation de l'ajout).
+      toast(`🛒 ${produit} ajouté · ${texteAuCongelateur(r.au_congelateur).replace('🧊 ', '🧊 déjà ')}`, { label: 'Retirer de la liste', fn: doUndo });
+    } else toast(`🛒 Ajouté aux courses : ${produit}`, { label: 'Annuler', fn: doUndo });
     return r;
   } catch (e) { toast(e.message, null, true); throw e; }
 }
@@ -558,10 +629,11 @@ function masquerSuggestion(produit) {
   try { localStorage.setItem(SUGG_MASQUEES_KEY, JSON.stringify(m)); } catch { /* stockage indisponible */ }
 }
 
-const catCourse = (c) => (c.categorie_id ? catById(c.categorie_id) : HORS);
+const catCourse = (c) => rubrique(rubriqueId(c));
 function courseRowHtml(c, { avecCat = false } = {}) {
   const k = catCourse(c);
-  const meta = [avecCat ? `${k.icone} ${esc(k.nom)}` : '', c.origine === 'dernier' ? 'plus au congélateur' : '', c.enAttente ? '⏳ pas encore envoyé' : ''].filter(Boolean).join(' · ');
+  const auCong = c.etat === 'a_acheter' ? c.au_congelateur : null;
+  const meta = [avecCat ? `${k.icone} ${esc(k.nom)}` : '', auCong ? `<b class="au-cong">${texteAuCongelateur(auCong)}</b>` : (c.origine === 'dernier' ? 'plus au congélateur' : ''), c.enAttente ? '⏳ pas encore envoyé' : ''].filter(Boolean).join(' · ');
   const dans = c.etat === 'caddie';
   return `<li class="row-wrap"><div class="swipe-hint retirer">Retirer →</div>
     <div class="row course-row ${dans ? 'dans' : ''}" data-swipe="${c.id}">
@@ -570,6 +642,7 @@ function courseRowHtml(c, { avecCat = false } = {}) {
         <span class="main"><span class="name">${esc(c.produit)}${c.quantite > 1 ? ` <b class="qte">× ${c.quantite}</b>` : ''}</span>
           ${meta ? `<span class="meta">${meta}</span>` : ''}</span>
       </button>
+      ${auCong ? `<button class="btn garder" data-garder="${c.id}" aria-label="Acheter quand même : ${esc(c.produit)}">Garder</button>` : ''}
     </div></li>`;
 }
 
@@ -587,15 +660,15 @@ function viewCourses() {
   if (!total) {
     html = `<div class="empty"><div class="big">🛒</div><p>La liste est vide.<br>Touchez <b>＋</b> pour ajouter un article${sugg.length ? ',<br>ou une suggestion en bas' : ''}.</p></div>`;
   } else {
-    const groupes = [...new Set(aAcheter.map((c) => c.categorie_id ?? 'hors'))];
+    const groupes = [...new Set(aAcheter.map(rubriqueId))];
     html = `<div class="courses-resume" aria-live="polite">
         <div class="barre"><span style="width:${Math.round((caddie.length / total) * 100)}%"></span></div>
         <p class="small"><b>${caddie.length} / ${total}</b> dans le caddie${aAcheter.length ? ` · encore ${aAcheter.length}` : ' · tout y est 🎉'}${attente ? ` · <span class="attente">⏳ ${attente} coche${attente > 1 ? 's' : ''} en attente de réseau</span>` : ''}</p>
       </div>
       <ul class="list courses">
         ${groupes.map((g) => {
-          const k = g === 'hors' ? HORS : catById(g);
-          return `<li class="section-title"><span>${k.icone} <b>${esc(k.nom)}</b></span></li>${aAcheter.filter((c) => (c.categorie_id ?? 'hors') === g).map((c) => courseRowHtml(c)).join('')}`;
+          const k = rubrique(g);
+          return `<li class="section-title"><span>${k.icone} <b>${esc(k.nom)}</b></span></li>${aAcheter.filter((c) => rubriqueId(c) === g).map((c) => courseRowHtml(c)).join('')}`;
         }).join('')}
         ${caddie.length ? `<li class="section-title caddie-titre"><span>🛒 <b>Dans le caddie</b> <span class="muted">· ${caddie.length}</span></span></li>${caddie.map((c) => courseRowHtml(c, { avecCat: true })).join('')}` : ''}
       </ul>`;
@@ -613,7 +686,7 @@ function viewCoursesDesk(v, aAcheter, caddie, attente) {
     const k = catCourse(c);
     return `<tr class="${c.etat === 'caddie' ? 'dans' : ''}">
       <td><input type="checkbox" data-coche="${c.id}" ${c.etat === 'caddie' ? 'checked' : ''} aria-label="${esc(c.produit)} dans le caddie"></td>
-      <td class="nom">${esc(c.produit)}</td>
+      <td class="nom">${esc(c.produit)}${c.etat === 'a_acheter' && c.au_congelateur ? ` <span class="small au-cong">${texteAuCongelateur(c.au_congelateur)}</span> <button class="btn garder" data-garder="${c.id}" aria-label="Acheter quand même : ${esc(c.produit)}">Garder</button>` : ''}</td>
       <td><input type="number" min="1" max="99" value="${c.quantite}" data-cqte="${c.id}" aria-label="Quantité de ${esc(c.produit)}" style="width:70px"></td>
       <td class="muted">${k.icone} ${esc(k.nom)}</td>
       <td><button class="btn" data-cretirer="${c.id}" aria-label="Retirer ${esc(c.produit)}">Retirer</button></td></tr>`;
@@ -622,7 +695,7 @@ function viewCoursesDesk(v, aAcheter, caddie, attente) {
     <div class="card">
       <form class="other-form" data-form="course-pc">
         <input type="text" name="nom" maxlength="60" placeholder="Ajouter un article… (Entrée)" aria-label="Article à ajouter" autocomplete="off">
-        <select name="cat" aria-label="Catégorie">${[...S.categories, HORS].map((c) => `<option value="${c.id}" ${c.id === 'hors' ? 'selected' : ''}>${c.icone} ${esc(c.nom)}</option>`).join('')}</select>
+        <select name="cat" aria-label="Rubrique">${rubriques().map((c) => `<option value="${c.id}" ${c.id === 'autres' ? 'selected' : ''}>${c.icone} ${esc(c.nom)}</option>`).join('')}</select>
         <button class="btn primary">＋ Ajouter</button>
       </form>
       ${sugg.length ? `<div class="chips sugg" style="margin-top:10px">${sugg.map((x, k) => `<button class="chip sugg-chip" data-sugg="${k}">＋ ${esc(x.produit)} <span class="muted">· ${x.raison === 'fini' ? 'fini' : 'presque'}</span></button>`).join('')}</div>` : ''}
@@ -641,10 +714,10 @@ function printCourses() {
   let el = $('#print-area');
   if (!el) { el = document.createElement('div'); el.id = 'print-area'; el.className = 'print-only'; document.body.append(el); }
   const liste = listeCourses().filter((c) => c.etat === 'a_acheter');
-  const groupes = [...new Set(liste.map((c) => c.categorie_id ?? 'hors'))];
+  const groupes = [...new Set(liste.map(rubriqueId))];
   el.innerHTML = `<h1>Liste de courses — ${fmtDate(S.today)}</h1>` + groupes.map((g) => {
-    const k = g === 'hors' ? HORS : catById(g);
-    return `<h2>${k.icone} ${esc(k.nom)}</h2><table><tbody>${liste.filter((c) => (c.categorie_id ?? 'hors') === g)
+    const k = rubrique(g);
+    return `<h2>${k.icone} ${esc(k.nom)}</h2><table><tbody>${liste.filter((c) => rubriqueId(c) === g)
       .map((c) => `<tr><td style="width:30px"><span class="box"></span></td><td>${esc(c.produit)}</td><td style="width:60px">${c.quantite > 1 ? `× ${c.quantite}` : ''}</td></tr>`).join('')}</tbody></table>`;
   }).join('');
   window.print();
@@ -652,18 +725,19 @@ function printCourses() {
 
 /** Ajout aux courses : une touche sur un produit l'ajoute aussitôt (retoucher = un de plus). */
 function openCourseAdd() {
-  let cat = ui.courseCat ?? 'hors';
+  let cat = ui.courseCat ?? 'autres';
   const surListe = () => new Map(listeCourses().filter((c) => c.etat === 'a_acheter').map((c) => [c.produit.toLowerCase(), c.quantite]));
-  const produits = () => (cat === 'hors' ? COURANTS_HORS : (S.habituels[cat] || []));
+  const produits = () => (typeof cat === 'number' ? (S.habituels[cat] || []) : rubrique(cat).produits);
   const html = () => {
     const l = surListe();
-    const k = cat === 'hors' ? HORS : catById(cat);
+    const k = rubrique(cat);
     return `<h2>Ajouter aux courses</h2>
     <p class="add-step">Une touche ajoute l'article · retoucher en ajoute un de plus</p>
-    <div class="cat-tabs">${[...S.categories, HORS].map((c) => `<button class="cat-tab" data-c="${c.id}" aria-pressed="${String(c.id) === String(cat)}"><span class="e">${c.icone}</span>${esc(c.nom)}</button>`).join('')}</div>
+    <div class="cat-tabs courses-tabs">${rubriques().map((c) => `<button class="cat-tab" data-c="${c.id}" aria-pressed="${String(c.id) === String(cat)}"><span class="e">${c.icone}</span>${esc(c.nom)}</button>`).join('')}</div>
     <div class="prod-grid">${produits().map((p) => {
       const n = l.get(p.toLowerCase());
-      return `<button class="prod ${n ? 'sur-liste' : ''}" data-p="${esc(p)}" aria-pressed="${!!n}">${esc(p)}${n ? `<span class="count">✓${n > 1 ? ` ×${n}` : ''}</span>` : ''}</button>`;
+      const stock = portionsAuCongelateur(p);
+      return `<button class="prod ${n ? 'sur-liste' : ''}" data-p="${esc(p)}" aria-pressed="${!!n}" ${stock ? `title="Déjà ${stock} au congélateur"` : ''}>${esc(p)}${n ? `<span class="count">✓${n > 1 ? ` ×${n}` : ''}</span>` : ''}${stock && !n ? `<span class="count stock">🧊${stock}</span>` : ''}</button>`;
     }).join('')}</div>
     <form class="other-form" data-a="other"><input type="text" name="nom" placeholder="Autre article (${esc(k.nom.toLowerCase())})…" maxlength="60" autocomplete="off" aria-label="Autre article"><button class="btn" type="submit">Ajouter</button></form>
     <div class="btn-row" style="margin-top:12px"><button class="btn primary wide" data-a="close">Terminé</button></div>`;
@@ -673,14 +747,14 @@ function openCourseAdd() {
   const ajoute = async (produit) => {
     const p = produit.charAt(0).toUpperCase() + produit.slice(1);
     try {
-      await ajouterAuxCourses({ produit: p, categorie_id: cat === 'hors' ? null : Number(cat) });
+      await ajouterAuxCourses({ produit: p, ...versCourse(cat) });
       if ($('#sheet-root .sheet')) redraw();
     } catch { /* message déjà affiché */ }
   };
   sheet.addEventListener('click', (e) => {
     const t = e.target.closest('button');
     if (!t) return;
-    if (t.dataset.c) { cat = t.dataset.c === 'hors' ? 'hors' : Number(t.dataset.c); ui.courseCat = cat; redraw(); return; }
+    if (t.dataset.c) { cat = lireRubrique(t.dataset.c); ui.courseCat = cat; redraw(); return; }
     if (t.dataset.p) { ajoute(t.dataset.p); return; }
     if (t.dataset.a === 'close') closeSheet();
   });
@@ -739,6 +813,8 @@ function openAdd({ inventaire = false, etat = {} } = {}) {
   let poids = etat.poids ?? null; // poids d'un paquet en grammes, facultatif
   let poidsAutre = etat.poidsAutre ?? false; // champ « autre poids » ouvert
   let lieu = etat.lieu ?? lieuParDefaut(); // congélateur : le dernier utilisé sur ce téléphone, déjà choisi
+  let duree = etat.duree ?? null; // durée choisie (facultative, D-038) ; null = celle retenue pour ce produit
+  let dureeOuverte = etat.dureeOuverte ?? false;
   const counts = {};
   let closeTimer;
 
@@ -768,7 +844,8 @@ function openAdd({ inventaire = false, etat = {} } = {}) {
       <button class="date-pill ${ui.addDate ? 'other' : ''}" data-a="date">${dateLabel()}</button>
     </div>
     ${plusieursLieux() ? `<p class="add-step">5. Dans quel congélateur ?</p>${lieuChips(lieu, 'addlieu', { tous: false, label: 'Dans quel congélateur' })}` : ''}
-    ${sel ? `<p class="small garde">⏱ ${gardeTexte(sel, cat)}</p>` : ''}
+    ${sel ? `<button class="garde-btn small" data-a="duree" aria-expanded="${dureeOuverte}">⏱ ${gardeTexte(sel, cat, duree)} · <u>changer</u></button>
+      ${dureeOuverte ? dureeChipsHtml(sel, cat, duree, 'duree') : ''}` : ''}
     <button class="btn primary wide add-go" data-a="go" ${sel ? '' : 'disabled'}>${sel ? goTexte() : 'Choisissez un produit'}</button>
     <div class="btn-row" style="margin-top:8px"><button class="btn wide" data-a="close">Terminé</button></div>`;
 
@@ -780,6 +857,8 @@ function openAdd({ inventaire = false, etat = {} } = {}) {
     clearTimeout(closeTimer);
     const p = produit.charAt(0).toUpperCase() + produit.slice(1);
     sel = sel === p ? null : p; // retoucher le produit choisi le désélectionne
+    duree = null;
+    dureeOuverte = false;
     redraw();
     if (sel) showGo();
   };
@@ -790,12 +869,14 @@ function openAdd({ inventaire = false, etat = {} } = {}) {
     const n = qty;
     const g = poids;
     try {
-      await act('POST', '/api/items', { produit, categorie_id: cat, quantite: n, congele_le: ui.addDate || undefined, poids_g: g, inventaire, congelateur_id: lieu },
+      await act('POST', '/api/items', { produit, categorie_id: cat, quantite: n, congele_le: ui.addDate || undefined, poids_g: g, inventaire, congelateur_id: lieu, ...(duree !== null ? { duree_mois: duree } : {}) },
         `Ajouté : ${n > 1 ? `${n} × ` : ''}${produit}${g ? ` (${poidsTexte(g)})` : ''}${plusieursLieux() ? ` · ${lieuNom(lieu)}` : ''}`);
       if (!inventaire) memoriserLieu(lieu);
       counts[cat + produit] = (counts[cat + produit] || 0) + n;
       // Le produit et le poids restent choisis : pour un autre paquet (ex. 200 g après 500 g), il suffit de changer le poids.
       qty = 1;
+      duree = null; // retenue pour ce produit : elle s'affiche maintenant comme « votre choix »
+      dureeOuverte = false;
       if ($('#sheet-root .sheet')) { redraw(); scheduleClose(); }
     } catch { /* message déjà affiché, le choix reste */ }
   };
@@ -803,7 +884,12 @@ function openAdd({ inventaire = false, etat = {} } = {}) {
   sheet.addEventListener('click', (e) => {
     const t = e.target.closest('button');
     if (!t) return;
-    if (t.dataset.c) { cat = Number(t.dataset.c); sel = null; clearTimeout(closeTimer); redraw(); }
+    if (t.dataset.c) { cat = Number(t.dataset.c); sel = null; duree = null; dureeOuverte = false; clearTimeout(closeTimer); redraw(); }
+    else if (t.dataset.duree) {
+      clearTimeout(closeTimer);
+      duree = t.dataset.duree === 'conseil' ? dureeDe(sel, cat, { sansChoix: true }).mois : Number(t.dataset.duree);
+      redraw();
+    }
     else if (t.dataset.addlieu) { lieu = Number(t.dataset.addlieu); clearTimeout(closeTimer); redraw(); }
     else if (t.dataset.q) { qty = Math.max(1, Math.min(99, qty + Number(t.dataset.q))); clearTimeout(closeTimer); redraw(); }
     else if (t.dataset.poids !== undefined) {
@@ -816,7 +902,8 @@ function openAdd({ inventaire = false, etat = {} } = {}) {
     else if (t.dataset.p) choose(t.dataset.p);
     else if (t.dataset.a === 'go') add();
     else if (t.dataset.a === 'close') closeSheet();
-    else if (t.dataset.a === 'date') openDatePicker(() => openAdd({ inventaire, etat: { cat, qty, sel, poids, poidsAutre, lieu } }));
+    else if (t.dataset.a === 'duree') { clearTimeout(closeTimer); dureeOuverte = !dureeOuverte; redraw(); }
+    else if (t.dataset.a === 'date') openDatePicker(() => openAdd({ inventaire, etat: { cat, qty, sel, poids, poidsAutre, lieu, duree, dureeOuverte } }));
   });
   sheet.addEventListener('submit', (e) => {
     e.preventDefault();
@@ -881,8 +968,9 @@ function openItem(id) {
     <p class="facts"><b>${portionsPoids(i.quantite, i.poids_g)}</b> · à manger avant le <b>${fmtDate(i.date_limite)}</b>
       <br><span class="when ${i.statut}">${texteRestant(i.jours_restants)}</span>${i.prolongation_mois ? ` · <span class="muted">déjà gardé ${i.prolongation_mois} mois de plus</span>` : ''}
       <br><span class="muted small">Congelé le ${fmtDate(i.congele_le)} · ${esc(c.nom)}</span>
-      <br><span class="small">⏱ ${gardeTexte(i.produit, i.categorie_id)}${i.duree_fourchette ? ` <span class="muted">(${esc(i.duree_fourchette)})</span>` : ''}</span>
+      <br><button class="garde-btn small" data-a="duree" aria-expanded="false">⏱ ${gardeTexte(i.produit, i.categorie_id)}${i.duree_fourchette ? ` <span class="muted">(${esc(i.duree_fourchette)})</span>` : ''} · <u>changer</u></button>
       ${plusieursLieux() ? `<br>📍 Rangé dans : <b>${esc(lieuNom(i.congelateur_id))}</b>` : ''}</p>
+    <div class="durees-fiche" hidden><p class="small muted">Pour tous les paquets de ce produit, et les prochains :</p>${dureeChipsHtml(i.produit, i.categorie_id, null, 'fduree')}</div>
     <details class="field"><summary class="small" style="min-height:48px;display:flex;align-items:center">✏️ Corriger une erreur (nom, catégorie, date, portions, poids)</summary>
       <div class="field"><label for="ed-nom">Nom</label><input type="text" id="ed-nom" value="${esc(i.produit)}" maxlength="60"></div>
       <div class="field"><label for="ed-cat">Catégorie</label><select id="ed-cat">${S.categories.map((x) => `<option value="${x.id}" ${x.id === i.categorie_id ? 'selected' : ''}>${x.icone} ${esc(x.nom)}</option>`).join('')}</select></div>
@@ -923,7 +1011,24 @@ function openItem(id) {
   sheet.addEventListener('click', async (e) => {
     const btn = e.target.closest('button');
     const a = btn?.dataset.a;
+    if (btn?.dataset.fduree) {
+      // Durée choisie depuis la fiche : vaut pour tous les paquets de ce produit (date limite recalculée), annulable.
+      const v = btn.dataset.fduree;
+      const mois = v === 'conseil' ? null : Number(v);
+      try {
+        await act('PUT', '/api/durees', { produit: i.produit, categorie_id: i.categorie_id, duree_mois: mois },
+          `${i.produit} : se garde ${moisTexte(mois ?? dureeDe(i.produit, i.categorie_id, { sansChoix: true }).mois)}`);
+        openItem(id);
+      } catch { /* message affiché */ }
+      return;
+    }
     if (!a) return;
+    if (a === 'duree') {
+      const panneau = sheet.querySelector('.durees-fiche');
+      panneau.hidden = !panneau.hidden;
+      btn.setAttribute('aria-expanded', String(!panneau.hidden));
+      return;
+    }
     if (a === 'partie') {
       const panneau = sheet.querySelector('.partie');
       panneau.hidden = !panneau.hidden;
@@ -1123,7 +1228,7 @@ async function viewBilan() {
           <div class="stat"><span class="v">${c.ranges}</span><span class="l">rangés au congélateur</span></div>
         </div>
         <p class="small muted" style="margin-bottom:4px">Achetés le plus souvent</p>
-        ${barresHtml(c.plus_achetes, { valeur: (x) => x.fois, libelle: (x) => `${cat(x.categorie_id).icone} ${esc(x.produit)}`, serie: 'mange', unite: (x) => `${x.fois} fois` })}` : '<p class="muted small">Aucune course terminée sur la période. Elles apparaîtront ici après « Terminer les courses ».</p>'}
+        ${barresHtml(c.plus_achetes, { valeur: (x) => x.fois, libelle: (x) => `${(x.categorie_id ? cat(x.categorie_id) : rubrique(x.rayon || 'autres')).icone} ${esc(x.produit)}`, serie: 'mange', unite: (x) => `${x.fois} fois` })}` : '<p class="muted small">Aucune course terminée sur la période. Elles apparaîtront ici après « Terminer les courses ».</p>'}
       </div>
     </div>`;
   if (isDesk()) {
@@ -1320,6 +1425,7 @@ async function viewReglages() {
         <table class="durees-table"><tbody>${DUREES_PRODUITS.filter(([, mois]) => mois).map(([noms, mois, cats, src, fourchette]) => `<tr><td>${esc(noms.slice(0, 3).join(', ').replace(/^./, (x) => x.toUpperCase()))}${noms.length > 3 ? '…' : ''}</td><td><b>${mois === 12 ? '1 an' : `${mois} mois`}</b></td><td class="muted">${esc(fourchette)}</td></tr>`).join('')}</tbody></table>
         <p class="small">Sources : ${Object.values(SOURCES_DUREES).map((x) => `<a href="${x.url}" target="_blank" rel="noopener">${esc(x.nom)}</a>`).join(' · ')}</p>
       </details>
+      ${vosDureesHtml()}
       <div class="field-row"><span>Classer en « ${STATUTS.bientot} » quand il reste moins de</span><span class="unit"><input type="number" id="seuil" min="1" max="180" value="${r.seuil_alerte_jours}" style="width:80px" aria-label="Seuil Bientôt en jours"> jours</span></div>
       <div class="field-row"><span>Rappeler de vérifier le congélateur tous les <span class="muted small">(0 = jamais)</span></span><span class="unit"><input type="number" id="rappel" min="0" max="12" value="${r.inventaire_rappel_mois}" style="width:80px" aria-label="Rappel de vérification en mois"> mois</span></div>
       <button class="btn primary wide" data-action="save-alertes" style="margin-top:10px">Enregistrer</button></div>
@@ -1476,6 +1582,17 @@ document.addEventListener('click', async (e) => {
     return;
   }
   if (d.course) { const c = listeCourses().find((x) => x.id === Number(d.course)); if (c) cocherCourse(c.id, c.etat !== 'caddie'); return; }
+  if (d.oublierDuree) {
+    act('PUT', '/api/durees', { produit: d.oublierDuree, categorie_id: Number(d.cat), duree_mois: null }, `${d.oublierDuree} : durée conseillée`)
+      .then(() => render()).catch(() => {});
+    return;
+  }
+  if (d.garder) {
+    // « Garder » : on l'achète quand même, l'avertissement « déjà au congélateur » disparaît pour cet article.
+    const c = listeCourses().find((x) => x.id === Number(d.garder));
+    act('PATCH', `/api/courses/${d.garder}`, { garder: true }, `On l'achète quand même : ${c?.produit ?? ''}`).catch(() => {});
+    return;
+  }
   if (d.cretirer) { retirerCourse(Number(d.cretirer)); return; }
   if (d.sugg !== undefined) {
     const x = suggestionsVisibles()[Number(d.sugg)];
@@ -1553,7 +1670,7 @@ document.addEventListener('submit', async (e) => {
   const nom = f.nom.value.trim();
   if (!nom) return;
   try {
-    await ajouterAuxCourses({ produit: nom.charAt(0).toUpperCase() + nom.slice(1), categorie_id: f.cat.value === 'hors' ? null : Number(f.cat.value) });
+    await ajouterAuxCourses({ produit: nom.charAt(0).toUpperCase() + nom.slice(1), ...versCourse(lireRubrique(f.cat.value)) });
     $('[data-form="course-pc"] input[name="nom"]')?.focus();
   } catch { /* message déjà affiché */ }
 });

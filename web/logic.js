@@ -87,8 +87,21 @@ export function dureeProduit(produit, categorieId) {
   return d?.mois ? d : null;
 }
 
-/** Durée retenue : celle du produit si elle est connue, sinon celle de la catégorie. */
-export function dureeConservation(produit, categorieId, dureeCategorie) {
+/** Durées proposées quand on choisit soi-même (facultatif, D-038). */
+export const DUREES_CHOIX = [1, 2, 3, 4, 6, 9, 12];
+
+/** Clé d'une durée choisie par le foyer : catégorie + nom normalisé (« Boulettes de Mamie » = « boulette de mamie »). */
+export function cleDureePerso(produit, categorieId) {
+  return `${Number(categorieId)}|${normaliserNom(produit)}`;
+}
+
+/**
+ * Durée retenue : celle choisie par le foyer pour ce produit (D-038), sinon celle du produit si elle est connue,
+ * sinon celle de la catégorie. `perso` : { clé : mois } (réglage `durees_perso`).
+ */
+export function dureeConservation(produit, categorieId, dureeCategorie, perso = null) {
+  const choisie = perso?.[cleDureePerso(produit, categorieId)];
+  if (choisie) return { mois: choisie, source: 'perso', fourchette: null };
   const d = dureeProduit(produit, categorieId);
   return d ? { mois: d.mois, source: d.source, fourchette: d.fourchette } : { mois: dureeCategorie, source: null, fourchette: null };
 }
@@ -154,3 +167,13 @@ export function nowParis(now = new Date()) {
     hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
   }).format(now).replace(' ', 'T');
 }
+
+// ---------- Rubriques des courses hors congélateur (D-035) ----------
+// Les articles du congélateur gardent ses 6 catégories ; le reste va dans une de ces rubriques.
+// Un nom n'apparaît que dans une seule rubrique, congélateur compris (Pain et Beurre sont dans Divers) : un test le vérifie.
+export const RAYONS_COURSES = [
+  { id: 'autres', icone: '🛒', nom: 'Autres', produits: ['Lait', 'Œufs', 'Yaourts', 'Fromage', 'Crème fraîche', 'Fruits', 'Légumes frais', 'Pâtes', 'Riz', 'Farine', 'Sucre', 'Huile', 'Papier toilette', 'Lessive', 'Liquide vaisselle', 'Sacs poubelle'] },
+  { id: 'animaux', icone: '🐾', nom: 'Animaux', produits: ['Croquettes chat', 'Croquettes chien', 'Pâtée chat', 'Pâtée chien', 'Friandises', 'Litière', 'Sacs à litière', 'Antiparasitaire'] },
+  { id: 'boissons', icone: '🥤', nom: 'Boissons', produits: ['Eau plate', 'Eau gazeuse', "Jus d'orange", 'Jus de pomme', 'Soda', 'Limonade', 'Sirop', 'Thé glacé', 'Café', 'Thé', 'Chocolat en poudre', 'Bière', 'Cidre', 'Vin rouge', 'Vin blanc', 'Rosé', 'Champagne'] },
+];
+export const RAYON_IDS = RAYONS_COURSES.map((r) => r.id);

@@ -40,6 +40,7 @@ export function buildApp({ logger = true } = {}) {
   app.patch('/api/items/:id', async (req) => ({ ok: true, ...svc.updateItem(device(req), req.params.id, req.body ?? {}) }));
   app.post('/api/items/:id/sortie', async (req) => ({ ok: true, ...svc.sortie(device(req), req.params.id, req.body ?? {}) }));
   app.post('/api/items/:id/prolonger', async (req) => ({ ok: true, ...svc.prolonger(device(req), req.params.id, req.body ?? {}) }));
+  app.put('/api/durees', async (req) => ({ ok: true, ...svc.changerDuree(device(req), req.body ?? {}) }));
   app.post('/api/sorties', async (req) => ({ ok: true, ...svc.sortieGroupee(device(req), req.body ?? {}) }));
 
   app.post('/api/congelateurs', async (req) => ({ ok: true, ...svc.creerCongelateur(device(req), req.body ?? {}) }));

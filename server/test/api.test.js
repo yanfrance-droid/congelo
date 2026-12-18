@@ -604,7 +604,7 @@ test('migration 004 : une base existante garde tout, rangé dans Cuisine', async
   old.prepare(`INSERT INTO congelateur (produit, categorie_id, quantite, congele_le, ajoute_le) VALUES ('Soupe', 2, 2, '2026-11-01', '2026-11-01')`).run();
   old.prepare(`INSERT INTO archives (produit, categorie_id, quantite, congele_le, sorti_le) VALUES ('Pizza', 2, 1, '2026-10-01', '2026-11-02')`).run();
   migrate(old);
-  assert.equal(old.pragma('user_version', { simple: true }), 5, 'migrations 004 et 005 appliquées');
+  assert.equal(old.pragma('user_version', { simple: true }), 6, 'migrations 004, 005 et 006 appliquées');
   assert.equal(old.prepare('SELECT congelateur_id FROM congelateur').get().congelateur_id, 1);
   assert.equal(old.prepare('SELECT congelateur_id FROM archives').get().congelateur_id, 1);
   assert.equal(old.prepare('SELECT congelateur FROM vue_congelateur').get().congelateur, 'Cuisine');
@@ -963,6 +963,102 @@ test('« Tout sorti » : les derniers paquets consommés sont proposés pour les
   assert.equal((await call('POST', '/api/courses', { articles: [] }, 'G')).status, 400);
   const reste = (await state('G')).stock.find((x) => x.produit === 'Groupe reste');
   await call('POST', `/api/items/${reste.id}/sortie`, { quantite: 'tout' }, 'G');
+});
+
+test('annuler : seulement les actions des 10 dernières minutes ; rétablir : 10 minutes après l\'annulation', async () => {
+  const db = getDb();
+  const id = (await call('POST', '/api/items', { produit: 'Fenetre', categorie_id: 2 }, 'W1')).body.id;
+  assert.equal((await state('W1')).undo.canUndo, true);
+  db.prepare(`UPDATE journal SET le = ? WHERE appareil = 'W1'`).run(logic.nowParis(new Date(Date.now() - 11 * 60000)));
+  const u = await state('W1');
+  assert.equal(u.undo.canUndo, false);
+  assert.equal(u.undo.undoLabel, null);
+  const r = await call('POST', '/api/undo', {}, 'W1');
+  assert.equal(r.status, 400);
+  assert.match(r.body.error, /10 minutes/);
+  assert.ok((await state('W1')).stock.some((i) => i.id === id), 'rien n\'a été défait');
+  // Rétablir : possible juste après l'annulation, plus après 10 minutes.
+  await call('POST', '/api/items', { produit: 'Fenetre deux', categorie_id: 2 }, 'W2');
+  await call('POST', '/api/undo', {}, 'W2');
+  assert.equal((await state('W2')).undo.canRedo, true);
+  db.prepare(`UPDATE journal SET annule_le = ? WHERE appareil = 'W2'`).run(logic.nowParis(new Date(Date.now() - 11 * 60000)));
+  assert.equal((await state('W2')).undo.canRedo, false);
+  assert.equal((await call('POST', '/api/redo', {}, 'W2')).status, 400);
+  await call('POST', `/api/items/${id}/sortie`, { quantite: 'tout' }, 'W1');
+});
+
+test('courses : « déjà au congélateur » (même nom, sans majuscules, accents ni pluriel), « Garder » le fait taire', async () => {
+  const item = (await call('POST', '/api/items', { produit: 'Poulet basquaise', categorie_id: 2, quantite: 2 }, 'Z')).body.id;
+  const a = await call('POST', '/api/courses', { produit: 'POULETS basquaise' }, 'Z');
+  assert.equal(a.body.au_congelateur.portions, 2);
+  assert.ok(a.body.au_congelateur.lieux.length >= 1);
+  const autre = await call('POST', '/api/courses', { produit: 'Poulet' }, 'Z');
+  assert.equal(autre.body.au_congelateur, null, 'un autre nom ne déclenche rien');
+  const ligne = async (cid) => (await call('GET', '/api/courses', undefined, 'Z')).body.liste.find((c) => c.id === cid);
+  assert.equal((await ligne(a.body.id)).au_congelateur.portions, 2);
+  // « Garder » : on l'achète quand même ; annulable.
+  await call('PATCH', `/api/courses/${a.body.id}`, { garder: true }, 'Z');
+  assert.equal((await ligne(a.body.id)).au_congelateur, null);
+  await call('POST', '/api/undo', {}, 'Z');
+  assert.equal((await ligne(a.body.id)).au_congelateur.portions, 2);
+  // Plus rien au congélateur : plus d'avertissement.
+  await call('POST', `/api/items/${item}/sortie`, { quantite: 'tout' }, 'Z');
+  assert.equal((await ligne(a.body.id)).au_congelateur, null);
+  for (const c of [a.body.id, autre.body.id]) await call('POST', `/api/courses/${c}/retirer`, {}, 'Z');
+});
+
+test('courses : rubriques Animaux et Boissons ; aucun nom dans deux rubriques, congélateur compris', async () => {
+  const { HABITUELS_DEFAUT } = await import('../src/service.js');
+  const vus = new Map();
+  for (const [ou, noms] of [...Object.entries(HABITUELS_DEFAUT), ...logic.RAYONS_COURSES.map((r) => [r.id, r.produits])]) {
+    for (const n of noms) {
+      const k = logic.normaliserNom(n);
+      assert.ok(!vus.has(k), `${n} est à la fois dans ${vus.get(k)} et ${ou}`);
+      vus.set(k, ou);
+    }
+  }
+  const c = await call('POST', '/api/courses', { produit: 'Litière', categorie_id: null, rayon: 'animaux' }, 'Y');
+  const row = getDb().prepare('SELECT * FROM courses WHERE id = ?').get(c.body.id);
+  assert.equal(row.rayon, 'animaux');
+  assert.equal((await call('POST', '/api/courses', { produit: 'Truc', categorie_id: null, rayon: 'rayon inconnu' }, 'Y')).status, 400);
+  const f = await call('POST', '/api/courses', { produit: 'Frites', categorie_id: 1, rayon: 'boissons' }, 'Y');
+  assert.equal(getDb().prepare('SELECT rayon FROM courses WHERE id = ?').get(f.body.id).rayon, null, 'un article du congélateur n\'a pas de rubrique');
+  const sans = await call('POST', '/api/courses', { produit: 'Pile', categorie_id: null }, 'Y');
+  assert.equal(getDb().prepare('SELECT rayon FROM courses WHERE id = ?').get(sans.body.id).rayon, 'autres');
+  for (const x of [c, f, sans]) await call('POST', `/api/courses/${x.body.id}/retirer`, {}, 'Y');
+});
+
+test('durée choisie : facultative à l\'ajout, retenue pour le produit, modifiable, annulable', async () => {
+  const today = logic.todayParis();
+  const item = async (nom) => (await state('D2')).stock.find((i) => i.produit === nom);
+  // Sans choix, « boulettes » se garde 3 mois (durée conseillée) ; on choisit 2 mois.
+  const a = await call('POST', '/api/items', { produit: 'Boulettes de Mamie', categorie_id: 3, duree_mois: 2 }, 'D2');
+  assert.equal(a.status, 200);
+  assert.equal((await item('Boulettes de Mamie')).date_limite, logic.addMonths(today, 2));
+  assert.equal((await state('D2')).durees_perso['3|boulette de mamie'], 2);
+  // L'ajout suivant reprend ce choix sans rien toucher.
+  await call('POST', '/api/items', { produit: 'boulettes de mamie', categorie_id: 3 }, 'D2');
+  assert.equal((await item('Boulettes de Mamie')).duree_mois, 2);
+  // Depuis la fiche : 4 mois, pour tous les paquets ; puis retour au conseil.
+  await call('PUT', '/api/durees', { produit: 'Boulettes de Mamie', categorie_id: 3, duree_mois: 4 }, 'D2');
+  assert.equal((await item('Boulettes de Mamie')).date_limite, logic.addMonths(today, 4));
+  await call('PUT', '/api/durees', { produit: 'Boulettes de Mamie', categorie_id: 3, duree_mois: null }, 'D2');
+  assert.equal((await item('Boulettes de Mamie')).duree_mois, 3, 'durée conseillée');
+  assert.equal((await state('D2')).durees_perso['3|boulette de mamie'], undefined);
+  // Annuler le retour au conseil : 4 mois reviennent.
+  await call('POST', '/api/undo', {}, 'D2');
+  assert.equal((await item('Boulettes de Mamie')).duree_mois, 4);
+  // Choisir la durée conseillée ne retient rien ; valeur hors bornes refusée.
+  await call('PUT', '/api/durees', { produit: 'Boulettes de Mamie', categorie_id: 3, duree_mois: 3 }, 'D2');
+  assert.equal((await state('D2')).durees_perso['3|boulette de mamie'], undefined);
+  assert.equal((await call('PUT', '/api/durees', { produit: 'X', categorie_id: 3, duree_mois: 30 }, 'D2')).status, 400);
+  assert.equal((await call('POST', '/api/items', { produit: 'X', categorie_id: 3, duree_mois: 0 }, 'D2')).status, 400);
+  // Annuler un ajout avec durée choisie : le choix est oublié aussi.
+  await call('POST', '/api/items', { produit: 'Pâté maison', categorie_id: 2, duree_mois: 1 }, 'D2');
+  await call('POST', '/api/undo', {}, 'D2');
+  assert.equal((await state('D2')).durees_perso['2|pate maison'], undefined);
+  const b = await item('Boulettes de Mamie');
+  await call('POST', `/api/items/${b.id}/sortie`, { quantite: 'tout' }, 'D2');
 });
 
 test('courses terminées : les achats du congélateur sont rangés en une fois, « Annuler » défait tout', async () => {

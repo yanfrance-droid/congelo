@@ -78,7 +78,15 @@ C'est fait ✅. La date du jour est mise toute seule.
 - **Autre produit** : un produit qui n'est pas dans la liste. Il sera proposé les fois suivantes.
 
 Après « Ajouter », le produit reste choisi : un deuxième paquet, c'est une touche de plus.
-Juste au-dessus du bouton, Congélo indique combien de temps le produit se garde (« Se garde 9 mois au congélateur »).
+
+<br clear="right">
+
+<img src="captures/mobile-14-duree.png" width="260" align="right" alt="Choisir combien de temps le produit se garde">
+
+**Combien de temps il se garde ?**
+Juste au-dessus du bouton, Congélo indique combien de temps le produit se garde (« ⏱ Se garde 9 mois au congélateur »). Vous n'avez rien à faire.
+
+Vous préférez une autre durée ? Touchez **« changer »** et choisissez (1 mois à 1 an). Congélo **s'en souvient pour ce produit** : pour les paquets déjà rangés et pour les prochains. Il affiche alors « votre choix ». **« Conseil »** revient à la durée conseillée.
 
 <br clear="right">
 
@@ -92,7 +100,8 @@ Juste au-dessus du bouton, Congélo indique combien de temps le produit se garde
 
 Il n'y a pas de question « Êtes-vous sûr ? ». À la place, un message apparaît en bas avec **« Annuler »** : une touche et tout revient comme avant.
 
-- Le bouton **↶** annule aussi la dernière action, et **↷** la rétablit.
+- Le bouton **↶** annule aussi la dernière action, et **↷** la rétablit. Il écrit **ce qu'il va annuler** (« ↶ Sorti Bolognaise ») : on sait sur quoi on appuie.
+- ↶ ne remonte que **10 minutes** en arrière, pour ne jamais défaire par erreur une action d'il y a longtemps. Une double touche ne défait qu'une action. Pour une erreur plus ancienne : **Historique → Remettre**, ou la fiche du produit.
 - Quand on sort **le dernier paquet** d'un produit, Congélo propose **« 🛒 Courses »** pour l'ajouter à la liste de courses. Avec **« Tout sorti »**, tous les produits finis sont proposés d'un coup.
 - **Tout traiter** (dans la section « À manger vite ») sort d'un coup tout ce qui est dépassé.
 
@@ -114,7 +123,8 @@ Ce qu'on peut y faire :
 - **Garder 1 mois de plus** : le produit est encore bon, on repousse sa date ;
 - **Déplacer vers** un autre congélateur ;
 - **Tout jeter** : il sera compté comme « jeté » dans le bilan ;
-- **Corriger une erreur** : nom, catégorie, date, nombre de portions, poids.
+- **Corriger une erreur** : nom, catégorie, date, nombre de portions, poids ;
+- **changer** la durée de conservation (sous « ⏱ Se garde… ») : elle vaut pour tous les paquets de ce produit.
 
 <br clear="right">
 
@@ -127,8 +137,17 @@ Ce qu'on peut y faire :
 Onglet **Courses** dans la barre du bas. La pastille rouge indique le nombre d'articles à acheter.
 
 **Remplir la liste**
-- Toucher le **+** : la même grille que pour le congélateur s'ouvre, plus **« Autres »** (lait, pain, œufs…). **Une touche ajoute l'article.**
+- Toucher le **+** : la même grille que pour le congélateur s'ouvre, plus trois rubriques : **🛒 Autres** (lait, œufs, épicerie, entretien), **🐾 Animaux** (croquettes, pâtée, litière…) et **🥤 Boissons** (eau, jus, café, bière, vin…). **Une touche ajoute l'article** ; retoucher en ajoute un de plus.
 - Congélo fait aussi des **suggestions** d'après ce que le foyer mange souvent (« Lasagnes · presque fini »). Une touche les ajoute.
+
+<br clear="right">
+
+<img src="captures/mobile-13-courses-ajout.png" width="260" align="right" alt="Ajouter aux courses : rubrique Boissons">
+
+**Déjà au congélateur ?**
+Congélo regarde tous les congélateurs. Si un article de la liste y est déjà, la ligne l'écrit en orange (« 🧊 4 au congélateur · Cuisine »). Dans la grille, les produits en stock portent un petit « 🧊4 ».
+- Au moment de l'ajout, le message propose **« Retirer de la liste »** : une touche.
+- Vous l'achetez quand même ? Touchez **« Garder »** sur la ligne : l'avertissement disparaît.
 
 **Au magasin**
 - **Une touche** sur un article = il est **dans le caddie** ✓. Le compteur en haut avance (« 2 / 6 dans le caddie »).
@@ -222,17 +241,17 @@ On peut s'arrêter en cours de route et reprendre plus tard. À la fin, un résu
 
 Même adresse, toutes les fonctions, avec une mise en page large :
 - **Stock** : un tableau avec recherche, tri par colonne et **modification directe** dans les cellules ;
-- **Courses** : ajout au clavier (Entrée), quantités modifiables, **impression** de la liste ;
+- **Courses** : ajout au clavier (Entrée) avec le menu **Rubrique** (Autres, Animaux, Boissons), quantités modifiables, « Garder », **impression** de la liste ;
 - **Historique** : filtres par date, catégorie et motif, et **export CSV** pour Excel ;
 - **Vérifier** : feuille d'inventaire imprimable ;
-- **Ctrl+Z** pour annuler, **Ctrl+Y** pour rétablir.
+- **Ctrl+Z** pour annuler, **Ctrl+Y** pour rétablir (10 minutes, comme sur le téléphone).
 
 ---
 
 ## 11. Questions fréquentes
 
 **J'ai sorti le mauvais produit !**
-Touchez « Annuler » dans le message en bas, ou le bouton ↶. Si c'était il y a longtemps : **Historique → Sorties → Remettre**.
+Touchez « Annuler » dans le message en bas, ou le bouton ↶ (pendant 10 minutes). Si c'était il y a plus longtemps : **Historique → Sorties → Remettre**.
 
 **« Le serveur ne répond pas » s'affiche.**
 Le téléphone n'arrive pas à joindre le serveur. Vérifiez le Wi-Fi de la maison, ou Tailscale si vous êtes dehors. Ce qui était en cours de saisie n'est pas perdu.
@@ -241,7 +260,7 @@ Le téléphone n'arrive pas à joindre le serveur. Vérifiez le Wi-Fi de la mais
 Ouvrez **Réglages → Sauvegardes** : le message dit ce qui ne va pas (mot de passe Nextcloud refusé, serveur injoignable, espace plein…).
 
 **La durée conseillée ne me convient pas.**
-Elle se change dans **Réglages → Conservation**, par catégorie. Pour un seul produit encore bon, sa fiche permet **« Garder 1 mois de plus »**.
+Pour un produit : **« changer »** sous « ⏱ Se garde… », à l'ajout ou dans sa fiche ; Congélo s'en souvient. La liste de vos choix (avec « Oublier ») est dans **Réglages → Conservation**, où l'on change aussi la durée d'une catégorie. Pour un seul paquet encore bon, sa fiche permet **« Garder 1 mois de plus »**.
 
 **On est plusieurs à utiliser l'appli en même temps ?**
 Aucun problème : tout le monde voit la même liste. Chaque téléphone a son propre « Annuler ».

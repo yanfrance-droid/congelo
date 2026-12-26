@@ -7,6 +7,62 @@ Rubriques : Ajouté · Modifié · Déprécié · Supprimé · Corrigé · Sécu
 
 ## [Non publié]
 
+## [0.5.0] — 2026-12-26
+
+Vérification du congélateur plus fiable (D-039), urgence et durées plus justes (D-040), courses qui retiennent vos articles (D-041), gestes quotidiens plus courts (D-042), congélateur en panne (D-043), rubriques précises (D-044), tablette et petits écrans (D-045), réglages simplifiés (D-046), Nextcloud avec ou sans double authentification (D-047). Migrations de base 007 (« Acheté surgelé »), 008 (paquet entamé) et 009 (rubriques et catégories), appliquées automatiquement au démarrage, après une sauvegarde.
+
+### Ajouté
+- Nextcloud : l'écran demande si la double authentification est activée, puis affiche les étapes qui conviennent, avec un bouton vers la bonne page de Nextcloud. Une adresse collée depuis le navigateur est raccourcie toute seule (D-047).
+- **Tablette** : l'écran tactile dans les deux sens, avec les listes sur deux colonnes et les panneaux centrés. Avant, une tablette couchée recevait le tableau du PC, trop large et trop petit pour le doigt.
+- Courses : **12 rubriques dans l'ordre du magasin** (fruits et légumes, boulangerie, viandes, poisson, crèmerie, surgelés, épicerie, petit-déj et goûter, boissons, entretien, hygiène et bébé, animaux). « Autres » disparaît.
+- Courses : un article tapé va tout seul dans sa rubrique d'après son nom. Un nom inconnu est ajouté dans « ❓ À classer », visible seulement s'il y en a, et se classe d'une touche. Toute correction de rubrique est retenue.
+- Courses : le panneau d'ajout s'ouvre sur les articles que vous achetez le plus, toutes rubriques confondues.
+- Congélateur : catégories « 🥖 Pains et pâtes » et « 🧀 Beurre et fromage ». Un produit tapé non reconnu va dans « ❓ À classer » (avant : Légumes), à ranger d'une touche.
+- Congélateur en panne ou dégivrage : Réglages → Mes congélateurs → « Vider… » déplace, sort ou jette tout son contenu d'un coup, avec un seul « Annuler » et un rappel de ce qui peut être gardé.
+- Courses : dans le panneau d'ajout, « − » à côté d'un article déjà sur la liste en enlève un (× 3 → × 2). Au dernier, l'article est retiré, avec « Annuler ».
+- Ajout : le panneau s'ouvre sur les produits que vous rangez le plus, toutes catégories confondues. 3 touches suffisent donc dans chaque catégorie (il en fallait 4 hors Légumes).
+- Ajout : la catégorie d'un produit tapé est devinée d'après son nom et affichée. On la corrige d'une touche, sans retaper.
+- Fiche : « Jeter 1 paquet », quand il y en a plusieurs.
+- Historique : « Plutôt jeté » / « Plutôt mangé » corrige une sortie, et le bilan suit.
+- Courses : les articles que vous tapez sont retenus. Ils reviennent sous « Vos articles » dans leur rubrique, et dès les premières lettres tapées (sur PC aussi, avec leur rubrique). Un article retiré de la liste ou annulé n'est pas retenu.
+- Courses : quantité modifiable sur la ligne au téléphone (« × 1 », puis − / +).
+- Retour des courses : pour chaque produit rangé, nombre de paquets, congélateur, poids et « Acheté surgelé ». Tout est facultatif.
+- « ❄️ Acheté surgelé », facultatif, à l'ajout ou dans la fiche (« changer ») : 6 mois, 1 an, 18 ou 24 mois, d'après la date du paquet. Vaut pour ce paquet seulement ; les paquets congelés maison gardent leur durée. Colonne ajoutée à la fin de l'export du stock.
+- Vérifier : « Pas dans la liste » reconnaît un produit que l'appli connaît déjà (rangé dans un autre congélateur, ou noté absent tout à l'heure) et propose « 📍 Il est ici » : il est déplacé avec sa vraie date, au lieu d'être ajouté comme neuf. S'il y en a plusieurs, on peut n'en déplacer qu'un paquet.
+- Vérifier : « Modifier » sur un produit déjà vérifié, pour corriger une touche trop rapide.
+
+### Modifié
+- **Réglages** : un sommaire de cinq parties, avec la valeur actuelle de chacune, à la place de deux longues pages. Le bouton retour du téléphone y ramène. Sur PC, il reste affiché à gauche (D-046).
+- **Réglages enregistrés tout seuls**, avec « Annuler ». Seule la connexion Nextcloud garde un bouton, « Enregistrer et tester ».
+- Sauvegardes : l'état en une phrase et « Sauvegarder maintenant » d'abord ; le reste est replié sous « Options avancées ».
+- Stock : « 📋 Vérifier » est un bouton à part, à droite des filtres, toujours visible.
+- Stock, courses et historique vides : plus de filtres ni de bouton inutiles. Tout ce qui se déplie porte la même flèche.
+- Téléphone couché : les filtres tiennent sur une ligne, on voit enfin la liste.
+- « 🧀 Divers » est remplacée. À la mise à jour, vos produits, l'historique, vos durées choisies et vos articles de courses sont **reclassés tout seuls**, sans rien perdre ; ce qui n'est pas reconnu va dans « À classer ». La durée que vous aviez réglée pour « Divers » est gardée.
+- Une ancienne sauvegarde restaurée ou importée est reclassée de la même façon.
+- Retour des courses : tout ce qui se congèle est proposé au rangement (viande, poisson, pain, beurre, et les fruits et légumes frais, sauf salades, endives, concombres, radis, pastèque et pommes de terre), même tapé à la main. Rien n'est coché d'avance.
+- On parle de « paquets » partout, plus de « portions ».
+- Bilan : un paquet pris en plusieurs fois compte pour un seul, quand il est fini. Les paquets entamés avant cette mise à jour restent comptés comme avant. Colonne « Partie d'un paquet » à la fin de l'export de l'historique.
+- Courses : un plat préparé fini n'est plus proposé d'office (il est souvent fait maison), sauf s'il a déjà été acheté. On peut toujours l'ajouter soi-même.
+- Remise à zéro : la confirmation précise que la liste de courses et les articles retenus sont vidés aussi.
+- « À manger vite » devient « Urgent à manger », dès le jour où la date est atteinte (avant : le lendemain). Après « Garder 1 mois de plus », le produit redevient urgent à la fin du mois ajouté.
+- Durées conseillées : tous les hachés se gardent 3 mois (« bœuf haché », « dinde hachée », « porc haché »…) et tous les saumons 2 mois (« pavé de saumon », « filet de saumon »…), quel que soit l'ordre des mots. **Les dates des paquets déjà rangés sont recalculées : certains peuvent devenir urgents.**
+- PC : le tableau du stock ne dépasse plus à droite quand un produit est « à manger aujourd'hui » ou gardé plus longtemps (écran de 1440 px).
+- Vérifier : −1 / +1 se touchent autant de fois qu'il faut. Le produit garde sa place et ses boutons, sans message par-dessus, jusqu'à « ✔ C'est bon » ou au produit suivant. −1 s'arrête à 1 paquet : pour le dernier, c'est « Absent ».
+- Vérifier : un produit trouvé demande « Congelé quand ? » bien en vue (facultatif), et le bouton « Ajouter » rappelle la date. Cette date ne reste plus pour les ajouts suivants.
+- Historique : plusieurs corrections du même produit pendant une vérification font une seule ligne ; +1 après un −1 de trop efface l'écart.
+
+### Corrigé
+- Réglages : une valeur modifiée n'est plus perdue sans message quand on change d'écran.
+- Réglages : partir copier le mot de passe dans Nextcloud, puis revenir, n'efface plus ce qui était déjà saisi.
+- Réglages : activer Nextcloud sans finir de le remplir ne provoque plus d'alerte de sauvegarde.
+- PC : sur un écran de portable (1 024 à 1 400 px), les tableaux ne dépassent plus ; « Sortir 1 », « Fiche » et « Annuler » restent visibles.
+- Le bouton « Tout traiter » est un peu plus haut, plus facile à toucher.
+- Courses : après « Annuler », le panneau d'ajout montre la bonne quantité.
+- Un panneau ne se ferme plus tout seul : 8 secondes après un ajout, la fermeture automatique pouvait fermer la fiche d'un autre produit, ou le panneau d'ajout pendant la frappe.
+- Corriger un produit (fiche ou tableau) n'écrase plus la quantité changée entre-temps sur un autre téléphone : seuls les champs modifiés sont envoyés, et une quantité dépassée est refusée avec un message.
+- iPhone : la première touche sur « Utiliser : <date> » pouvait être ignorée.
+
 ## [0.4.0] — 2026-12-18
 
 Courses mieux rangées et attentives au congélateur, durée de conservation au choix, « Annuler » plus sûr. Migration de base 006 (rubriques des courses, « Garder », heure d'annulation), appliquée automatiquement au démarrage, après une sauvegarde.

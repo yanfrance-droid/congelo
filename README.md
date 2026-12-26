@@ -8,11 +8,11 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-0.4.0-0b5cab">
+  <img alt="version" src="https://img.shields.io/badge/version-0.5.0-0b5cab">
   <img alt="Node.js 24" src="https://img.shields.io/badge/Node.js-24-3c873a">
   <img alt="SQLite" src="https://img.shields.io/badge/base-SQLite-044a64">
   <img alt="Docker" src="https://img.shields.io/badge/Docker-Compose-1d63ed">
-  <img alt="tests" src="https://img.shields.io/badge/tests-47%20%2B%2053%20e2e-1e7d34">
+  <img alt="tests" src="https://img.shields.io/badge/tests-70%20%2B%2090%20e2e-1e7d34">
 </p>
 
 <p align="center">
@@ -31,9 +31,9 @@ Personne n'a envie de remplir un formulaire devant le congélateur ouvert. Cong�
 
 | | |
 |---|---|
-| ➕ **Ajouter en 3 touches** | « + », le produit, « Ajouter ». Date du jour par défaut. Le poids et le nombre de portions sont facultatifs. |
+| ➕ **Ajouter en 3 touches** | « + », le produit, « Ajouter ». Date du jour par défaut. Le poids et le nombre de paquets sont facultatifs. |
 | 👆 **Sortir d'un geste** | Un balayage ou « Sortir 1 ». Pas de « Êtes-vous sûr ? » : « Annuler » suffit. |
-| 🔴 **Voir quoi manger en premier** | Le stock est rangé en *À manger vite / Bientôt / Tranquille*. La date limite est calculée toute seule, d'après des sources fiables (FoodSafety.gov, UFC-Que Choisir). |
+| 🔴 **Voir quoi manger en premier** | Le stock est rangé en *Urgent à manger / Bientôt / Tranquille*. La date limite est calculée toute seule, d'après des sources fiables (FoodSafety.gov, UFC-Que Choisir). |
 | 🛒 **Faire les courses** | La liste est partagée et se met à jour sur tous les téléphones. Une touche met un article dans le caddie, et les surgelés achetés se rangent au congélateur en une touche. |
 | 📊 **Comprendre sa consommation** | Ce qui est mangé, ce qui est jeté, le gaspillage mois par mois. |
 | ↶ **Droit à l'erreur** | Annuler / rétablir, et tout ce qui sort est archivé : on peut toujours le remettre. |
@@ -58,6 +58,12 @@ Pas de compte, pas de photo, pas de date à saisir. Une seule base sur le serveu
   </tr>
 </table>
 
+### Sur une tablette
+
+Les mêmes gestes que sur le téléphone, avec la liste sur deux colonnes.
+
+<p align="center"><img src="docs/captures/tablette-01-stock.png" width="70%" alt="Stock sur tablette"></p>
+
 ### Sur le PC
 
 Toutes les fonctions, à la souris et au clavier : un tableau modifiable directement dans les cellules, des filtres, l'export CSV, l'impression et les raccourcis Ctrl+Z / Ctrl+Y.
@@ -76,8 +82,8 @@ Toutes les fonctions, à la souris et au clavier : un tableau modifiable directe
 <details open>
 <summary><b>Au quotidien</b></summary>
 
-- **Ajout** : « + », la catégorie, le produit (simple choix), puis « Ajouter Poulet (1 portion) · Cuisine ». Le produit reste choisi pour ajouter un autre paquet.
-- **Durée de conservation** par produit, affichée dès qu'on le choisit (« Se garde 9 mois »), avec sa source.
+- **Ajout** : « + », un produit habituel de n'importe quelle catégorie (simple choix), puis « Ajouter Poulet (1 paquet) · Cuisine ». Le produit reste choisi pour ajouter un autre paquet.
+- **Durée de conservation** par produit, affichée dès qu'on le choisit (« Se garde 9 mois »), avec sa source. « ❄️ Acheté surgelé » pour suivre la date du paquet.
 - **Sortie** par balayage ou « Sortir 1 ». La fiche du produit permet aussi : tout sortir, sortir une partie du paquet (200 g d'un sachet de 500 g), garder 1 mois de plus, tout jeter, déplacer, corriger.
 - **Plusieurs congélateurs** (Cuisine, Garage, Cellier…). Chaque produit sait où il est rangé. Avec un seul congélateur, l'appli n'en parle pas.
 - **Poids facultatif** d'un paquet (500 g, 1 kg…).
@@ -87,26 +93,42 @@ Toutes les fonctions, à la souris et au clavier : un tableau modifiable directe
 <details>
 <summary><b>Liste de courses</b></summary>
 
-- Ajout en une touche depuis les produits du congélateur, ou « Autres » (lait, pain, œufs…).
+- **12 rubriques dans l'ordre du magasin** (fruits et légumes, boulangerie, crèmerie, épicerie, hygiène…). Un article tapé va tout seul dans la bonne ; un inconnu se classe d'une touche, une seule fois.
+- Ajout en une touche depuis vos articles habituels.
+- **Retient vos articles** : ce que vous tapez est reproposé la fois suivante, dans sa rubrique et dès les premières lettres.
 - Suggestions d'après ce que le foyer consomme, et proposition « 🛒 Courses » quand on sort le dernier paquet d'un produit.
 - Au magasin : une touche met l'article dans le caddie, un balayage le retire.
 - **Synchronisée** entre les téléphones toutes les 5 s, sans jamais gêner une saisie en cours.
 - **Sans réseau au fond du magasin ?** Les coches sont gardées sur le téléphone et envoyées dès le retour du réseau.
-- « Terminer les courses » : on touche les surgelés qu'on range, ils entrent au congélateur avec la date du jour.
+- « Terminer les courses » : on touche les surgelés qu'on range, ils entrent au congélateur avec la date du jour. Nombre de paquets, congélateur, poids et « Acheté surgelé » au choix pour chacun.
 </details>
 
 <details>
 <summary><b>Vérifier le congélateur</b></summary>
 
-Un inventaire complet guidé, catégorie par catégorie : « Il y est », −1 / +1, « Absent », « Pas dans la liste ». On peut s'arrêter et reprendre plus tard, et un résumé des écarts s'affiche à la fin. Un rappel apparaît tous les 3 mois. Sur PC, une feuille imprimable est disponible.
+Un inventaire complet guidé, catégorie par catégorie : « Il y est », −1 / +1, « Absent », « Pas dans la liste ». Un produit retrouvé dans un autre congélateur se déplace d'une touche (« Il est ici »), avec sa vraie date. On peut s'arrêter et reprendre plus tard, et un résumé des écarts s'affiche à la fin. Un rappel apparaît tous les 3 mois. Sur PC, une feuille imprimable est disponible.
+</details>
+
+<details>
+<summary><b>Congélateur en panne</b></summary>
+
+Réglages → Mes congélateurs → « Vider… » : tout son contenu est déjà coché, on le déplace vers un autre congélateur, on le sort ou on le jette d'un coup. Annulable, dates gardées, avec un rappel de ce qui peut être gardé.
 </details>
 
 <details>
 <summary><b>Historique et bilan</b></summary>
 
 - Historique permanent des sorties : « Remettre » au congélateur avec la date d'origine, ou « Supprimer » une erreur de saisie.
-- **Bilan** : portions mangées et jetées ce mois-ci, part du gaspillage, graphique mois par mois, produits les plus mangés et les plus jetés (avec un conseil), temps moyen au congélateur, résumé des courses.
+- **Bilan** : paquets mangés et jetés ce mois-ci, part du gaspillage, graphique mois par mois, produits les plus mangés et les plus jetés (avec un conseil), temps moyen au congélateur, résumé des courses.
 - Couleurs lisibles par les daltoniens, et chiffres toujours écrits.
+</details>
+
+<details>
+<summary><b>Réglages</b></summary>
+
+- Un sommaire de cinq parties : Mes congélateurs, Durées de conservation, Rappels, Sauvegardes, Apparence. Chaque ligne montre la valeur actuelle.
+- **Rien à enregistrer** : chaque réglage est gardé dès qu'on le change, avec « Annuler ».
+- **Nextcloud** guidé pas à pas, avec ou sans double authentification.
 </details>
 
 <details>
@@ -171,7 +193,7 @@ Tout se règle dans l'appli : **Réglages → Sauvegardes**.
 | **Cet appareil** | téléchargement manuel (`.db.gz`) | à la demande |
 | **Avant mise à jour** | `backups/avant-maj_…` | à chaque `update.sh`, 10 gardées |
 
-- Pour Nextcloud, il faut un **mot de passe d'application** (Nextcloud → Paramètres personnels → Sécurité), obligatoire si la double authentification est activée. L'aide pas à pas est dans l'appli.
+- Nextcloud marche **avec ou sans double authentification** : l'appli pose la question, puis affiche les étapes. Avec, il faut un **mot de passe d'application** ; sans, le mot de passe habituel suffit.
 - Un voyant rouge et un bandeau sur l'écran principal signalent tout échec, ou une sauvegarde trop ancienne.
 - Avant chaque restauration, l'état actuel est d'abord sauvegardé. Si cette sauvegarde échoue, rien n'est remplacé.
 
@@ -192,9 +214,9 @@ Sans HTTPS, les navigateurs n'autorisent ni mode hors connexion ni notifications
 ```bash
 npm install
 npm run dev          # http://localhost:3002, base dans ./data (réglages dans .env.dev)
-npm test             # 47 tests : logique, API, annuler / rétablir, courses, bilan, sauvegardes
+npm test             # 70 tests : logique, API, annuler / rétablir, courses, bilan, sauvegardes
 npm run e2e:install  # une fois : navigateurs de Playwright (Chromium, WebKit)
-npm run e2e          # 48 parcours : Android 360×800, iPhone 390×844, PC 1440×900
+npm run e2e          # 90 parcours : Android, iPhone, PC et petit PC, plus tablettes et téléphone couché
 ```
 
 <details>
@@ -215,4 +237,4 @@ npm run e2e          # 48 parcours : Android 360×800, iPhone 390×844, PC 1440�
 | [AGENTS.md](AGENTS.md) | Développeurs, agents IA | Règles d'or du projet, conventions |
 | [docs/CONNAISSANCES.md](docs/CONNAISSANCES.md) | Développeurs | Règles métier, durées, alertes, modèle de données |
 | [docs/API.md](docs/API.md) | Développeurs | Contrat de l'API REST |
-| [docs/DECISIONS.md](docs/DECISIONS.md) | Développeurs | Journal des décisions (D-001 à D-034) |
+| [docs/DECISIONS.md](docs/DECISIONS.md) | Développeurs | Journal des décisions (D-001 à D-047) |

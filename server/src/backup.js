@@ -30,7 +30,7 @@ function journal(declenchement, destination, fichier, taille, resultat, message 
 function ncConfig() {
   const r = getReglages();
   if (!r.nextcloud_url || !r.nextcloud_utilisateur || !r.nextcloud_mdp_chiffre) {
-    throw new Error('Nextcloud incomplet : adresse, utilisateur et mot de passe d\'application requis.');
+    throw new Error('Nextcloud incomplet : adresse, utilisateur et mot de passe requis.');
   }
   return {
     base: `${r.nextcloud_url}/remote.php/dav/files/${encodeURIComponent(r.nextcloud_utilisateur)}`,

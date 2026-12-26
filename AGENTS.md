@@ -14,8 +14,9 @@ La cible réelle : un foyer où personne ne prendra le temps de remplir un formu
 ## 2. Règles d'or (non négociables)
 
 1. **Pouce d'abord** : tout élément interactif est dans la moitié basse de l'écran. Cibles ≥ 48 px.
-2. **3 touches pour ajouter** un produit habituel : « + », le produit (simple choix, rien n'est encore ajouté), puis « Ajouter … » qui valide (D-022). Portions et date sont facultatives. Ne jamais ajouter d'autre étape obligatoire.
+2. **3 touches pour ajouter** un produit habituel : « + », le produit (simple choix, rien n'est encore ajouté), puis « Ajouter … » qui valide (D-022). Le panneau s'ouvre sur les habituels de toutes les catégories (D-042). Paquets et date sont facultatifs. Ne jamais ajouter d'autre étape obligatoire.
 3. **1 geste pour sortir** (balayage). Pas de boîte de confirmation : on propose « Annuler » à la place.
+   Un produit rangé = un ou plusieurs **paquets** : c'est le seul mot de l'interface (jamais « portion », D-042).
 4. **Date du jour par défaut** pour la congélation. Le mode inventaire permet une autre date (voir docs/CONNAISSANCES.md §4).
    La vérification du congélateur (inventaire complet, §4 bis) se fait en une touche par produit, catégorie par catégorie. Dans l'interface, on dit « Vérifier », jamais « inventaire ».
    Le poids d'un paquet est facultatif (D-023) : jamais obligatoire dans l'ajout.
@@ -30,23 +31,26 @@ La cible réelle : un foyer où personne ne prendra le temps de remplir un formu
 
 ## 2 bis. Deux mises en page, mêmes fonctions
 
-| | Smartphone (Android, iPhone) — prioritaire | PC bureau |
+| | Écran tactile : smartphone (prioritaire) et tablette | PC bureau |
 |---|---|---|
-| Détection | Écran < 1024 px (pas de mise en page tablette à part) | Écran ≥ 1024 px |
+| Détection (D-045) | Tout le reste, quelle que soit la largeur. À partir de 700 px (tablette, téléphone couché) : listes sur 2 colonnes, panneaux centrés | Écran ≥ 1024 px **et** souris (`pointer: fine`). Moins de 1440 px : marges resserrées ; moins de 1300 px : catégorie en icône, « Congelé le » dans la fiche |
 | Ajout, sortie, modification, inventaire, réglages | Oui, au pouce | Oui, souris et clavier |
-| Alertes | Résumé en haut + sections « À manger vite / Bientôt / Tranquille » (D-020) | Tuiles en grand, en haut |
+| Alertes | Résumé en haut + sections « Urgent à manger / Bientôt / Tranquille » (D-020, D-040) | Tuiles en grand, en haut |
 | Stock | Une colonne, triée par urgence | Tableau : recherche, tri par colonne, regroupement par catégorie, modification directe dans les cellules |
 | Historique des sorties | Onglet « Historique » (« Sorties » / « Bilan ») | Tableau complet avec filtres par date et catégorie ; « Bilan » en grille |
 | Annuler / Rétablir | Boutons ↶ ↷ dans la barre du bas | Boutons ↶ ↷ + Ctrl+Z / Ctrl+Y |
-| Liste de courses | Onglet « Courses » : une touche = dans le caddie, balayage = retirer, « Terminer » range au congélateur | Liste à cocher, quantités modifiables, ajout au clavier, impression |
-| Vérifier | Bouton « 📋 Vérifier » dans la zone pouce de l'écran Stock | Barre latérale |
+| Liste de courses | Onglet « Courses » : une touche = dans le caddie, balayage = retirer, « × 1 » = quantité, « Terminer » range au congélateur | Liste à cocher, quantités modifiables, ajout au clavier, impression |
+| Vérifier | Bouton « 📋 Vérifier » dans la zone pouce de l'écran Stock, à part des filtres | Barre latérale |
+| Réglages (D-046) | Sommaire au pouce, une partie à la fois ; chaque réglage s'enregistre tout seul, avec « Annuler » | Sommaire à gauche, partie à droite |
 | Impression, export CSV | Non | Oui |
 | Synchronisation | Immédiate ; toutes les 5 s sur l'écran Courses | Immédiate (rafraîchissement auto toutes les 30 s ; 5 s sur l'écran Courses) |
 
 - Une seule base de code et une seule URL (`http://192.168.0.59:3002`) ; l'interface s'adapte à l'appareil.
 - Toute fonctionnalité est d'abord conçue et validée sur smartphone, puis déclinée sur PC.
 - Tester la vue mobile sur 360×800 (Android) et 390×844 (iPhone), Safari iOS et Chrome Android : `npm run e2e` (projets `android` et `iphone`, WebKit pour Safari).
-- Tester la vue bureau sur 1440×900, Chrome et Edge : `npm run e2e` (projet `pc`).
+- Tester la vue bureau sur 1440×900 et 1366×768, Chrome et Edge : `npm run e2e` (projets `pc` et `petit-pc`).
+- Tablette et téléphone couché : `e2e/formats.spec.js` (projets `ipad-debout`, `ipad-couche`, `tablette-android`, `telephone-couche`). Ne jamais choisir la mise en page sur la largeur seule : même condition dans `app.js` (`PC`) et `styles.css`.
+- Téléphone couché : les commandes tiennent sur une ligne au-dessus de la barre du bas (deux pour « Vérifier » ou avec un bandeau).
 - **Zone pouce (smartphone)** : toutes les commandes d'un écran sont dans la zone fixe au-dessus de la barre du bas ; le haut de l'écran ne sert qu'à lire. Le test e2e « pouce d'abord » le vérifie.
 - Côté iPhone : installation via Safari → Partager → « Sur l'écran d'accueil » ; respecter les zones sûres (`env(safe-area-inset-bottom)`) pour que le « + » ne soit pas sous la barre d'accueil.
 
@@ -62,7 +66,7 @@ Si une demande contredit une de ces règles, signale-le avant de coder.
 | Déploiement | Docker Compose dans `/opt/congelo` (hors Dockge, D-015), scripts `install.sh` / `update.sh`, port hôte **3002** |
 | Planification | `croner` (tâches à heure fixe, fuseau Europe/Paris) |
 | Nextcloud | WebDAV avec `fetch` natif (PROPFIND, MKCOL, PUT, DELETE), sans bibliothèque |
-| Tests | `node:test` intégré (`npm test` : logique, API, sauvegardes) + Playwright (`npm run e2e` : parcours Android, iPhone, PC) |
+| Tests | `node:test` intégré (`npm test` : logique, API, sauvegardes) + Playwright (`npm run e2e` : parcours Android, iPhone, PC, petit PC, tablettes, téléphone couché) |
 
 ## 4. Arborescence attendue
 
@@ -83,16 +87,17 @@ congelo/
 │   ├── API.md             # contrat de l'API REST
 │   └── DECISIONS.md       # journal des décisions (ADR)
 ├── .env.dev               # réglages de développement local (aucun vrai secret)
-├── playwright.config.js   # formats testés : Android, iPhone, PC
+├── playwright.config.js   # formats testés : Android, iPhone, PC, petit PC, tablettes, téléphone couché
 ├── e2e/                   # tests de bout en bout (parcours dans le navigateur)
 ├── server/                # API Fastify + SQLite
-│   ├── migrations/        # 001_init.sql, 002_poids.sql, 003_desserts_divers.sql, 004_congelateurs.sql, 005_courses.sql, 006_rayons_garder_annule.sql… : appliquées au démarrage
-│   ├── src/               # index.js (entrée), app.js (routes), service.js (métier), backup.js, db.js, crypto.js
+│   ├── migrations/        # 001_init.sql, 002_poids.sql, 003_desserts_divers.sql, 004_congelateurs.sql, 005_courses.sql, 006_rayons_garder_annule.sql, 007_achete_surgele.sql, 008_partie_paquet.sql, 009_rubriques.sql… : appliquées au démarrage
+│   ├── src/               # index.js (entrée), app.js (routes), service.js (métier), backup.js, db.js, classement.js (reclassement de la migration 009), crypto.js
 │   └── test/
 └── web/                   # interface web (mobile + PC)
     ├── index.html
     ├── app.js
     ├── logic.js           # règles métier pures, partagées avec le serveur
+    ├── rayons.js          # rubriques des courses et classement d'après le nom, partagés avec le serveur
     ├── styles.css
     ├── theme.js           # thème Auto / Clair / Sombre, appliqué avant l'affichage
     └── manifest.webmanifest   # icône et nom pour l'écran d'accueil
@@ -122,6 +127,7 @@ Le point d'entrée est `server/src/index.js` ; la base est au chemin `DB_PATH` (
 - **Calculs métier** (date limite, statut d'alerte) : une seule fonction pure, côté serveur ET partagée avec le front, testée unitairement. Jamais dupliquée.
 - **Commits** : Conventional Commits (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `chore:`).
 - **Versions** : SemVer. Toute modification visible par l'utilisateur ajoute une ligne dans `CHANGELOG.md` sous `[Non publié]`.
+- **Publier une version** : tests verts, puis le numéro dans `package.json`, `package-lock.json`, le badge du README et l'exemple de `docs/API.md` ; `[Non publié]` du CHANGELOG devient `[X.Y.Z] — date` ; commit `chore: version X.Y.Z`, étiquette `vX.Y.Z`, push sur `main` (c'est ce que `update.sh` récupère).
 - **Décision structurante** (techno, modèle de données, règle métier) : une entrée dans `docs/DECISIONS.md`.
 - **Règle métier modifiée** : mettre à jour `docs/CONNAISSANCES.md` dans le même commit.
 
@@ -151,6 +157,8 @@ Une fonctionnalité est terminée quand :
 - Ajouter un champ obligatoire dans le parcours d'ajout.
 - Ajouter une fenêtre de confirmation (utiliser « Annuler »). Seules exceptions : la restauration d'une sauvegarde (D-019) et la remise à zéro (D-022), qui remplacent ou vident toute la base.
 - Mettre un bouton d'action en haut de l'écran.
+- Ajouter un bouton « Enregistrer » dans les réglages : chaque réglage s'enregistre dès qu'on le change, avec « Annuler » (D-046). Seule exception : la connexion Nextcloud (« Enregistrer et tester »).
+- Supposer que tout le monde a (ou n'a pas) la double authentification Nextcloud : l'écran pose la question et guide dans les deux cas (D-047).
 - Supprimer une ligne de `archives` : une sortie est archivée pour toujours (base du Bilan). Une erreur corrigée passe en `statut = 'restauré'` (« Remettre ») ou `'supprimé'` (« Supprimer »). Seule exception : la remise à zéro, après une sauvegarde réussie (D-022).
 - Modifier la base sans passer par l'API (sinon l'action échappe à l'historique et à l'annulation).
 - Exposer l'appli sur Internet sans authentification (voir README, section sécurité).

@@ -6,6 +6,109 @@ Statuts : Proposée · Acceptée · Remplacée.
 
 ---
 
+## D-047 — Nextcloud : avec ou sans double authentification, au choix
+- **Date** : 2026-12-26 · **Statut** : Acceptée · **Précise** : D-030, D-046
+- **Contexte** : la connexion marchait déjà dans les deux cas, mais l'écran ne parlait que du mot de passe d'application, et l'explication était repliée dans une longue aide.
+- **Décision** :
+  - Le formulaire pose la question : **« Double authentification ? » Oui / Non**. « Oui » par défaut : un mot de passe d'application marche dans tous les cas. Seuls les étapes affichées et le nom du champ changent ; le serveur reçoit un mot de passe dans les deux cas. Choix propre à l'appareil, rien en base.
+  - « Oui » : trois étapes visibles, et un bouton qui ouvre la page Sécurité de ce Nextcloud. « Non » : le mot de passe habituel suffit.
+  - Une adresse collée depuis le navigateur (« …/apps/files », « …/login ») est raccourcie, sans toucher à un sous-dossier (« /nextcloud »).
+- **Alternatives écartées** : demander le code à 6 chiffres (il change sans arrêt, une sauvegarde de nuit échouerait) ; la connexion automatique de Nextcloud (« Login Flow ») : plus simple encore, mais bien plus de code pour un réglage fait une seule fois ; détecter la double authentification (Nextcloud répond « 401 » dans les deux cas).
+
+## D-046 — Réglages : un sommaire, et tout s'enregistre tout seul
+- **Date** : 2026-12-26 · **Statut** : Acceptée · **Précise** : D-031 (onglets des réglages), D-042
+- **Contexte** : un réglage modifié puis quitté sans toucher « Enregistrer » était perdu, sans aucun message. Les deux onglets faisaient plus de deux écrans chacun, et les sauvegardes montraient d'un coup les voyants, l'aide Nextcloud, le journal et la remise à zéro. « Vérifier », une action, se cachait au milieu des filtres.
+- **Décision** :
+  - **Sommaire** de cinq parties, au pouce : Mes congélateurs, Durées de conservation, Rappels, Sauvegardes, Apparence. Chaque ligne donne déjà la valeur actuelle. « ‹ Tous les réglages » ou le bouton retour du téléphone y ramène. Sur PC, il reste affiché à gauche.
+  - **Chaque réglage s'enregistre dès qu'on le change**, avec « Annuler ». Seul le champ modifié est envoyé : deux téléphones ne s'écrasent pas. Valeur vide ou impossible : refusée avec les bornes, l'ancienne revient.
+  - **Exception : la connexion Nextcloud** garde un bouton, « Enregistrer et tester » : adresse, utilisateur et mot de passe n'ont de sens qu'ensemble. Activer l'interrupteur ouvre le formulaire sans rien enregistrer, pour ne pas déclencher une fausse alerte la nuit suivante. La saisie en cours survit à un aller-retour dans Nextcloud ; la quitter affiche un message.
+  - **Sauvegardes en deux niveaux** : l'état en une phrase et « Sauvegarder maintenant » ; tout le reste replié sous « Options avancées ». Un problème s'affiche toujours au premier niveau.
+  - **« Vérifier » est un bouton à part**, à droite des filtres, toujours visible.
+  - **Rien à filtrer, pas de filtres** : stock, courses et historique vides. « Vérifier » reste, pour un premier inventaire.
+  - Tout ce qui se déplie porte la même flèche.
+- **Alternatives écartées** : garder « Enregistrer » et avertir en quittant (une fenêtre de plus) ; un mode « expert » à activer (une fonction cachée est une fonction perdue).
+- **Limite** : dans un champ chiffré, l'enregistrement se fait en quittant le champ, pas à chaque chiffre tapé.
+
+## D-045 — Tablette, petit PC et téléphone couché
+- **Date** : 2026-12-26 · **Statut** : Acceptée · **Précise** : les deux mises en page (AGENTS.md §2 bis)
+- **Contexte** : la mise en page était choisie sur la largeur seule. Une tablette couchée recevait donc le tableau du PC : boutons trop petits pour le doigt, « Sortir 1 » hors de l'écran (221 px de trop sur un iPad). Le même tableau dépassait sur un portable de 1 366 px. Téléphone couché, les filtres cachaient presque toute la liste.
+- **Décision** :
+  - **PC = au moins 1024 px ET une souris** (`pointer: fine`). Tout le reste a l'écran tactile, au pouce.
+  - **À partir de 700 px sur l'écran tactile** : listes sur deux colonnes, panneaux centrés (720 px au plus). Aux courses, la colonne de gauche puis celle de droite, dans l'ordre du magasin.
+  - **PC étroit** : menu et marges resserrés sous 1440 px ; sous 1300 px, la catégorie devient une icône et « Congelé le » se lit et se corrige dans la fiche. La colonne des actions reste collée à droite.
+  - **Téléphone couché** : filtres sur une seule ligne, barre du bas plus basse.
+- **Alternatives écartées** : une troisième mise en page propre à la tablette (à maintenir et à tester en plus) ; agrandir les boutons du tableau (encore plus large) ; bloquer la rotation (impossible sans installer l'appli).
+- **Limite** : l'export CSV, l'impression et la recherche restent réservés au PC.
+
+## D-044 — Des rubriques précises, plus de fourre-tout
+- **Date** : 2026-12-26 · **Statut** : Acceptée · **Remplace** : D-035 (rubriques) et la catégorie « Divers » de D-024 · **Précise** : D-041, D-042
+- **Contexte** : tout ce qui n'était ni boisson ni pour animaux finissait dans « 🛒 Autres » (lait, lessive, couches…), et « 🧀 Divers » mêlait pain, beurre et herbes. Un article n'avait qu'une étiquette pour deux questions différentes : où l'acheter, où le ranger.
+- **Décision** :
+  - **Courses : 12 rubriques** dans l'ordre du magasin, sans « Autres ». `courses.rayon` (où il s'achète) est toujours renseigné ; `courses.categorie_id` (où il se range) seulement s'il se congèle. Les deux sont indépendants.
+  - **Congélateur** : « Divers » est remplacé par 🥖 Pains et pâtes et 🧀 Beurre et fromage ; herbes en Légumes, glaçons en Desserts.
+  - **Classement automatique** d'après le nom (`web/rayons.js`, partagé serveur / interface). Une correction du foyer l'emporte ensuite sur le dictionnaire.
+  - **Retour des courses** : comme rien n'est coché d'avance, on propose largement, fruits et légumes frais compris, sauf une courte liste de ceux qui supportent mal la congélation.
+  - **« ❓ À classer »** pour ce qui n'est pas reconnu : jamais proposée au choix, visible seulement si elle contient quelque chose, jamais bloquante. Elle ne peut pas redevenir un fourre-tout, puisqu'on ne peut pas y ranger exprès.
+  - **Existant** : reclassé par la migration 009 et `server/src/classement.js`, dans la même transaction, y compris à la restauration d'une ancienne sauvegarde. Le numéro 6 est gardé (renommé) : aucune ligne n'est supprimée.
+  - La liste des rubriques n'est plus figée dans la base (plus de `CHECK` sur `rayon`) : l'API la vérifie. Ajouter une rubrique ne demandera pas de migration.
+- **Alternatives écartées** : des rubriques créées par l'utilisateur (réglages à remplir, contraire à la règle « personne ne prendra le temps ») ; demander la rubrique à chaque ajout (une touche de plus) ; ranger les inconnus dans Épicerie (erreur silencieuse) ; un service en ligne de reconnaissance (l'appli n'envoie rien sur Internet).
+- **Limite** : le dictionnaire ne connaît pas toutes les marques ; elles se classent une fois à la main.
+
+## D-043 — Vider un congélateur d'un coup (panne, dégivrage)
+- **Date** : 2026-12-26 · **Statut** : Acceptée · **Précise** : D-026
+- **Contexte** : un congélateur s'arrête avec 30 produits dedans. Il fallait ouvrir 30 fiches pour les déplacer ou les jeter, et l'appli continuait d'afficher « Tranquille ».
+- **Décision** :
+  - Réglages → Mes congélateurs → **« Vider… »** (à la place de « Retirer » tant qu'il reste des produits). Un panneau liste tout le contenu, **déjà choisi** ; on décoche ce qui a un autre sort.
+  - Trois actions au pouce : **Déplacer vers** un autre congélateur, **Sortir**, **Jeter**. Pas de confirmation : un seul « Annuler » par action. Après chaque action, ce qui reste est choisi à nouveau.
+  - Un déplacement garde date, poids, quantité et origine du paquet.
+  - Le serveur ne traite que les produits **encore dans ce congélateur** (`de`) : à deux téléphones, on ne jette pas ce que l'autre vient de déplacer.
+  - Si le congélateur vidé était celui proposé à l'ajout sur ce téléphone, la destination le remplace.
+  - Aide repliée « que garder, que jeter ? », d'après FoodSafety.gov (déjà source des durées). Aucune source officielle française trouvée.
+  - Ce qui est jeté à cause d'une panne compte dans le gaspillage du Bilan, comme le reste : c'est bien de la nourriture perdue.
+- **Alternatives écartées** : un état « en panne » par congélateur (à poser puis à enlever, pour un cas rare) ; un bouton sur l'écran Stock (encombre l'usage de tous les jours) ; un calcul automatique de ce qui est perdu (l'appli ne connaît pas la température).
+
+## D-042 — Gestes quotidiens : 3 touches partout, jeter 1 paquet, un seul mot « paquet »
+- **Date** : 2026-12-26 · **Statut** : Acceptée · **Précise** : D-022, D-034, D-041
+- **Contexte** : le panneau d'ajout s'ouvrait sur Légumes ; pour les 5 autres catégories il fallait 4 touches. Un produit tapé sans choisir de catégorie allait en Légumes sans le dire. Sur 4 paquets, on ne pouvait en jeter qu'en bloc. « Portion » et « paquet » désignaient la même chose. Un paquet pris en 3 fois comptait 3 dans le Bilan. Dans « Ajouter aux courses », une touche de trop ne se corrigeait pas.
+- **Décision** :
+  - **Ajout** : première vue = les 12 produits les plus rangés, toutes catégories confondues (`habituels_tous`), complétés par une proposition de chaque catégorie à tour de rôle. Les catégories restent au-dessus pour le reste. Si le stock est filtré sur une catégorie, le panneau s'ouvre dessus.
+  - **Produit tapé** : catégorie devinée d'après le nom (`categorieProbable`), toujours écrite, corrigée d'une touche sans retaper.
+  - **Jeter 1 paquet** dans la fiche. **« Plutôt jeté » / « Plutôt mangé »** dans l'historique : seul le motif change.
+  - **« Paquet »** partout dans l'interface. Les noms techniques de l'API (`portions`) ne changent pas.
+  - **Paquet entamé** : `archives.partie` (migration 008) marque une partie de paquet. Elle reste dans l'historique, mais le paquet compte **une fois** dans le Bilan et les suggestions, à sa dernière sortie et avec son motif.
+  - **Courses** : dans le panneau d'ajout, « − » à côté d'un article déjà sur la liste en enlève un ; au dernier, il est retiré.
+- **Alternatives écartées** : retenir la dernière catégorie (4 touches dès qu'on en change) ; compter des fractions de paquet (« 0,4 paquet mangé » ne parle à personne) ; demander « mangé ou jeté ? » à chaque sortie (une touche de plus).
+
+## D-041 — Courses : articles retenus, plats maison, rangement article par article
+- **Date** : 2026-12-26 · **Statut** : Acceptée · **Précise** : D-032, D-033, D-035
+- **Contexte** : la liste de courses est un pense-bête complet, mais un article tapé (« Compote ») devait être retapé chaque semaine. Un plat fait maison fini était proposé à l'achat. Au retour, une barquette partagée en 4 sachets entrait comme 1 paquet, et tout allait dans le même congélateur. La quantité ne se changeait que sur PC.
+- **Décision** :
+  - **Mémoire** calculée depuis `courses` (rien n'y est effacé), sans table nouvelle : tout article dont une ligne n'est pas `retire`, regroupé par nom normalisé, avec sa dernière rubrique. Retirer ou annuler une faute de frappe suffit donc à ne pas la retenir. Jusqu'à 12 « Vos articles » par rubrique, les plus fréquents sur un an d'abord ; les autres se retrouvent en tapant.
+  - **Plats préparés** (catégorie 2) : jamais proposés d'office (dernier paquet, « Tout sorti », suggestions), sauf déjà achetés par la liste ou notés « Acheté surgelé ». Rien à saisir en plus.
+  - **Retour des courses** : `ranger` accepte `{ id, quantite, congelateur_id, poids_g, surgele_mois }` par article. Les réglages n'apparaissent que sous un article choisi ; sans y toucher, le résultat est le même qu'avant (règle 2).
+  - **Quantité** : −1 / +1 envoyés comme un écart (`ajout`), pour que deux téléphones ne s'écrasent pas. Pas de message : le nombre change sous le doigt.
+- **Alternatives écartées** : demander « fait maison ou acheté ? » à l'ajout (une question de plus) ; une table d'articles favoris à gérer ; un écran par produit au retour (trop de touches).
+
+## D-040 — « Urgent à manger », aliment reconnu dans tout le nom, « Acheté surgelé »
+- **Date** : 2026-12-26 · **Statut** : Acceptée · **Précise** : D-020, D-029 · **Modifie** : D-038 (durée par paquet)
+- **Contexte** : le foyer veut qu'un produit arrivé à sa date soit simplement signalé comme urgent. « Steak haché » se gardait 3 mois mais « bœuf haché » 6 et « dinde hachée » 9 ; « saumon » 2 mois mais « pavé de saumon » 4. Le foyer range à la fois du fait maison et des surgelés du commerce, dont la date est sur le paquet.
+- **Décision** :
+  - Statut `depasse` dès `joursRestants <= 0`, affiché « Urgent à manger ». Pas de limite au nombre de « Garder 1 mois de plus » : le produit redevient urgent à chaque échéance.
+  - Le début du nom décide toujours. Pour les viandes et les poissons, un aliment de la table nommé plus loin compte aussi, **seulement s'il raccourcit** la durée : dans le doute, l'appli prévient plus tôt. Aucune durée nouvelle : 3 mois pour la viande hachée de toute espèce (3 à 4 mois selon l'USDA, 2 à 3 selon Que Choisir), 2 mois pour le poisson gras.
+  - « Acheté surgelé » : durée propre au paquet (`surgele_mois`, 1 à 24, migration 007, aussi dans `archives` pour « Remettre »). Quatre choix : 6, 12, 18, 24 mois. On choisit une **durée** ; la date limite, calculée, s'affiche pour la comparer au paquet (règle 6 respectée). Rien n'est coché d'avance, l'ajout reste en 3 touches (règle 2).
+- **Alternatives écartées** : saisir la date du paquet (interdit par la règle 6) ; retenir « acheté surgelé » pour le produit (le même produit peut être maison la fois suivante) ; allonger une durée d'après un mot du milieu (« filet de poulet » à 9 mois) ; reconnaître partout dans les autres catégories (« pâte à pizza » n'est pas une pizza).
+
+## D-039 — Vérification : corrections répétées, produit retrouvé, quantité protégée
+- **Date** : 2026-12-26 · **Statut** : Acceptée · **Précise** : D-014, D-026
+- **Contexte** : la vérification sert à remettre l'appli d'accord avec le congélateur, mais elle bloquait après une seule correction de ±1, et un produit retrouvé ailleurs était ajouté comme neuf, à la date du jour (il paraissait frais). « Corriger » renvoyait tous les champs et pouvait remettre une portion sortie sur un autre téléphone.
+- **Décision** :
+  - −1 / +1 envoient un **écart** (`ecart`), appliqué à la quantité actuelle du serveur : des touches rapides ou deux téléphones comptent tous. Le produit corrigé garde sa place jusqu'au suivant. Pas de message « Annuler » sur ces deux boutons : il couvrirait la ligne, et la touche inverse suffit.
+  - Un lot n'a qu'**une ligne d'écart** par vérification dans `archives` : elle grandit, diminue, ou passe en `restauré`.
+  - « Il est ici » (`POST /api/inventaire/retrouver`) déplace un produit du même nom (normalisé), rangé ailleurs ou noté absent, avec sa date d'origine. Il est proposé, jamais imposé.
+  - Pour un produit vraiment nouveau, la date reste **facultative** (règle 2), mais mise en évidence ; elle ne vaut que pour ce produit.
+  - Une quantité corrigée porte la quantité vue à l'écran (`quantite_vue`) : si elle a changé, refus 409.
+- **Alternatives écartées** : rendre la date obligatoire pour un produit trouvé (une étape obligatoire de plus) ; déplacer automatiquement un produit du même nom (ce peut être un autre paquet).
+
 ## D-038 — Durée de conservation choisie par produit (facultative)
 - **Date** : 2026-12-18 · **Statut** : Acceptée · **Précise** : D-029
 - **Contexte** : le foyer voulait que l'appli demande le nombre de mois à garder. Une question à chaque ajout casserait les 3 touches (règle 2) ; la date limite saisie est interdite (règle 6).
@@ -24,7 +127,7 @@ Statuts : Proposée · Acceptée · Remplacée.
 - **Décision** : le serveur compare chaque article à acheter au stock de tous les congélateurs (nom normalisé, comme les doublons de la liste) et renvoie `au_congelateur` (portions, congélateurs). L'appli l'affiche sur la ligne et dans le message d'ajout, avec « Retirer de la liste » (= Annuler) ou « Garder » (`courses.garder`, migration 006) qui fait taire l'avertissement pour cet article. Pas de boîte de dialogue.
 
 ## D-035 — Courses : rubriques Animaux et Boissons
-- **Date** : 2026-12-18 · **Statut** : Acceptée · **Précise** : D-032
+- **Date** : 2026-12-18 · **Statut** : Remplacée par D-044 · **Précise** : D-032
 - **Contexte** : la rubrique « Autres » mélangeait tout ce qui n'est pas surgelé.
 - **Décision** : colonne `courses.rayon` (`autres` | `animaux` | `boissons`, migration 006), renseignée seulement pour un article sans catégorie du congélateur ; les anciens articles hors congélateur passent en `autres`. Les listes de produits sont dans `web/logic.js` (`RAYONS_COURSES`), et un test vérifie qu'**aucun nom n'apparaît dans deux rubriques**, catégories du congélateur comprises. Pain et Beurre, qui se congèlent, restent dans Divers.
 
@@ -98,7 +201,7 @@ Statuts : Proposée · Acceptée · Remplacée.
 - **Conséquences** : le CSS sombre dépend de `:root[data-theme="dark"]` et non plus de `prefers-color-scheme`.
 
 ## D-024 — Catégories Desserts et Divers
-- **Date** : 2026-12-12 · **Statut** : Acceptée
+- **Date** : 2026-12-12 · **Statut** : Acceptée (« Divers » remplacée par D-044)
 - **Contexte** : les glaces et le gruyère râpé n'entraient dans aucune des 4 catégories ; les ranger ailleurs donnait une date limite fausse.
 - **Décision** : migration 003 ajoutant 🍨 Desserts (6 mois) et 🧀 Divers (4 mois, pour tout le reste), avec leurs produits proposés. Durées réglables comme les autres.
 - **Conséquences** : 6 catégories ; panneau d'ajout en 2 lignes de 3 (boutons compacts, ≥ 48 px), vérification en une ligne de 6. Pas de création de catégorie par l'utilisateur pour l'instant (garder la base simple).

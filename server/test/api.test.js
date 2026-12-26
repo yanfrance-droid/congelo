@@ -13,6 +13,7 @@ const { initReglages } = await import('../src/service.js');
 const { buildApp } = await import('../src/app.js');
 const { initBackup } = await import('../src/backup.js');
 const logic = await import('../../web/logic.js');
+const rayons = await import('../../web/rayons.js');
 
 let app;
 const H = (dev = 'A') => ({ 'x-device-id': dev });
@@ -37,7 +38,8 @@ test('logique : date limite, statut, texte', () => {
   assert.equal(logic.dateLimite('2026-01-31', 1), '2026-03-03'); // même règle que SQLite
   assert.equal(logic.dateLimite('2026-07-01', 6, 1), '2027-02-01');
   assert.equal(logic.statut(-1), 'depasse');
-  assert.equal(logic.statut(0), 'bientot');
+  assert.equal(logic.statut(0), 'depasse', 'date atteinte : urgent (D-040)');
+  assert.equal(logic.statut(1), 'bientot');
   assert.equal(logic.statut(30, 30), 'bientot');
   assert.equal(logic.statut(31, 30), 'ok');
   assert.equal(logic.texteRestant(-5), '5 jours de retard');
@@ -45,14 +47,14 @@ test('logique : date limite, statut, texte', () => {
   assert.equal(logic.texteRestant(0), "à manger aujourd'hui");
   assert.equal(logic.texteRestant(12), 'encore 12 jours');
   assert.equal(logic.texteRestant(95), 'encore 3 mois');
-  assert.equal(logic.portions(1), '1 portion');
-  assert.equal(logic.portions(3), '3 portions');
+  assert.equal(logic.paquets(1), '1 paquet');
+  assert.equal(logic.paquets(3), '3 paquets');
   assert.equal(logic.dureeTexte(150), '5 mois');
   assert.equal(logic.poidsTexte(500), '500\u00a0g');
   assert.equal(logic.poidsTexte(1000), '1\u00a0kg');
   assert.equal(logic.poidsTexte(1500), '1,5\u00a0kg');
-  assert.equal(logic.portionsPoids(2, 500), '2 portions de 500\u00a0g');
-  assert.equal(logic.portionsPoids(1, null), '1 portion');
+  assert.equal(logic.paquetsPoids(2, 500), '2 paquets de 500\u00a0g');
+  assert.equal(logic.paquetsPoids(1, null), '1 paquet');
 });
 
 test('health renvoie la version', async () => {
@@ -442,7 +444,7 @@ test('remise à zéro : confirmation obligatoire, sauvegarde avant, réglages ga
   for (const t of ['congelateur', 'archives', 'journal', 'inventaires']) {
     assert.equal(db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get().n, 0, t);
   }
-  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM categories').get().n, 6);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM categories').get().n, 8);
   assert.equal((await state('R')).reglages.seuil_alerte_jours, 21);
   assert.equal((await state('R')).undo.canUndo, false);
 
@@ -502,12 +504,14 @@ test('produits proposés : les frites sont dans les légumes', async () => {
   assert.ok((await state()).habituels[1].includes('Frites'));
 });
 
-test('catégories Desserts et Divers : glaces et gruyère râpé ont leur place', async () => {
+test('catégories Desserts, Pains et pâtes, Beurre et fromage : glaces, pain et gruyère râpé ont leur place', async () => {
   const s = await state();
   const noms = s.categories.map((c) => c.nom);
-  assert.deepEqual(noms.slice(4), ['Desserts', 'Divers']);
+  assert.deepEqual(noms.slice(4), ['Desserts', 'Pains et pâtes', 'Beurre et fromage', 'À classer']);
   assert.ok(s.habituels[5].includes('Glace'));
-  assert.ok(s.habituels[6].includes('Gruyère râpé'));
+  assert.ok(s.habituels[7].includes('Pain'));
+  assert.ok(s.habituels[8].includes('Gruyère râpé'));
+  assert.ok(!s.habituels_tous.some((h) => h.categorie_id === 6));
   const r = await call('POST', '/api/items', { produit: 'Glace vanille', categorie_id: 5 });
   assert.equal(r.status, 200);
   const item = (await state()).stock.find((i) => i.id === r.body.id);
@@ -604,7 +608,7 @@ test('migration 004 : une base existante garde tout, rangé dans Cuisine', async
   old.prepare(`INSERT INTO congelateur (produit, categorie_id, quantite, congele_le, ajoute_le) VALUES ('Soupe', 2, 2, '2026-11-01', '2026-11-01')`).run();
   old.prepare(`INSERT INTO archives (produit, categorie_id, quantite, congele_le, sorti_le) VALUES ('Pizza', 2, 1, '2026-10-01', '2026-11-02')`).run();
   migrate(old);
-  assert.equal(old.pragma('user_version', { simple: true }), 6, 'migrations 004, 005 et 006 appliquées');
+  assert.equal(old.pragma('user_version', { simple: true }), 9, 'migrations 004 à 009 appliquées');
   assert.equal(old.prepare('SELECT congelateur_id FROM congelateur').get().congelateur_id, 1);
   assert.equal(old.prepare('SELECT congelateur_id FROM archives').get().congelateur_id, 1);
   assert.equal(old.prepare('SELECT congelateur FROM vue_congelateur').get().congelateur, 'Cuisine');
@@ -654,13 +658,14 @@ test('durées conseillées par produit : appliquées seules, dans la bonne caté
   assert.equal(logic.dureeProduit('Poulet', 3).mois, 9);
   assert.equal(logic.dureeProduit('Saumon', 4).mois, 2);
   assert.equal(logic.dureeProduit('Saumon', 2), null, 'un saumon cuisiné (Plats préparés) garde la durée des plats');
-  assert.equal(logic.dureeProduit('Pain', 6).mois, 1);
-  assert.equal(logic.dureeProduit('Pains au chocolat', 6), null, "une viennoiserie n'est pas du pain");
+  assert.equal(logic.dureeProduit('Pain', 7).mois, 1);
+  assert.equal(logic.dureeProduit('Beurre', 8).mois, 3);
+  assert.equal(logic.dureeProduit('Pains au chocolat', 7), null, "une viennoiserie n'est pas du pain");
   assert.equal(logic.dureeProduit('Frites', 1), null, 'inconnu : durée de la catégorie');
   for (const [, mois, cats, src] of logic.DUREES_PRODUITS) {
     if (mois === null) continue;
     assert.ok(logic.SOURCES_DUREES[src]?.url.startsWith('https://'), `source citée pour ${mois} mois`);
-    assert.ok(cats.length && cats.every((c) => c >= 1 && c <= 6));
+    assert.ok(cats.length && cats.every((c) => c >= 1 && c <= 8 && c !== logic.CATEGORIE_A_CLASSER));
   }
 
   // API : la date limite suit la durée du produit, sans rien saisir.
@@ -675,6 +680,17 @@ test('durées conseillées par produit : appliquées seules, dans la bonne caté
   const frites = s.stock.find((i) => i.id === b.body.id);
   assert.equal(frites.duree_mois, s.categories.find((c) => c.id === 1).duree_mois);
   assert.equal(frites.duree_source, null);
+});
+
+test('Nextcloud : l\'adresse collée depuis le navigateur est raccourcie', async () => {
+  const a = logic.adresseNextcloud;
+  for (const fin of ['', '/', '/login', '/index.php/login?redirect_url=x', '/apps/files/files?dir=/', '/index.php/apps/dashboard/', '/settings/user/security', '/remote.php/dav/files/yann']) assert.equal(a(` http://192.168.0.59:8080${fin} `), 'http://192.168.0.59:8080', fin);
+  assert.equal(a('https://maison.example/nextcloud/apps/files/'), 'https://maison.example/nextcloud', 'installé dans un sous-dossier');
+  assert.equal(a('https://apps.example/'), 'https://apps.example');
+  assert.equal(a(''), '');
+  await call('PUT', '/api/reglages', { sauvegarde: { nextcloud_url: 'http://nc.local:8080/index.php/apps/files' } });
+  assert.equal((await call('GET', '/api/reglages')).body.nextcloud_url, 'http://nc.local:8080');
+  assert.equal((await call('PUT', '/api/reglages', { sauvegarde: { nextcloud_url: '192.168.0.59' } })).status, 400);
 });
 
 test('voyants des sauvegardes : vert si Nextcloud répond, rouge avec explication sinon (double authentification)', async () => {
@@ -910,19 +926,20 @@ test('vérification : « Rétablir » un début ne peut pas ouvrir une 2e vérif
   await call('POST', '/api/inventaire/terminer', {}, 'S2');
 });
 
-test('courses : « Beurre » d\'« Autres » puis du congélateur = une ligne, avec la catégorie du congélateur', async () => {
-  const a = (await call('POST', '/api/courses', { produit: 'Beurre', categorie_id: null }, 'K')).body;
-  const b = (await call('POST', '/api/courses', { produit: 'beurre', categorie_id: 6 }, 'K')).body;
+test('courses : « Yaourt » sans catégorie puis du congélateur = une ligne, avec la catégorie du congélateur', async () => {
+  const a = (await call('POST', '/api/courses', { produit: 'Yaourt', categorie_id: null }, 'K')).body;
+  const b = (await call('POST', '/api/courses', { produit: 'yaourt', categorie_id: 5 }, 'K')).body;
   assert.equal(b.id, a.id);
   const l = getDb().prepare('SELECT * FROM courses WHERE id = ?').get(a.id);
-  assert.equal(l.categorie_id, 6, 'proposé au rangement');
+  assert.equal(l.categorie_id, 5, 'proposé au rangement');
+  assert.equal(l.rayon, 'cremerie', 'toujours acheté au même rayon');
   assert.equal(l.quantite, 2);
   // Annuler remet la ligne telle qu'elle était (hors congélateur, 1).
   await call('POST', '/api/undo', {}, 'K');
   assert.equal(getDb().prepare('SELECT categorie_id FROM courses WHERE id = ?').get(a.id).categorie_id, null);
   // Ajout groupé (« Tout sorti ») : même règle.
-  await call('POST', '/api/courses', { articles: [{ produit: 'Beurre', categorie_id: 6 }] }, 'K');
-  assert.equal(getDb().prepare('SELECT categorie_id FROM courses WHERE id = ?').get(a.id).categorie_id, 6);
+  await call('POST', '/api/courses', { articles: [{ produit: 'Yaourt', categorie_id: 5 }] }, 'K');
+  assert.equal(getDb().prepare('SELECT categorie_id FROM courses WHERE id = ?').get(a.id).categorie_id, 5);
   await call('POST', `/api/courses/${a.id}/retirer`, {}, 'K');
 });
 
@@ -1007,24 +1024,34 @@ test('courses : « déjà au congélateur » (même nom, sans majuscules, accent
   for (const c of [a.body.id, autre.body.id]) await call('POST', `/api/courses/${c}/retirer`, {}, 'Z');
 });
 
-test('courses : rubriques Animaux et Boissons ; aucun nom dans deux rubriques, congélateur compris', async () => {
+test('courses : 12 rubriques, sans fourre-tout ; aucun nom dans deux rubriques', async () => {
   const { HABITUELS_DEFAUT } = await import('../src/service.js');
+  assert.equal(rayons.RAYONS_COURSES.length, 12);
+  assert.ok(!rayons.RAYONS_COURSES.some((r) => /autre|divers/i.test(r.nom)));
   const vus = new Map();
-  for (const [ou, noms] of [...Object.entries(HABITUELS_DEFAUT), ...logic.RAYONS_COURSES.map((r) => [r.id, r.produits])]) {
+  for (const r of rayons.RAYONS_COURSES) {
+    for (const n of [...r.produits, ...r.mots]) {
+      const k = logic.normaliserNom(n.replace(/['-]/g, ' '));
+      assert.ok(!vus.has(k) || vus.get(k) === r.id, `${n} est à la fois dans ${vus.get(k)} et ${r.id}`);
+      vus.set(k, r.id);
+    }
+    for (const p of r.produits) assert.equal(rayons.rayonProbable(p), r.id, p);
+  }
+  // Ce que l'appli propose au congélateur est reconnu dans la bonne catégorie, et dans une rubrique au magasin.
+  for (const [cat, noms] of Object.entries(HABITUELS_DEFAUT)) {
     for (const n of noms) {
-      const k = logic.normaliserNom(n);
-      assert.ok(!vus.has(k), `${n} est à la fois dans ${vus.get(k)} et ${ou}`);
-      vus.set(k, ou);
+      assert.equal(rayons.categorieProduit(n), Number(cat), n);
+      assert.notEqual(rayons.rayonArticle(n, Number(cat)), 'a_classer', n);
     }
   }
   const c = await call('POST', '/api/courses', { produit: 'Litière', categorie_id: null, rayon: 'animaux' }, 'Y');
   const row = getDb().prepare('SELECT * FROM courses WHERE id = ?').get(c.body.id);
   assert.equal(row.rayon, 'animaux');
   assert.equal((await call('POST', '/api/courses', { produit: 'Truc', categorie_id: null, rayon: 'rayon inconnu' }, 'Y')).status, 400);
-  const f = await call('POST', '/api/courses', { produit: 'Frites', categorie_id: 1, rayon: 'boissons' }, 'Y');
-  assert.equal(getDb().prepare('SELECT rayon FROM courses WHERE id = ?').get(f.body.id).rayon, null, 'un article du congélateur n\'a pas de rubrique');
-  const sans = await call('POST', '/api/courses', { produit: 'Pile', categorie_id: null }, 'Y');
-  assert.equal(getDb().prepare('SELECT rayon FROM courses WHERE id = ?').get(sans.body.id).rayon, 'autres');
+  const f = await call('POST', '/api/courses', { produit: 'Frites', categorie_id: 1 }, 'Y');
+  assert.equal(getDb().prepare('SELECT rayon FROM courses WHERE id = ?').get(f.body.id).rayon, 'surgeles', 'rubrique du magasin, catégorie du congélateur : les deux');
+  const sans = await call('POST', '/api/courses', { produit: 'Machin', categorie_id: null }, 'Y');
+  assert.equal(getDb().prepare('SELECT rayon FROM courses WHERE id = ?').get(sans.body.id).rayon, 'a_classer', 'pas reconnu : ajouté quand même');
   for (const x of [c, f, sans]) await call('POST', `/api/courses/${x.body.id}/retirer`, {}, 'Y');
 });
 
@@ -1173,4 +1200,445 @@ test('bilan : mangé / jeté par mois, gaspillage, tops, durée moyenne, courses
   assert.equal((await call('GET', '/api/bilan?mois=7')).body.periode_mois, 12, 'période inconnue : 12 mois');
   assert.ok(b.courses.articles >= 0 && Array.isArray(b.courses.plus_achetes));
   getDb().prepare(`DELETE FROM archives WHERE produit LIKE 'Bilan %'`).run(); // nettoyage du test
+});
+
+test('vérification : corriger de plusieurs paquets, une seule trace dans l\'historique', async () => {
+  const un = (sql, ...a) => getDb().prepare(sql).get(...a);
+  const inv = () => un('SELECT * FROM inventaires WHERE fin IS NULL ORDER BY id DESC LIMIT 1');
+  const traces = (p) => getDb().prepare(`SELECT quantite, statut FROM archives WHERE produit = ? AND statut != 'annulé'`).all(p);
+  await call('POST', '/api/inventaire/demarrer', {}, 'M1');
+  const id = (await call('POST', '/api/items', { produit: 'Steaks multi', categorie_id: 3, quantite: 5, congele_le: isoMonthsAgo(2) }, 'M1')).body.id;
+  const avant = inv();
+  const moins = () => call('POST', '/api/inventaire/verifier', { item_id: id, action: 'quantite', ecart: -1 }, 'M1');
+  // Trois touches envoyées en même temps : elles comptent toutes.
+  await Promise.all([moins(), moins(), moins()]);
+  assert.equal(un('SELECT quantite FROM congelateur WHERE id = ?', id).quantite, 2);
+  assert.deepEqual(traces('Steaks multi'), [{ quantite: 3, statut: 'sorti' }]);
+  assert.equal(inv().corriges, avant.corriges + 1);
+  assert.equal(inv().verifies, avant.verifies + 1);
+  // Une touche de trop, corrigée par +1 : l'écart diminue d'autant, puis disparaît.
+  await call('POST', '/api/inventaire/verifier', { item_id: id, action: 'quantite', ecart: 1 }, 'M1');
+  assert.deepEqual(traces('Steaks multi'), [{ quantite: 2, statut: 'sorti' }]);
+  await call('POST', '/api/inventaire/verifier', { item_id: id, action: 'quantite', quantite: 6 }, 'M1');
+  assert.equal(traces('Steaks multi').filter((t) => t.statut === 'sorti').length, 0);
+  assert.equal((await call('POST', '/api/undo', {}, 'M1')).status, 200);
+  assert.deepEqual(traces('Steaks multi'), [{ quantite: 2, statut: 'sorti' }]);
+  assert.equal(un('SELECT quantite FROM congelateur WHERE id = ?', id).quantite, 3);
+  // Le dernier paquet ne s'enlève pas par −1 : c'est « Absent ».
+  await moins(); await moins();
+  assert.equal((await moins()).status, 400);
+  assert.equal((await call('POST', '/api/inventaire/verifier', { item_id: id, action: 'quantite', ecart: 0 }, 'M1')).status, 400);
+  await call('POST', '/api/inventaire/verifier', { item_id: id, action: 'absent' }, 'M1');
+  assert.deepEqual(traces('Steaks multi'), [{ quantite: 5, statut: 'sorti' }]);
+  await call('POST', '/api/inventaire/terminer', {}, 'M1');
+});
+
+test('vérification : « Il est ici » déplace un produit retrouvé avec sa vraie date', async () => {
+  const inv = () => getDb().prepare('SELECT * FROM inventaires WHERE fin IS NULL ORDER BY id DESC LIMIT 1').get();
+  const lots = (p) => getDb().prepare('SELECT quantite, congele_le, congelateur_id, prolongation_mois FROM congelateur WHERE produit = ? ORDER BY congelateur_id').all(p);
+  const [f1, f2] = (await state('R1')).congelateurs.map((f) => f.id);
+  const ancien = isoMonthsAgo(8);
+  assert.equal((await call('POST', '/api/inventaire/retrouver', { item_id: 1, congelateur_id: f1 }, 'R1')).status, 400, 'aucune vérification en cours');
+  const id = (await call('POST', '/api/items', { produit: 'Rôti perdu', categorie_id: 3, quantite: 3, congele_le: ancien, congelateur_id: f2 }, 'R1')).body.id;
+  await call('POST', `/api/items/${id}/prolonger`, { mois: 2 }, 'R1');
+  await call('POST', '/api/inventaire/demarrer', {}, 'R1');
+  const depart = inv();
+
+  // Rangé dans l'autre congélateur : un paquet est ici, puis les autres. Date et prolongation suivent.
+  const lot = { congele_le: ancien, prolongation_mois: 2 };
+  assert.equal((await call('POST', '/api/inventaire/retrouver', { item_id: id, congelateur_id: f1, quantite: 1 }, 'R1')).status, 200);
+  assert.deepEqual(lots('Rôti perdu'), [{ quantite: 1, congelateur_id: f1, ...lot }, { quantite: 2, congelateur_id: f2, ...lot }]);
+  assert.equal((await call('POST', '/api/inventaire/retrouver', { item_id: id, congelateur_id: f1, quantite: 9 }, 'R1')).status, 400);
+  await call('POST', '/api/inventaire/retrouver', { item_id: id, congelateur_id: f1 }, 'R1');
+  assert.deepEqual(lots('Rôti perdu'), [{ quantite: 3, congelateur_id: f1, ...lot }]);
+  assert.equal(inv().verifies, depart.verifies + 1, 'un seul produit vérifié');
+  await call('POST', '/api/undo', {}, 'R1');
+  await call('POST', '/api/undo', {}, 'R1');
+  assert.deepEqual(lots('Rôti perdu'), [{ quantite: 3, congelateur_id: f2, ...lot }]);
+  assert.equal(inv().verifies, depart.verifies);
+
+  // Noté absent, puis retrouvé dans l'autre congélateur : il revient avec sa date, l'absence est effacée.
+  const autre = (await call('POST', '/api/items', { produit: 'Gigot perdu', categorie_id: 3, quantite: 2, congele_le: ancien, congelateur_id: f2 }, 'R1')).body.id;
+  await call('POST', '/api/inventaire/verifier', { item_id: autre, action: 'absent' }, 'R1');
+  assert.equal(inv().absents, depart.absents + 1);
+  const ecart = (await state('R1')).inventaire.ecarts.find((e) => e.produit === 'Gigot perdu');
+  assert.equal(ecart.quantite, 2);
+  assert.equal((await call('POST', '/api/inventaire/retrouver', { archive_id: ecart.id, congelateur_id: f1 }, 'R1')).status, 200);
+  assert.deepEqual(lots('Gigot perdu'), [{ quantite: 2, congele_le: ancien, congelateur_id: f1, prolongation_mois: 0 }]);
+  assert.equal(inv().absents, depart.absents);
+  assert.equal((await call('POST', '/api/inventaire/retrouver', { archive_id: ecart.id, congelateur_id: f1 }, 'R1')).status, 404, 'pas deux fois');
+  const fin = (await call('POST', '/api/inventaire/terminer', {}, 'R1')).body;
+  assert.ok(!fin.ecarts.some((e) => e.produit === 'Gigot perdu'));
+});
+
+test('corriger : une quantité changée entre-temps sur un autre téléphone n\'est pas écrasée', async () => {
+  const id = (await call('POST', '/api/items', { produit: 'Deux téléphones', categorie_id: 1, quantite: 4 }, 'Q1')).body.id;
+  const q = () => getDb().prepare('SELECT quantite FROM congelateur WHERE id = ?').get(id).quantite;
+  await call('POST', `/api/items/${id}/sortie`, {}, 'Q2');
+  const r = await call('PATCH', `/api/items/${id}`, { quantite: 5, quantite_vue: 4 }, 'Q1');
+  assert.equal(r.status, 409);
+  assert.match(r.body.error, /il en reste 3/);
+  assert.equal(q(), 3);
+  assert.equal((await call('PATCH', `/api/items/${id}`, { quantite: 5, quantite_vue: 3 }, 'Q1')).status, 200);
+  assert.equal(q(), 5);
+});
+
+test('durées : hachés et saumon reconnus où que soit le mot, jamais pour allonger', () => {
+  const mois = (p, cat, defaut) => logic.dureeConservation(p, cat, defaut).mois;
+  for (const p of ['Steak haché', 'Bœuf haché', 'Boeuf haché', 'Veau haché', 'Porc haché', 'Dinde hachée', 'Poulet haché', 'Viandes hachées', 'Boulettes de porc']) {
+    assert.equal(mois(p, 3, 6), 3, p);
+  }
+  for (const p of ['Saumon', 'Pavé de saumon', 'Pavés de saumon', 'Filet de saumon', 'Filets de truite']) assert.equal(mois(p, 4, 4), 2, p);
+  assert.equal(mois('Tranches de jambon', 3, 6), 1);
+  // Un mot trouvé plus loin ne rallonge jamais : « filet de poulet » garde 6 mois, pas 9.
+  assert.equal(mois('Filet de poulet', 3, 6), 6);
+  assert.equal(mois('Filet de cabillaud', 4, 4), 4);
+  assert.equal(mois('Filet de saumon', 4, 1), 1, 'durée de catégorie réglée plus court par le foyer');
+  // Le début du nom décide toujours, et les autres catégories ne changent pas.
+  assert.equal(mois('Poulet entier', 3, 6), 12);
+  assert.equal(mois('Pâte à pizza', 6, 4), 4);
+  assert.equal(mois('Lasagnes au saumon', 2, 3), 3);
+  assert.equal(logic.dureeConservation('Bœuf haché', 3, 6, { [logic.cleDureePerso('Bœuf haché', 3)]: 4 }).mois, 4, 'le choix du foyer passe avant');
+});
+
+test('date atteinte : « Urgent à manger » le jour même, et de nouveau à la fin du mois ajouté', async () => {
+  assert.equal(logic.STATUTS.depasse, 'Urgent à manger');
+  const { id } = (await call('POST', '/api/items', { produit: 'Jour même', categorie_id: 1 }, 'U')).body;
+  const cat = (await state('U')).categories.find((c) => c.id === 1).duree_mois;
+  // Une date de congélation dont la limite tombe aujourd'hui (les fins de mois n'ont pas toujours d'équivalent).
+  const today = logic.todayParis();
+  let jour = logic.addMonths(today, -cat);
+  while (logic.addMonths(jour, cat) > today) jour = new Date(Date.parse(jour) - 86400000).toISOString().slice(0, 10);
+  getDb().prepare('UPDATE congelateur SET congele_le = ? WHERE id = ?').run(jour, id);
+  const item = async () => (await state('U')).stock.find((i) => i.id === id);
+  assert.equal(logic.statut((await item()).jours_restants), 'depasse');
+  assert.equal((await item()).statut, 'depasse');
+  const avant = (await state('U')).tuiles.depasse;
+  await call('POST', `/api/items/${id}/prolonger`, {}, 'U');
+  assert.notEqual((await item()).statut, 'depasse', 'gardé 1 mois de plus : plus urgent');
+  assert.equal((await state('U')).tuiles.depasse, avant - 1);
+  // Un mois plus tard (31 jours : tous les mois sont couverts), le produit redevient urgent, sans limite de nombre.
+  getDb().prepare('UPDATE congelateur SET congele_le = date(congele_le, \'-31 days\') WHERE id = ?').run(id);
+  assert.equal((await item()).statut, 'depasse');
+  await call('POST', `/api/items/${id}/sortie`, { quantite: 'tout' }, 'U');
+});
+
+test('acheté surgelé : durée du paquet, gardée partout, sans toucher aux autres paquets', async () => {
+  const today = logic.todayParis();
+  const nom = 'Merguez surgelées';
+  const add = (plus = {}) => call('POST', '/api/items', { produit: nom, categorie_id: 3, ...plus }, 'G');
+  const lots = async () => (await state('G')).stock.filter((i) => i.produit === nom);
+  const maison = (await add()).body.id;
+  const id = (await add({ surgele_mois: 18, quantite: 4, poids_g: 500 })).body.id;
+  assert.notEqual(id, maison, 'maison et surgelé : deux lignes');
+  assert.equal((await add({ surgele_mois: 18, poids_g: 500 })).body.id, id, 'même paquet : même ligne');
+  const lot = async (x = id) => (await lots()).find((i) => i.id === x);
+  assert.deepEqual([(await lot()).duree_mois, (await lot()).duree_source, (await lot()).date_limite], [18, 'surgele', logic.addMonths(today, 18)]);
+  assert.equal((await lot(maison)).duree_mois, 1, 'le paquet maison garde le conseil');
+  assert.equal((await lot(maison)).surgele_mois, null);
+  // Durée choisie pour le produit (D-038) : seulement les paquets maison.
+  await call('PUT', '/api/durees', { produit: nom, categorie_id: 3, duree_mois: 3 }, 'G');
+  assert.equal((await lot(maison)).duree_mois, 3);
+  assert.equal((await lot()).duree_mois, 18);
+  await call('POST', '/api/undo', {}, 'G');
+  for (const m of [0, 25, 1.5, 'x']) assert.equal((await add({ surgele_mois: m })).status, 400, `refusé : ${m}`);
+
+  // Sortie puis « Remettre », paquet entamé, vérification : l'origine suit.
+  await call('POST', `/api/items/${id}/sortie`, {}, 'G');
+  const a = getDb().prepare(`SELECT id, surgele_mois FROM archives WHERE produit = ? ORDER BY id DESC LIMIT 1`).get(nom);
+  assert.equal(a.surgele_mois, 18);
+  await call('POST', `/api/archives/${a.id}/restaurer`, {}, 'G');
+  assert.equal((await lot()).quantite, 5);
+  const entame = (await call('POST', `/api/items/${id}/sortie`, { grammes: 200 }, 'G')).body.id;
+  assert.equal((await lot(entame)).surgele_mois, 18);
+  await call('POST', '/api/inventaire/demarrer', {}, 'G');
+  await call('POST', '/api/inventaire/verifier', { item_id: id, action: 'absent' }, 'G');
+  const ecart = (await state('G')).inventaire.ecarts.find((e) => e.produit === nom);
+  const r = (await call('POST', '/api/inventaire/retrouver', { archive_id: ecart.id }, 'G')).body.id;
+  assert.equal((await lot(r)).surgele_mois, 18);
+  await call('POST', '/api/inventaire/terminer', {}, 'G');
+
+  // Corriger dans les deux sens, et annuler.
+  await call('PATCH', `/api/items/${r}`, { surgele_mois: null }, 'G');
+  assert.equal((await lot(r)).duree_mois, 1);
+  await call('POST', '/api/undo', {}, 'G');
+  assert.equal((await lot(r)).duree_mois, 18);
+  const vue = getDb().prepare(`SELECT a_consommer_avant FROM vue_congelateur WHERE produit = ? AND origine = 'acheté surgelé'`).get(nom);
+  assert.ok(vue.a_consommer_avant >= logic.addMonths(today, 17));
+  assert.match((await call('GET', '/api/export/stock.csv')).body, /Acheté surgelé \(mois\)/);
+  for (const i of await lots()) await call('POST', `/api/items/${i.id}/sortie`, { quantite: 'tout' }, 'G');
+});
+
+test('courses : un article tapé est retenu dans sa rubrique ; une faute retirée ou annulée ne l\'est pas', async () => {
+  const add = (produit, plus = {}) => call('POST', '/api/courses', { produit, categorie_id: null, ...plus }, 'Me');
+  const memoire = async () => (await state('Me')).courses_memoire;
+  const de = async (p) => (await memoire()).find((a) => a.produit === p);
+  const id = (await add('Compote mémoire')).body.id;
+  assert.deepEqual(await de('Compote mémoire'), { produit: 'Compote mémoire', categorie_id: null, rayon: 'petit_dej', fois: 1 });
+  // Acheté : il n'est plus sur la liste, mais reste retenu.
+  await call('PATCH', `/api/courses/${id}`, { caddie: true }, 'Me');
+  await call('POST', '/api/courses/terminer', {}, 'Me');
+  assert.ok(!(await state('Me')).courses.liste.some((c) => c.id === id));
+  assert.equal((await de('Compote mémoire')).fois, 1);
+  // Repris au pluriel, dans une autre rubrique : une seule entrée, la dernière écriture et la dernière rubrique.
+  const id2 = (await add('Compotes mémoire', { rayon: 'boissons' })).body.id;
+  assert.equal(await de('Compote mémoire'), undefined);
+  assert.deepEqual(await de('Compotes mémoire'), { produit: 'Compotes mémoire', categorie_id: null, rayon: 'boissons', fois: 2 });
+  assert.equal((await memoire())[0].produit, 'Compotes mémoire', 'le plus souvent ajouté en premier');
+  await call('POST', `/api/courses/${id2}/retirer`, {}, 'Me');
+  assert.equal((await de('Compote mémoire')).rayon, 'petit_dej', 'retiré : on garde ce qui a vraiment été acheté');
+  // Faute de frappe : retirée, ou annulée.
+  const faute = (await add('Compotte mémoire')).body.id;
+  await call('POST', `/api/courses/${faute}/retirer`, {}, 'Me');
+  await add('Confitture mémoire');
+  await call('POST', '/api/undo', {}, 'Me');
+  assert.ok(!(await memoire()).some((a) => /Compotte|Confitture/.test(a.produit)));
+});
+
+test('courses : recherche d\'un article pendant la frappe', () => {
+  const l = ['Jus de pomme', 'Pommes', 'Compote', 'pomme', 'Œufs', 'Crème fraîche'].map((produit) => ({ produit }));
+  const noms = (q, n) => logic.chercherArticles(q, l, n).map((a) => a.produit);
+  assert.deepEqual(noms('pom'), ['Pommes', 'Jus de pomme'], 'début du nom d\'abord, un même nom une seule fois');
+  assert.deepEqual(noms('CREME'), ['Crème fraîche']);
+  assert.deepEqual(noms('omme'), [], 'pas au milieu d\'un mot');
+  assert.deepEqual(noms('  '), []);
+  assert.equal(noms('pom', 1).length, 1);
+});
+
+test('courses : un plat fait maison fini n\'est jamais proposé ; un plat déjà acheté, oui', async () => {
+  const plat = (produit, plus = {}) => call('POST', '/api/items', { produit, categorie_id: 2, quantite: 2, ...plus }, 'Pl');
+  const sortir = (id) => call('POST', `/api/items/${id}/sortie`, {}, 'Pl');
+  const suggere = async (p) => (await state('Pl')).courses.suggestions.some((s) => s.produit === p);
+  const maison = (await plat('Blanquette maison')).body.id;
+  await sortir(maison);
+  const r = (await sortir(maison)).body;
+  assert.deepEqual([r.reste, r.fait_maison], [0, true]);
+  assert.equal(await suggere('Blanquette maison'), false);
+  const m2 = (await plat('Blanquette maison')).body.id;
+  assert.deepEqual((await call('POST', '/api/sorties', { ids: [m2] }, 'Pl')).body.derniers, []);
+  // Acheté surgelé : proposé.
+  const s = (await plat('Paella surgelée', { surgele_mois: 12 })).body.id;
+  await sortir(s);
+  assert.equal((await sortir(s)).body.fait_maison, false);
+  // Acheté un jour par la liste : proposé aussi (même au pluriel).
+  const c = (await call('POST', '/api/courses', { produit: 'Blanquettes maison', categorie_id: 2 }, 'Pl')).body.id;
+  await call('PATCH', `/api/courses/${c}`, { caddie: true }, 'Pl');
+  await call('POST', '/api/courses/terminer', {}, 'Pl');
+  assert.equal(await suggere('Blanquette maison'), true);
+  // Les autres catégories ne changent pas.
+  const v = (await call('POST', '/api/items', { produit: 'Rôti maison', categorie_id: 3 }, 'Pl')).body.id;
+  assert.equal((await sortir(v)).body.fait_maison, false);
+});
+
+test('retour des courses : paquets, congélateur, poids et « Acheté surgelé » pour chaque article, une seule annulation', async () => {
+  const lieu2 = (await call('POST', '/api/congelateurs', { nom: 'Retour courses' }, 'Rc')).body.id
+    ?? (await state('Rc')).congelateurs.find((f) => f.nom === 'Retour courses').id;
+  const lieu1 = (await state('Rc')).congelateurs[0].id;
+  const ids = [];
+  for (const [produit, quantite] of [['Retour steak', 1], ['Retour frites', 2], ['Retour colin', 3]]) {
+    const id = (await call('POST', '/api/courses', { produit, categorie_id: 3, quantite }, 'Rc')).body.id;
+    await call('PATCH', `/api/courses/${id}`, { caddie: true }, 'Rc');
+    ids.push(id);
+  }
+  const fin = (ranger) => call('POST', '/api/courses/terminer', { ranger, congelateur_id: lieu1 }, 'Rc');
+  for (const faux of [{ quantite: 0 }, { quantite: 100 }, { quantite: 1.5 }, { poids_g: -5 }, { surgele_mois: 25 }, { congelateur_id: 9999 }]) {
+    assert.equal((await fin([{ id: ids[0], ...faux }])).status, 400, JSON.stringify(faux));
+  }
+  assert.equal((await state('Rc')).courses.caddie, 3, 'refusé : rien n\'a bougé');
+  // Le numéro seul reste accepté (page ouverte avant la mise à jour).
+  assert.equal((await fin([{ id: ids[0], quantite: 4, poids_g: 250, congelateur_id: lieu2 }, { id: ids[1], surgele_mois: 18 }, ids[2]])).body.ranges, 3);
+  const lots = async () => (await state('Rc')).stock.filter((i) => i.produit.startsWith('Retour '))
+    .map((i) => [i.produit, i.quantite, i.poids_g, i.surgele_mois, i.congelateur_id]).sort();
+  assert.deepEqual(await lots(), [['Retour colin', 3, null, null, lieu1], ['Retour frites', 2, null, 18, lieu1], ['Retour steak', 4, 250, null, lieu2]]);
+  await call('POST', '/api/undo', {}, 'Rc');
+  assert.deepEqual(await lots(), []);
+  const liste = (await state('Rc')).courses.liste.filter((c) => ids.includes(c.id));
+  assert.deepEqual(liste.map((c) => [c.etat, c.quantite]), [['caddie', 1], ['caddie', 3], ['caddie', 2]], 'dans l\'ordre du magasin : steak, colin, frites');
+  // Quantité au téléphone : −1 / +1 s'ajoutent à la quantité actuelle, sans descendre sous 1.
+  const q = async (ajout, dev = 'Rc') => { await call('PATCH', `/api/courses/${ids[0]}`, { ajout }, dev); return (await state('Rc')).courses.liste.find((c) => c.id === ids[0]).quantite; };
+  assert.deepEqual([await q(1), await q(1, 'Autre'), await q(-1), await q(-5)], [2, 3, 2, 1]);
+  assert.equal((await call('PATCH', `/api/courses/${ids[0]}`, { ajout: 'x' }, 'Rc')).status, 400);
+  for (const id of ids) await call('POST', `/api/courses/${id}/retirer`, {}, 'Rc');
+  await call('POST', `/api/congelateurs/${lieu2}/retirer`, {}, 'Rc');
+});
+
+test('habituels de toutes les catégories : les plus fréquents, complétés par une proposition de chaque catégorie', async () => {
+  const s = await state('Hb');
+  assert.equal(s.habituels_tous.length, 12);
+  assert.equal(new Set(s.habituels_tous.map((h) => logic.normaliserNom(h.produit))).size, 12, 'aucun doublon');
+  const ids = [];
+  for (let k = 0; k < 40; k++) ids.push((await call('POST', '/api/items', { produit: 'Très habituel', categorie_id: 5, congele_le: logic.addMonths(logic.todayParis(), -k) }, 'Hb')).body.id);
+  const place = (await state('Hb')).habituels_tous.findIndex((h) => h.produit === 'Très habituel' && h.categorie_id === 5);
+  assert.ok(place >= 0 && place < 3, 'souvent rangé : dans les premiers, avec sa catégorie');
+  for (const id of ids) getDb().prepare('DELETE FROM congelateur WHERE id = ?').run(id);
+});
+
+test('catégorie devinée d\'après le nom tapé', () => {
+  const connus = [{ produit: 'Lasagnes', categorie_id: 2 }, { produit: 'Frites', categorie_id: 1 }];
+  const c = (n) => logic.categorieProbable(n, connus);
+  assert.deepEqual([c('Dinde fumée'), c('Saumon'), c('lasagnes au saumon'), c('Frite de patate douce')], [3, 4, 2, 1]);
+  assert.deepEqual([c('Truc inconnu'), c(''), c('Fritesque')], [null, null, null]);
+});
+
+test('historique : « Plutôt jeté » corrige le Bilan sans toucher au stock, annulable', async () => {
+  const id = (await call('POST', '/api/items', { produit: 'Motif test', categorie_id: 3, quantite: 3 }, 'Mo')).body.id;
+  await call('POST', `/api/items/${id}/sortie`, {}, 'Mo');
+  // Jeter un seul paquet sur trois.
+  await call('POST', `/api/items/${id}/sortie`, { motif: 'jeté' }, 'Mo');
+  assert.equal((await state('Mo')).stock.find((i) => i.id === id).quantite, 1);
+  const lignes = () => getDb().prepare(`SELECT id, motif, quantite FROM archives WHERE produit = 'Motif test' AND statut = 'sorti' ORDER BY id`).all();
+  assert.deepEqual(lignes().map((a) => [a.motif, a.quantite]), [['consommé', 1], ['jeté', 1]]);
+  const mois = async () => { const m = (await call('GET', '/api/bilan')).body.ce_mois; return [m.mange, m.jete]; };
+  const [mange, jete] = await mois();
+  const a = lignes()[0].id;
+  assert.equal((await call('PATCH', `/api/archives/${a}`, { motif: 'jeté' }, 'Mo')).status, 200);
+  assert.deepEqual(await mois(), [mange - 1, jete + 1]);
+  assert.equal((await state('Mo')).stock.find((i) => i.id === id).quantite, 1);
+  await call('POST', '/api/undo', {}, 'Mo');
+  assert.deepEqual(await mois(), [mange, jete]);
+  assert.equal((await call('PATCH', `/api/archives/${a}`, { motif: 'écart inventaire' }, 'Mo')).status, 400);
+  assert.equal((await call('PATCH', '/api/archives/999999', { motif: 'jeté' }, 'Mo')).status, 404);
+  await call('POST', `/api/archives/${a}/supprimer`, {}, 'Mo');
+  assert.equal((await call('PATCH', `/api/archives/${a}`, { motif: 'jeté' }, 'Mo')).status, 400);
+  await call('POST', `/api/items/${id}/sortie`, { quantite: 'tout' }, 'Mo');
+});
+
+test('un paquet pris en 3 fois compte pour 1 dans le Bilan, et reste détaillé dans l\'historique', async () => {
+  const mange = async () => (await call('GET', '/api/bilan')).body.ce_mois.mange;
+  const avant = await mange();
+  let id = (await call('POST', '/api/items', { produit: 'Entamé test', categorie_id: 1, poids_g: 500 }, 'En')).body.id;
+  for (const grammes of [200, 200]) id = (await call('POST', `/api/items/${id}/sortie`, { grammes }, 'En')).body.id;
+  assert.equal(await mange(), avant, 'paquet pas encore fini');
+  await call('POST', `/api/items/${id}/sortie`, {}, 'En');
+  assert.equal(await mange(), avant + 1);
+  const h = (await call('GET', '/api/archives')).body.filter((a) => a.produit === 'Entamé test');
+  assert.deepEqual(h.map((a) => [a.poids_g, a.partie]), [[100, null], [200, 1], [200, 1]]);
+  assert.equal((await call('PATCH', `/api/archives/${h[1].id}`, { motif: 'jeté' }, 'En')).status, 400);
+  assert.ok(!(await state('En')).courses.suggestions.some((s) => s.produit === 'Entamé test'), 'une seule consommation');
+});
+
+test('vider un congélateur : déplacer, sortir et jeter en groupe, annulable, sans toucher à ce qu\'un autre a déjà déplacé', async () => {
+  const de = (await call('POST', '/api/congelateurs', { nom: 'Panne A' }, 'Pa')).body.id ?? (await state('Pa')).congelateurs.find((f) => f.nom === 'Panne A').id;
+  const vers = (await call('POST', '/api/congelateurs', { nom: 'Panne B' }, 'Pa')).body.id ?? (await state('Pa')).congelateurs.find((f) => f.nom === 'Panne B').id;
+  const ids = [];
+  for (const [produit, quantite] of [['Pa un', 1], ['Pa deux', 3], ['Pa trois', 2], ['Pa quatre', 1]])
+    ids.push((await call('POST', '/api/items', { produit, categorie_id: 3, quantite, congele_le: '2026-10-01', poids_g: 250, congelateur_id: de }, 'Pa')).body.id);
+  const lieux = async () => { const s = (await state('Pa')).stock; return ids.map((id) => s.find((i) => i.id === id)?.congelateur_id ?? null); };
+  const post = (u, b, d = 'Pa') => call('POST', u, b, d);
+
+  // Erreurs : rien ne bouge.
+  assert.equal((await post('/api/deplacements', { ids: [], de, congelateur_id: vers })).status, 400);
+  assert.equal((await post('/api/deplacements', { ids, de })).status, 400);
+  assert.equal((await post('/api/deplacements', { ids, de, congelateur_id: de })).status, 400);
+  assert.equal((await post('/api/deplacements', { ids, de, congelateur_id: 99999 })).status, 400);
+  assert.deepEqual(await lieux(), [de, de, de, de]);
+
+  // Déplacer : quantité, poids et date gardés ; un seul « Annuler ».
+  const r = await post('/api/deplacements', { ids: [ids[0], ids[1], ids[1]], de, congelateur_id: vers });
+  assert.equal(r.body.traites, 2, 'pas de doublon');
+  assert.deepEqual(await lieux(), [vers, vers, de, de]);
+  const deux = (await state('Pa')).stock.find((i) => i.id === ids[1]);
+  assert.deepEqual([deux.quantite, deux.poids_g, deux.congele_le], [3, 250, '2026-10-01']);
+  await post('/api/undo', {});
+  assert.deepEqual(await lieux(), [de, de, de, de]);
+  await post('/api/redo', {});
+  assert.deepEqual(await lieux(), [vers, vers, de, de]);
+
+  // Un autre téléphone, pas à jour, jette « tout » : ce qui a déjà été déplacé reste.
+  const j = await post('/api/sorties', { ids, de, motif: 'jeté' }, 'Pb');
+  assert.equal(j.body.traites, 2);
+  assert.deepEqual(await lieux(), [vers, vers, null, null]);
+  assert.equal((await post('/api/sorties', { ids, de, motif: 'jeté' }, 'Pc')).status, 409);
+  assert.equal((await post('/api/deplacements', { ids, de, congelateur_id: vers }, 'Pc')).status, 409);
+  // Annuler le « jeté » remet les produits dans le congélateur d'origine.
+  await call('POST', '/api/undo', {}, 'Pb');
+  assert.deepEqual(await lieux(), [vers, vers, de, de]);
+  // Vidé : il peut être retiré.
+  await post('/api/sorties', { ids, de });
+  assert.equal((await post(`/api/congelateurs/${de}/retirer`, {})).status, 200);
+  await post('/api/sorties', { ids });
+  assert.equal((await post(`/api/congelateurs/${vers}/retirer`, {})).status, 200);
+});
+
+test('rubriques : classement d\'après le nom, y compris les noms piégeux', () => {
+  const attendu = {
+    fruits_legumes: ['Tomates cerises', 'Filet de citrons', 'Persil frisé', 'Salade verte'],
+    boulangerie: ['Pain complet', 'Pains au chocolat', 'Pain de mie complet'],
+    viandes: ['Filet de poulet', 'Steaks hachés 5 %', 'Pâté de campagne', 'Jambon blanc'],
+    poisson: ['Pavé de saumon', 'Noix de Saint-Jacques'],
+    cremerie: ['Oeufs bio', 'Yaourts aux fruits', 'Lait demi-écrémé', 'Fromage de chèvre', 'Crème liquide'],
+    surgeles: ['Épinards surgelés', 'Pommes noisettes', 'Crème glacée', 'Glace vanille'],
+    epicerie: ['Lait de coco', 'Thon en boîte', 'Sauce soja', 'Huile d’olive', 'Pâtes complètes', 'Sel fin'],
+    petit_dej: ['Compote de pommes', 'Café moulu', 'Chocolat noir', 'Langues de chat', 'Pain d\'épices'],
+    boissons: ['Thé glacé pêche', 'Jus multifruits', 'Eau', 'Bouteille de vin', 'Lait d\'amande'],
+    entretien: ['Tablettes lave-vaisselle', 'Eau de javel', 'Sacs de congélation', 'Piles', 'Vinaigre blanc'],
+    hygiene: ['Crème solaire', 'Lait pour bébé', 'Couches taille 4', 'Eau micellaire', 'Papier toilette'],
+    animaux: ['Nourriture pour chat', 'Croquettes', 'Litière'],
+  };
+  for (const [r, noms] of Object.entries(attendu)) for (const n of noms) assert.equal(rayons.rayonProbable(n), r, n);
+  assert.equal(rayons.rayonProbable('Machin truc'), null);
+  // Congélateur : « Divers » n'est plus le refuge.
+  for (const [n, c] of [['Filet de poulet', 3], ['Pavé de saumon', 4], ['Persil', 1], ['Glaçons', 5], ['Croissants', 7], ['Pâte brisée', 7], ['Comté', 8], ['Pommes dauphines', 1], ['Machin truc', null]]) assert.equal(rayons.categorieProduit(n), c, n);
+});
+
+test('courses : rubrique devinée, corrigée d\'une touche, retenue ; ce qui se congèle est proposé au rangement', async () => {
+  const add = async (produit, plus = {}) => (await call('POST', '/api/courses', { produit, ...plus }, 'Rb')).body;
+  const de = async (id) => { const c = (await state('Rb')).courses.liste.find((x) => x.id === id); return [c.rayon, c.categorie_id]; };
+  const jambon = await add('Jambon rubrique');
+  const lessive = await add('Lessive rubrique');
+  const inconnu = await add('Zigouigoui');
+  assert.equal(inconnu.rayon, 'a_classer');
+  assert.deepEqual([await de(jambon.id), await de(lessive.id), await de(inconnu.id)], [['viandes', 3], ['entretien', null], ['a_classer', null]]);
+  // Dans l'ordre du magasin, « À classer » à la fin.
+  const ordre = (await state('Rb')).courses.liste.filter((c) => c.etat === 'a_acheter').map((c) => rayons.RAYON_IDS.indexOf(c.rayon));
+  assert.deepEqual(ordre, [...ordre].sort((a, b) => a - b));
+  // Classé d'une touche : un poisson peut alors aller au congélateur. Annulable.
+  await call('PATCH', `/api/courses/${inconnu.id}`, { rayon: 'poisson' }, 'Rb');
+  assert.deepEqual(await de(inconnu.id), ['poisson', 4]);
+  await call('POST', '/api/undo', {}, 'Rb');
+  assert.deepEqual(await de(inconnu.id), ['a_classer', null]);
+  await call('POST', '/api/redo', {}, 'Rb');
+  assert.equal((await call('PATCH', `/api/courses/${inconnu.id}`, { rayon: 'nimporte' }, 'Rb')).status, 400);
+  // Acheté, puis retapé (même au pluriel) : la rubrique corrigée est retenue.
+  await call('PATCH', `/api/courses/${inconnu.id}`, { caddie: true }, 'Rb');
+  await call('POST', '/api/courses/terminer', {}, 'Rb');
+  const encore = await add('Zigouigouis');
+  assert.equal(encore.rayon, 'poisson');
+  // Produit que le foyer congèle déjà, même d'une rubrique qui ne se congèle pas : proposé, dans sa catégorie.
+  const it = (await call('POST', '/api/items', { produit: 'Compote congelée maison', categorie_id: 5 }, 'Rb')).body.id;
+  const compote = await add('Compote congelée maison', { rayon: 'petit_dej' });
+  assert.deepEqual(await de(compote.id), ['petit_dej', 5]);
+  // Page restée ouverte pendant la mise à jour : « autres » est reclassé, pas refusé.
+  const vieux = await add('Farine rubrique', { categorie_id: null, rayon: 'autres' });
+  assert.equal(vieux.rayon, 'epicerie');
+  await call('POST', `/api/items/${it}/sortie`, { quantite: 'tout' }, 'Rb');
+  for (const x of [jambon, lessive, encore, compote, vieux]) await call('POST', `/api/courses/${x.id}/retirer`, {}, 'Rb');
+});
+
+test('réglages : un seul changement a un nom précis pour « Annuler », et n\'écrase pas les autres', async () => {
+  const put = (payload) => app.inject({ method: 'PUT', url: '/api/reglages', headers: { 'x-device-id': 'reg' }, payload });
+  const lire = async () => (await app.inject({ url: '/api/reglages' })).json();
+  const avant = await lire();
+  assert.equal((await put({ durees: { 3: 9 } })).statusCode, 200);
+  assert.equal((await put({ sauvegarde: { sauvegarde_heure: '04:15' } })).statusCode, 200);
+  const r = await lire();
+  assert.equal(r.categories.find((c) => c.id === 3).duree_mois, 9);
+  assert.equal(r.sauvegarde_heure, '04:15');
+  assert.equal(r.sauvegarde_frequence, avant.sauvegarde_frequence);
+  assert.equal(r.categories.find((c) => c.id === 1).duree_mois, avant.categories.find((c) => c.id === 1).duree_mois);
+  const undo = async () => (await app.inject({ method: 'POST', url: '/api/undo', headers: { 'x-device-id': 'reg' } })).json().libelle;
+  assert.equal(await undo(), 'Heure des sauvegardes');
+  assert.equal(await undo(), 'Durée Viandes');
+  assert.deepEqual((await lire()).categories, avant.categories);
+  assert.equal((await put({ durees: { 3: 0 } })).statusCode, 400);
+});
+
+test('retour des courses : tous les fruits et légumes qui se congèlent sont proposés, pas la salade', async () => {
+  const cat = (n) => rayons.categorieArticle(n, rayons.rayonProbable(n));
+  for (const n of ['Brocolis', 'Courgettes', 'Poireaux', 'Tomates cerises', 'Persil', 'Patates douces', 'Légumes frais']) assert.equal(cat(n), 1, n);
+  for (const n of ['Fraises', 'Barquette de framboises', 'Bananes', 'Filet de citrons', 'Fruits']) assert.equal(cat(n), 5, n);
+  for (const n of ['Salade verte', 'Endives', 'Concombre', 'Radis', 'Pastèque', 'Pommes de terre', 'Lait', 'Lessive']) assert.equal(cat(n), null, n);
+  // Chaque fruit ou légume connu a une réponse : une catégorie, ou « ne se congèle pas ».
+  const r = rayons.RAYONS_COURSES.find((x) => x.id === 'fruits_legumes');
+  for (const n of [...r.produits, ...r.mots]) assert.ok([1, 5, null].includes(rayons.categorieArticle(n, r.id)), n);
 });

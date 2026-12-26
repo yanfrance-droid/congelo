@@ -1,5 +1,6 @@
 // Tests de bout en bout (parcours réels dans le navigateur), voir AGENTS.md §2 bis et §7.
-// Formats testés : Android 360×800, iPhone 390×844 (WebKit, moteur de Safari), PC 1440×900.
+// Formats testés : Android 360×800, iPhone 390×844 (WebKit, moteur de Safari), PC 1440×900 : tous les parcours.
+// Petit PC 1366×768 : parcours PC. iPad debout et couché (WebKit), tablette Android, téléphone couché : e2e/formats.spec.js (D-045).
 // PW_CHANNEL=chrome ou msedge : utiliser le navigateur déjà installé au lieu du Chromium de Playwright.
 import { defineConfig } from '@playwright/test';
 
@@ -24,6 +25,11 @@ export default defineConfig({
     { name: 'android', use: { browserName: 'chromium', channel, viewport: { width: 360, height: 800 }, ...mobile } },
     { name: 'iphone', use: { browserName: 'webkit', viewport: { width: 390, height: 844 }, ...mobile } },
     { name: 'pc', use: { browserName: 'chromium', channel, viewport: { width: 1440, height: 900 } } },
+    { name: 'petit-pc', testMatch: /(pc|formats)\.spec\.js/, use: { browserName: 'chromium', channel, viewport: { width: 1366, height: 768 } } },
+    { name: 'ipad-debout', testMatch: /formats\.spec\.js/, use: { browserName: 'webkit', viewport: { width: 820, height: 1180 }, ...mobile } },
+    { name: 'ipad-couche', testMatch: /formats\.spec\.js/, use: { browserName: 'webkit', viewport: { width: 1180, height: 820 }, ...mobile } },
+    { name: 'tablette-android', testMatch: /formats\.spec\.js/, use: { browserName: 'chromium', channel, viewport: { width: 1280, height: 800 }, ...mobile } },
+    { name: 'telephone-couche', testMatch: /formats\.spec\.js/, use: { browserName: 'webkit', viewport: { width: 844, height: 390 }, ...mobile } },
   ],
   webServer: {
     command: 'node e2e/server.js',

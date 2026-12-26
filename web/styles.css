@@ -62,7 +62,7 @@ button { cursor: pointer; }
 #app { min-height: 100dvh; }
 .sidebar, .desk-only, .desk-block { display: none; }
 /* Sur smartphone, une autre classe d'affichage (.btn-row…) ne doit jamais faire réapparaître un élément réservé au PC. */
-@media (max-width: 1023.98px) { .sidebar, .desk-only, .desk-block { display: none !important; } }
+@media not all and (min-width: 1024px) and (pointer: fine) { .sidebar, .desk-only, .desk-block { display: none !important; } }
 .topbar {
   position: sticky; top: 0; z-index: 5;
   display: flex; align-items: center; justify-content: space-between;
@@ -84,8 +84,9 @@ button { cursor: pointer; }
 .dock .tile { min-height: 50px; flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; padding: 6px 10px; }
 .dock .tile .n { font-size: 1.4rem; }
 .dock .chips { padding: 0 0 2px; }
-.dock .cat-tabs { margin-bottom: 6px; grid-template-columns: repeat(6, 1fr); gap: 4px; } /* vérification : une ligne */
-.dock .cat-tab { min-height: 50px; }
+.dock .cat-tabs { margin-bottom: 6px; grid-template-columns: repeat(4, 1fr); gap: 4px; } /* vérification : deux lignes */
+.dock .cat-tab { min-height: 48px; flex-direction: row; gap: 4px; }
+.dock .cat-tab .e { font-size: 1.2rem; }
 .dock .btn-row .btn { min-height: 48px; }
 .dock .progress { margin: 0 0 6px; height: 6px; }
 .dock .undo-chip { flex: none; display: inline-flex; align-items: center; gap: 4px; min-width: 48px; max-width: 42%; padding: 0 12px; border: 1px solid var(--line); background: var(--surface); color: var(--text); border-radius: 999px; font-size: 1.15rem; min-height: 48px; }
@@ -204,9 +205,13 @@ button { cursor: pointer; }
 .add-opts .stepper .v { min-width: 0; font-size: .9rem; font-weight: 700; white-space: nowrap; padding: 0 2px; }
 .add-opts .date-pill { margin: 0; flex: 1; min-width: 0; font-size: .8rem; line-height: 1.2; padding: 4px 10px; border-radius: 12px; }
 .sheet .cat-tabs { margin-bottom: 0; }
-/* 6 catégories : 3 par ligne, icône et nom côte à côte pour rester compact. */
+/* Rubriques des courses : 3 par ligne, 4 lignes, icône et nom côte à côte pour rester compact. */
 .sheet .cat-tab { min-height: 48px; flex-direction: row; gap: 6px; font-size: .8rem; padding: 2px 4px; }
 .sheet .cat-tab .e { font-size: 1.2rem; }
+.sheet .courses-tabs .cat-tab { font-size: .74rem; line-height: 1.15; gap: 5px; justify-content: flex-start; padding: 2px 6px; text-align: left; }
+/* Congélateur : habituels + 7 catégories, 4 par ligne, le nom sous l'icône. */
+.cat-tabs.huit { grid-template-columns: repeat(4, 1fr); }
+.sheet .huit .cat-tab { flex-direction: column; gap: 0; font-size: .7rem; line-height: 1.1; min-height: 56px; text-align: center; }
 .stepper button:disabled { opacity: .4; }
 .intro { margin: 0 4px 6px; }
 .unit { display: flex; align-items: center; gap: 6px; flex: none; }
@@ -230,6 +235,7 @@ details.advanced > summary::-webkit-details-marker { display: none; }
 .hist-plus { margin: 12px 0; }
 .btn:disabled { opacity: .5; }
 .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.btn-row.vide .btn { flex: 1; }
 .btn-row > .btn { flex: 1; }
 .icon-btn { border: 1px solid var(--line); background: var(--surface); border-radius: 10px; width: 48px; height: 48px; font-size: 1.2rem; }
 
@@ -256,8 +262,9 @@ details.advanced > summary::-webkit-details-marker { display: none; }
 .prod[aria-pressed="true"] { background: var(--brand); color: var(--brand-ink); border-color: var(--brand); font-weight: 700; }
 /* Historique (smartphone) : texte sur toute la largeur, les deux boutons en dessous. */
 .hist-row { flex-wrap: wrap; }
-.hist-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; width: 100%; }
-.hist-actions .btn { min-height: 48px; }
+.hist-actions { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; width: 100%; }
+.hist-actions .btn { min-height: 48px; padding: 0 4px; font-size: .9rem; }
+.jeter .btn { flex: 1; padding: 0 6px; }
 /* Poids d'un paquet : tous les choix visibles, sur deux lignes. */
 .chips.poids { display: grid; grid-template-columns: repeat(4, 1fr); overflow: visible; padding: 0 0 4px; }
 .chips.poids .chip { padding: 6px 4px; text-align: center; }
@@ -291,6 +298,7 @@ input[type=text], input[type=number], input[type=time], input[type=date], input[
 .field > label, .field > .label { display: block; font-size: .85rem; color: var(--muted); margin-bottom: 4px; font-weight: 600; }
 .field-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 52px; border-bottom: 1px solid var(--line); }
 .field-row:last-child { border-bottom: 0; }
+.field-row.long { padding: 8px 0; }
 .switch { position: relative; width: 52px; height: 48px; flex: none; } /* zone de toucher 48 px, interrupteur visible de 32 px */
 .switch input { opacity: 0; width: 100%; height: 100%; margin: 0; position: absolute; z-index: 1; cursor: pointer; }
 .switch span { position: absolute; left: 0; right: 0; top: 8px; bottom: 8px; background: var(--line); border-radius: 999px; transition: .15s; }
@@ -314,7 +322,20 @@ input[type=text], input[type=number], input[type=time], input[type=date], input[
 .inv-done { color: var(--green); font-weight: 700; }
 .inv-item .main { flex: 1; min-width: 0; }
 .inv-item .main .sub { display: block; }
-.inv-item.done { opacity: .5; }
+.inv-item.done .main { opacity: .5; }
+.inv-item .inv-modif { min-height: 48px; padding: 0 12px; font-size: .9rem; }
+.inv-actions button:disabled { opacity: .4; }
+.inv-actions [data-inv="moins"], .inv-actions [data-inv="plus"] { background: var(--surface-2); }
+.list-bottom.verif { padding-bottom: 72px; } /* place du message « Annuler » : il ne couvre pas le dernier produit */
+/* Produit trouvé pendant la vérification (D-039) : date en évidence, et « Il est ici » s'il est déjà connu. */
+.chips.quand { display: grid; grid-template-columns: 1fr 1fr; overflow: visible; padding: 0 0 4px; }
+.chips.quand .chip { padding: 6px 4px; text-align: center; }
+.chips.quand .autre { grid-column: 1 / -1; }
+.connus { border: 2px solid var(--brand); border-radius: 12px; padding: 10px; margin: 10px 0; display: grid; gap: 10px; }
+.connus p { margin: 0; }
+.connu { display: grid; gap: 6px; }
+.connu .sub { display: block; }
+.connu .btn { min-height: 48px; font-size: .95rem; padding: 6px; }
 .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; text-align: center; }
 .stats div { background: var(--surface-2); border-radius: 10px; padding: 8px 4px; }
 .stats b { display: block; font-size: 1.3rem; }
@@ -351,12 +372,12 @@ table.data td.actions .btn { min-height: 36px; padding: 4px 10px; font-size: .85
 .toolbar-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
 .toolbar-row input[type=text] { max-width: 320px; }
 
-/* ---------- PC ---------- */
-@media (min-width: 1024px) {
+/* ---------- PC : grand écran ET souris (D-045) ; même condition dans app.js ---------- */
+@media (min-width: 1024px) and (pointer: fine) {
   .mobile-only { display: none !important; }
   .desk-only { display: flex; }
   .desk-block { display: block; }
-  #app { display: grid; grid-template-columns: 230px 1fr; grid-template-rows: auto auto 1fr; min-height: 100vh; }
+  #app { display: grid; grid-template-columns: 230px minmax(0, 1fr); grid-template-rows: auto auto 1fr; min-height: 100vh; }
   .sidebar {
     display: flex; flex-direction: column; grid-row: 1 / span 3; background: var(--surface); border-right: 1px solid var(--line);
     padding: 18px 12px; position: sticky; top: 0; height: 100vh;
@@ -375,6 +396,7 @@ table.data td.actions .btn { min-height: 36px; padding: 4px 10px; font-size: .85
   .sheet { left: 50%; right: auto; bottom: auto; top: 50%; transform: translate(-50%, -50%); width: 560px; border-radius: 18px; animation: fade .15s; max-height: 86vh; }
   .sheet .grab { display: none; }
   .prod-grid { grid-template-columns: repeat(3, 1fr); }
+  .list-bottom.verif { padding-bottom: 0; }
   #toast, body.sheet-open #toast { left: auto; right: 24px; bottom: 24px; width: 420px; }
   body.sheet-open.toast-on .sheet { padding-bottom: 16px; }
 }
@@ -417,7 +439,7 @@ table.data td.actions .btn { min-height: 36px; padding: 4px 10px; font-size: .85
 .row-out:active { background: var(--green-bg); }
 .section-title { padding: 14px 4px 4px; font-size: .85rem; text-transform: uppercase; letter-spacing: .03em; }
 .section-title .muted { text-transform: none; letter-spacing: 0; }
-.section-action { min-height: 44px; font-size: .85rem; text-transform: none; letter-spacing: 0; }
+.section-action { min-height: 48px; font-size: .85rem; text-transform: none; letter-spacing: 0; }
 
 /* Résumé : trois compteurs, à lire d'un coup d'œil. */
 .resume { padding: 2px 0 6px; }
@@ -478,7 +500,9 @@ table.data input[data-edit="poids_g"] { width: 72px !important; }
 table.data input[data-edit="quantite"] { width: 56px !important; }
 table.data input[type="date"] { width: 132px; }
 table.data input[data-edit="poids_g"], table.data input[data-edit="quantite"] { text-align: right; }
-table.data th, table.data td { padding-left: 8px; padding-right: 8px; }
+table.data th, table.data td { padding-left: 6px; padding-right: 6px; }
+/* « (+1 mois) » passe sous la date : le tableau tient dans la largeur à 1440 px. */
+table.data td.limite { white-space: normal; }
 table.data td.actions .btn { padding: 0 10px; }
 
 /* Durées conseillées par produit (D-029) */
@@ -499,6 +523,11 @@ details.durees summary { min-height: 48px; display: flex; align-items: center; c
 .voyant .led { margin-top: 5px; }
 .voyant.ok { background: var(--green-bg); } .voyant.echec { background: var(--red-bg); }
 .voyant.echec b { color: var(--red); } .voyant.ok b { color: var(--green); }
+.theme-choix.deux { grid-template-columns: 1fr 1fr; }
+.field > .label { display: block; margin-bottom: 6px; font-weight: 600; font-size: .9rem; }
+.nc-aide { margin: 0 0 12px; padding: 12px; border-radius: 10px; background: var(--surface-2); font-size: .9rem; }
+.nc-aide ol { margin: 6px 0 10px; padding-left: 20px; } .nc-aide li { margin-bottom: 6px; } .nc-aide p { margin: 8px 0 0; }
+#nc[data-double="oui"] .si-non, #nc[data-double="non"] .si-oui { display: none; }
 details.aide { margin: 6px 0 10px; border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; }
 details.aide summary { min-height: 48px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
 details.aide ol { padding-left: 20px; margin: 0 0 8px; } details.aide li { margin-bottom: 6px; }
@@ -508,7 +537,6 @@ details.aide code { font-size: .85em; background: var(--surface-2); padding: 1px
 /* Réglages : onglets Général / Sauvegardes (zone pouce), journal, listes repliables */
 .chips.reg-tabs { display: grid; grid-template-columns: 1fr 1fr; overflow: visible; }
 .reg-tabs .chip { justify-content: center; gap: 6px; }
-.reg-tabs .led { width: 10px; height: 10px; }
 .desk .reg-tabs, body:not(.mobile) #view > .reg-tabs { max-width: 480px; margin-bottom: 12px; }
 table.journal { width: 100%; border-collapse: collapse; font-size: .85rem; }
 table.journal td { padding: 6px 6px 6px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
@@ -524,7 +552,40 @@ a.btn { text-decoration: none; color: inherit; display: inline-flex; align-items
   border-radius: 999px; background: var(--red); color: #fff; font-size: .7rem; font-weight: 700; line-height: 1; vertical-align: top; }
 .bottom-nav .ico { position: relative; }
 .bottom-nav .ico .badge { position: absolute; top: -6px; right: -14px; margin: 0; }
-.chip.verif-chip { border-style: dashed; }
+/* Stock : les filtres à gauche ; « Vérifier », une action, à part et toujours visible. */
+.dock-stock { display: flex; gap: 10px; align-items: stretch; }
+.dock-stock .filtres { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.verif-btn { flex: none; min-width: 68px; min-height: 48px; padding: 4px 8px; margin-bottom: 2px; border: 1.5px solid var(--brand); border-radius: 12px; background: var(--surface); color: var(--brand);
+  font-size: .78rem; font-weight: 700; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+.verif-btn .e { font-size: 1.2rem; line-height: 1; }
+
+/* Tout ce qui se déplie porte la même flèche. */
+summary.pli { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 48px; }
+summary.pli::-webkit-details-marker { display: none; }
+summary.pli::after { content: ''; flex: none; width: 9px; height: 9px; margin: -4px 4px 0 0; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform .15s; }
+details[open] > summary.pli::after { transform: rotate(225deg); margin-top: 4px; }
+summary.corriger { border: 1px solid var(--line); border-radius: 12px; padding: 0 12px; }
+details[open] > summary.corriger { margin-bottom: 10px; }
+
+/* Réglages : sommaire, puis une partie à la fois (D-046). */
+.reg-menu { display: flex; flex-direction: column; background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
+.reg-sommaire { min-height: calc(100dvh - 142px - var(--safe-b) - var(--dock-h)); } /* tout en bas : la liste entière au pouce */
+.reg-menu button { display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 7px 14px; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left; width: 100%; }
+.reg-menu button:last-child { border-bottom: 0; }
+.reg-menu .e { flex: none; width: 28px; text-align: center; font-size: 1.3rem; }
+.reg-menu .main { flex: 1; min-width: 0; }
+.reg-menu .sub { display: block; font-size: .85rem; color: var(--muted); overflow-wrap: anywhere; }
+.reg-menu button::after { content: ''; flex: none; width: 9px; height: 9px; border: solid var(--muted); border-width: 2px 2px 0 0; transform: rotate(45deg); }
+.reg-menu button[aria-current="page"] { background: var(--surface-2); box-shadow: inset 4px 0 var(--brand); }
+.reg-titre { font-size: .85rem; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; margin: 18px 4px 8px; }
+.etat-sauv { margin: 0 0 10px; padding: 12px 14px; border-radius: 12px; background: var(--surface-2); line-height: 1.5; }
+.etat-sauv b { font-size: 1.1rem; }
+.etat-sauv.ok { background: var(--green-bg); } .etat-sauv.ok b { color: var(--green); }
+.etat-sauv.echec { background: var(--red-bg); } .etat-sauv.echec b { color: var(--red); }
+details.bloc { background: var(--surface); border-radius: 12px; box-shadow: var(--shadow); margin-bottom: 8px; }
+details.bloc > summary { min-height: 56px; padding: 0 14px; font-weight: 600; }
+.bloc-corps { padding: 0 14px 14px; }
+.bloc-corps > p:first-child { margin-top: 0; }
 .courses-resume { padding: 0 2px 6px; }
 .courses-resume .barre { height: 8px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
 .courses-resume .barre span { display: block; height: 100%; background: var(--green); border-radius: 999px; transition: width .35s ease; }
@@ -543,7 +604,9 @@ a.btn { text-decoration: none; color: inherit; display: inline-flex; align-items
 .course-row.dans .check { background: var(--green); border-color: var(--green); animation: coche .25s ease; }
 .course-row.dans .name { text-decoration: line-through; color: var(--muted); font-weight: 500; }
 @keyframes coche { 0% { transform: scale(.6); } 70% { transform: scale(1.15); } 100% { transform: scale(1); } }
-.section-title.caddie-titre { margin-top: 8px; color: var(--green); }
+.section-title.caddie-titre { margin-top: 14px; color: var(--green); }
+.groupe:not(:first-child) > .list > .section-title:first-child, .section-title.caddie-titre:first-child { padding-top: 14px; }
+.resume .sep { display: none; }
 .chips.sugg { padding-bottom: 6px; }
 .chip.sugg-chip { border-style: dashed; background: var(--surface); white-space: nowrap; }
 .courses-dock { display: flex; gap: 8px; align-items: stretch; }
@@ -556,6 +619,45 @@ a.btn { text-decoration: none; color: inherit; display: inline-flex; align-items
 .fin-item .check { flex: none; width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--line); display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 800; }
 .fin-item[aria-pressed="true"] { border-color: var(--green); background: var(--green-bg); }
 .fin-item[aria-pressed="true"] .check { background: var(--green); border-color: var(--green); }
+/* Réglages facultatifs d'un article rangé (D-041). */
+/* Vider un congélateur : les actions restent au pouce pendant que la liste défile. */
+.fin-item[data-v] { text-align: left; }
+.aide-panne { margin: 0 0 10px; }
+.aide-panne summary { font-weight: 600; }
+.aide-panne ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
+.vider-actions { position: sticky; bottom: 0; margin: 0 -14px; padding: 8px 14px calc(16px + var(--safe-b));
+  background: var(--surface); border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
+.sheet.vider, body.sheet-open.toast-on .sheet.vider { padding-bottom: 0; } /* la marge du bas est dans la barre d'actions : rien ne dépasse dessous */
+@media not all and (min-width: 1024px) and (pointer: fine) { body.toast-on .vider-actions { padding-bottom: calc(24px + var(--safe-b) + var(--toast-h, 64px)); } }
+.vider-actions .deplacer { margin: 0; }
+.vider-actions .btn { min-height: 48px; }
+.vider-choix { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.fin-reglages { display: flex; flex-direction: column; gap: 8px; padding: 8px 0 10px 12px; margin-left: 12px; border-left: 3px solid var(--green); }
+.fin-reglages .chips.lieux { padding: 0; }
+.fin-reglages p { margin: 0; }
+.fin-reglages .stepper .v { min-width: 84px; font-size: 1rem; }
+/* Quantité d'un article de courses, sur la ligne. */
+.course-row .btn.qte { flex: none; min-height: 48px; min-width: 52px; padding: 0 8px; margin-left: 6px; align-self: center; }
+.course-row .btn.qte.un { color: var(--muted); font-weight: 500; }
+.course-row .stepper { flex: none; gap: 2px; }
+.course-row .stepper .v { border: 0; background: none; width: 44px; font-size: 1.1rem; }
+.course-row .name, .course-row .meta { white-space: normal; overflow-wrap: anywhere; }
+.grille { margin-top: 8px; }
+.grille .add-step:first-child { margin-top: 0; }
+.grille .add-step:not(:first-child) { margin-top: 10px; }
+.grille .nouveau { margin: 6px 0; }
+/* Rubrique d'un article : où il vient d'être mis, à corriger d'une touche. */
+div.classe { display: flex; align-items: center; gap: 8px; justify-content: space-between; margin-top: 8px; padding: 4px 4px 4px 12px; border-radius: 12px; background: var(--surface-2); font-size: .9rem; }
+div.classe.tape { background: var(--orange-bg); color: var(--orange); }
+div.classe .btn { flex: none; min-height: 48px; }
+.rub-ligne { scroll-margin-bottom: calc(var(--nav-h) + var(--safe-b) + var(--dock-h) + 8px); display: flex; justify-content: flex-end; padding: 4px 0 6px; }
+.rub-ligne .btn { min-height: 48px; font-size: .9rem; }
+.a-classer { margin: 8px 0; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); }
+.a-classer .chips { flex-wrap: wrap; margin-top: 8px; padding: 0; overflow: visible; }
+/* Article déjà sur la liste : « − » en enlève un. */
+.prod-liste { display: flex; gap: 4px; min-width: 0; }
+.prod-liste .prod { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.prod-liste .moins { flex: none; width: 48px; min-height: 52px; border: 1px solid var(--green); border-radius: 12px; background: var(--surface); color: var(--green); font-size: 1.4rem; font-weight: 700; }
 .courses-desk { display: grid; gap: 14px; max-width: 900px; }
 .courses-desk .other-form select { width: auto; }
 .courses-desk .desk-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
@@ -602,7 +704,7 @@ a.btn { text-decoration: none; color: inherit; display: inline-flex; align-items
 .conseil { margin: 10px 0 0; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); }
 details.tableau table { width: 100%; font-size: .85rem; }
 .bilan-grille { display: grid; gap: 14px; }
-@media (min-width: 1024px) { .bilan-grille { grid-template-columns: 1fr 1fr; } .cols { height: 220px; } }
+@media (min-width: 1024px) and (pointer: fine) { .bilan-grille { grid-template-columns: 1fr 1fr; } .cols { height: 220px; } }
 
 /* Courses : déjà au congélateur (D-036) */
 .course-row .au-cong, .courses-table .au-cong { color: var(--orange); font-weight: 700; }
@@ -614,3 +716,91 @@ details.tableau table { width: 100%; font-size: .85rem; }
 .garde-btn { display: inline-block; background: none; border: 0; padding: 10px 0; min-height: 48px; text-align: left; color: var(--text); cursor: pointer; }
 .garde-btn u { color: var(--brand); }
 .chips.durees { margin-top: 4px; }
+/* Acheté surgelé (facultatif, D-040) */
+p.garde-btn { margin: 0; cursor: default; }
+.surgele-zone { margin-bottom: 10px; }
+.surgele-zone p { margin: 8px 0 4px; }
+
+/* ==========================================================================
+   Formats d'écran (D-045)
+   ========================================================================== */
+
+/* Tableaux du PC : jamais plus larges que l'écran ; « Sortir 1 », « Remettre »… restent visibles quoi qu'il arrive. */
+.table-cadre { overflow-x: auto; border-radius: var(--radius); box-shadow: var(--shadow); }
+.table-cadre table.data { box-shadow: none; overflow: visible; }
+table.data .actions { position: sticky; right: 0; background: var(--surface); }
+table.data th.actions, table.data tbody tr:hover .actions { background: var(--surface-2); }
+table.data select { max-width: 130px; text-overflow: ellipsis; }
+table.data input[data-edit="produit"] { text-overflow: ellipsis; }
+table.historique td.nom { white-space: normal; min-width: 120px; overflow-wrap: anywhere; }
+
+/* PC étroit (portable) : marges et menu resserrés, puis colonnes allégées. Tout reste modifiable dans la fiche. */
+@media (min-width: 1024px) and (max-width: 1439.98px) and (pointer: fine) {
+  #app { grid-template-columns: 180px minmax(0, 1fr); }
+  .topbar { padding: 14px 16px; }
+  #banners { padding: 0 16px; }
+  #view { padding: 0 16px 32px; }
+  table.data { font-size: .94rem; }
+  table.data th { font-size: .74rem; letter-spacing: 0; }
+}
+@media (min-width: 1024px) and (max-width: 1299.98px) and (pointer: fine) {
+  table.data .cat-nom, table.data .c-congele_le { display: none; }
+  table.data .c-categorie { font-size: 0; } table.data .c-categorie > *::before { content: 'Cat.'; font-size: .7rem; }
+}
+@media (min-width: 1024px) and (max-width: 1149.98px) and (pointer: fine) {
+  #app { grid-template-columns: 158px minmax(0, 1fr); }
+  .sidebar { padding: 18px 6px; }
+  table.data td:has(> input[data-edit="produit"]) { min-width: 130px; }
+}
+
+/* Tablette et téléphone couché : l'écran tactile, avec deux colonnes pour remplir la largeur. */
+@media (min-width: 700px) and (max-width: 1023.98px), (min-width: 700px) and (pointer: coarse) {
+  .topbar, #view, .dock { padding-left: max(20px, env(safe-area-inset-left)); padding-right: max(20px, env(safe-area-inset-right)); }
+  .bottom-nav { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+  .list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; align-items: start; }
+  .list > .section-title { grid-column: 1 / -1; }
+  /* Courses : on lit la colonne de gauche, puis celle de droite, dans l'ordre du magasin. */
+  .list.courses:first-of-type { display: block; columns: 2; column-gap: 12px; }
+  .list.courses > .groupe { break-inside: avoid; padding-bottom: 14px; }
+  .groupe:not(:first-child) > .list > .section-title:first-child { padding-top: 2px; }
+  .groupe > .list { display: flex; gap: 6px; align-items: stretch; }
+  #view > .card, #view > .bloc, #view > .reg-titre, .reg-menu { width: 100%; max-width: 760px; margin-inline: auto; }
+  .bilan-grille { grid-template-columns: 1fr 1fr; align-items: start; }
+  .sheet, #toast { max-width: 720px; margin-inline: auto; }
+  .sheet .prod-grid { grid-template-columns: repeat(3, 1fr); }
+}
+
+/* Téléphone couché : peu de hauteur. Commandes sur une seule ligne, le reste pour la liste. */
+@media (orientation: landscape) and (max-height: 500px) and (min-width: 560px) {
+  :root { --nav-h: 50px; }
+  .topbar { position: static; padding-top: 6px; padding-bottom: 4px; }
+  .bottom-nav button { flex-direction: row; gap: 10px; font-size: .85rem; }
+  .bottom-nav .ico .badge { right: auto; left: -14px; }
+  .fab { width: 48px; height: 48px; bottom: calc(var(--safe-b) + 1px); font-size: 1.7rem; }
+  .dock { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding-top: 4px; padding-bottom: 4px; }
+  .dock > * { min-width: 0; }
+  .dock > .chips { flex: 1 1 0; padding: 0 !important; }
+  .dock > .chips.lieux { flex: 0 1 auto; max-width: 45%; }
+  .dock > .chips.reg-tabs { flex: 0 0 auto; }
+  .dock > .dock-stock { flex: 1; align-items: center; }
+  .dock-stock .filtres { flex-direction: row; align-items: center; gap: 10px; }
+  .filtres > .chips { flex: 1 1 0; min-width: 0; padding: 0; }
+  .filtres > .chips.lieux { flex: 0 1 auto; max-width: 45%; }
+  .filtres > .lieux + .chips { border-left: 1px solid var(--line); padding-left: 10px; }
+  .verif-btn { flex-direction: row; margin: 0; gap: 6px; }
+  .dock > .chips:not(.lieux) + .chips { border-left: 1px solid var(--line); padding-left: 10px !important; }
+  .dock > .banner, .dock > .cat-tabs { flex: 1 0 100%; margin: 0; order: -1; }
+  .dock .cat-tabs { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 1fr; }
+  .dock > .btn-row, .dock > .courses-dock, .dock > .btn { flex: 1 1 0; }
+  .cpt { flex-direction: row; align-items: baseline; gap: 8px; padding: 4px 10px; }
+  .cpt b { font-size: 1.2rem; }
+  .resume br, .list-bottom.verif > p { display: none; }
+  .resume .sep { display: inline; }
+  .card:has(> .progress) { padding: 8px 14px; margin-bottom: 8px; }
+}
+
+/* PC : le sommaire des réglages reste à gauche. */
+@media (min-width: 1024px) and (pointer: fine) {
+  .reg-pc { display: grid; grid-template-columns: 300px minmax(0, 640px); gap: 20px; align-items: start; }
+  .reg-pc .reg-menu { position: sticky; top: 12px; }
+}

@@ -41,6 +41,7 @@ export function buildApp({ logger = true } = {}) {
   app.post('/api/items/:id/sortie', async (req) => ({ ok: true, ...svc.sortie(device(req), req.params.id, req.body ?? {}) }));
   app.post('/api/items/:id/prolonger', async (req) => ({ ok: true, ...svc.prolonger(device(req), req.params.id, req.body ?? {}) }));
   app.put('/api/durees', async (req) => ({ ok: true, ...svc.changerDuree(device(req), req.body ?? {}) }));
+  app.post('/api/deplacements', async (req) => ({ ok: true, ...svc.deplacerGroupe(device(req), req.body ?? {}) }));
   app.post('/api/sorties', async (req) => ({ ok: true, ...svc.sortieGroupee(device(req), req.body ?? {}) }));
 
   app.post('/api/congelateurs', async (req) => ({ ok: true, ...svc.creerCongelateur(device(req), req.body ?? {}) }));
@@ -49,6 +50,7 @@ export function buildApp({ logger = true } = {}) {
 
   app.get('/api/archives', async (req) => svc.archives(req.query));
   app.post('/api/archives/:id/restaurer', async (req) => ({ ok: true, ...svc.restaurer(device(req), req.params.id) }));
+  app.patch('/api/archives/:id', async (req) => ({ ok: true, ...svc.changerMotif(device(req), req.params.id, req.body ?? {}) }));
   app.post('/api/archives/:id/supprimer', async (req) => ({ ok: true, ...svc.supprimerArchive(device(req), req.params.id) }));
 
   // Annuler / rétablir peut toucher aux réglages de sauvegarde : on reprogramme à chaque fois.
@@ -57,6 +59,7 @@ export function buildApp({ logger = true } = {}) {
 
   app.post('/api/inventaire/demarrer', async (req) => ({ ok: true, ...svc.inventaireDemarrer(device(req)) }));
   app.post('/api/inventaire/verifier', async (req) => ({ ok: true, ...svc.inventaireVerifier(device(req), req.body ?? {}) }));
+  app.post('/api/inventaire/retrouver', async (req) => ({ ok: true, ...svc.inventaireRetrouver(device(req), req.body ?? {}) }));
   app.post('/api/inventaire/categorie-ok', async (req) => ({ ok: true, ...svc.inventaireCategorieOk(device(req), req.body ?? {}) }));
   app.post('/api/inventaire/terminer', async (req) => ({ ok: true, ...svc.inventaireTerminer(device(req)) }));
 

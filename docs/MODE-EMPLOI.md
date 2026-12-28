@@ -369,7 +369,7 @@ Les durées conseillées sont plus justes : tous les hachés se gardent 3 mois e
 Pour un produit : **« changer »** sous « ⏱ Se garde… », à l'ajout ou dans sa fiche ; Congélo s'en souvient. La liste de vos choix (avec « Oublier ») est dans **Réglages → Durées de conservation**, où l'on change aussi la durée d'une catégorie. Pour un seul paquet encore bon, sa fiche permet **« Garder 1 mois de plus »**.
 
 **On est plusieurs à utiliser l'appli en même temps ?**
-Aucun problème : tout le monde voit la même liste. Chaque téléphone a son propre « Annuler ».
+Aucun problème : tout le monde voit la même liste. Les changements des autres s'affichent tout seuls, sans faire bouger la liste que vous êtes en train de lire. Chaque téléphone a son propre « Annuler ».
 
 **Où sont mes données ?**
 Uniquement sur le serveur de la maison, et dans vos sauvegardes (Nextcloud, copies sur l'ordinateur). Rien ne part sur Internet.

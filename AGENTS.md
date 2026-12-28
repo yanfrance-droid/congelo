@@ -158,6 +158,7 @@ Une fonctionnalité est terminée quand :
 - Ajouter une fenêtre de confirmation (utiliser « Annuler »). Seules exceptions : la restauration d'une sauvegarde (D-019) et la remise à zéro (D-022), qui remplacent ou vident toute la base.
 - Mettre un bouton d'action en haut de l'écran.
 - Ajouter un bouton « Enregistrer » dans les réglages : chaque réglage s'enregistre dès qu'on le change, avec « Annuler » (D-046). Seule exception : la connexion Nextcloud (« Enregistrer et tester »).
+- Écrire le contenu d'un écran avec `innerHTML` : passer par `ecrire()` (`web/app.js`). Un rafraîchissement automatique ne fait jamais bouger la page (D-048, vérifié par `e2e/defilement.spec.js`).
 - Supposer que tout le monde a (ou n'a pas) la double authentification Nextcloud : l'écran pose la question et guide dans les deux cas (D-047).
 - Supprimer une ligne de `archives` : une sortie est archivée pour toujours (base du Bilan). Une erreur corrigée passe en `statut = 'restauré'` (« Remettre ») ou `'supprimé'` (« Supprimer »). Seule exception : la remise à zéro, après une sauvegarde réussie (D-022).
 - Modifier la base sans passer par l'API (sinon l'action échappe à l'historique et à l'annulation).

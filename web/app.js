@@ -88,10 +88,21 @@ function setOnline(ok) {
   $('#net-status').hidden = ok;
 }
 
-async function refresh() {
+/** Relit l'état et redessine. `auto` : personne ne l'a demandé (minuterie, retour dans l'appli) → l'écran ne bouge pas (D-048). */
+let etatTour = 0; // chaque lecture ou action a son numéro : une réponse en retard n'écrase jamais une plus récente
+let etatAffiche = 0;
+async function refresh({ auto = false } = {}) {
+  const tour = ++etatTour;
   try {
-    S = await api('GET', '/api/state');
-    render();
+    const etat = await api('GET', '/api/state');
+    if (auto && S) {
+      await listeCalme();
+      if (tour !== etatTour || occupe()) return; // une action ou une saisie a commencé : on repassera
+    } else if (tour < etatAffiche) return;
+    etatAffiche = tour;
+    const premier = !S;
+    S = etat;
+    render(auto && !premier);
   } catch (e) {
     if (!S) $('#view').innerHTML = `<div class="empty"><div class="big">📡</div><p>${esc(e.message)}</p><button class="btn primary" data-action="retry">Réessayer</button></div>`;
   }
@@ -213,12 +224,75 @@ function confirmDialog(text, okLabel) {
   });
 }
 
+// ---------- L'écran ne bouge jamais tout seul (D-048) ----------
+let dernierDefilement = -Infinity;
+window.addEventListener('scroll', () => { dernierDefilement = performance.now(); }, { passive: true });
+/** Attend que la liste soit immobile : on ne redessine pas pendant que quelqu'un fait défiler. */
+async function listeCalme() {
+  while (performance.now() - dernierDefilement < 400) await new Promise((ok) => { setTimeout(ok, 150); });
+}
+/** Panneau ouvert, balayage ou saisie en cours : le rafraîchissement automatique attend son prochain passage. */
+function occupe() {
+  if ($('#sheet-root .sheet') || swipeEnCours) return true;
+  if (ui.view === 'reglages') return false; // les réglages gardent eux-mêmes la saisie en cours
+  return !!document.activeElement?.matches('input:not(#search), select, textarea');
+}
+/** Écran et filtres affichés : tant que rien n'y change, un nouveau dessin garde la place de la liste. */
+const cleEcran = () => JSON.stringify([ui.view, ui.tile, ui.cat, ui.lieu, ui.search, ui.sort, ui.histTab, ui.histPage, ui.histCat, ui.histMotif, ui.histDepuis, ui.bilanMois, ui.invCat, ui.invLieu, ui.reg]);
+
+// Rangées de filtres et tableaux qui défilent sur le côté : repérés par ce qu'ils contiennent.
+const surLeCote = (el) => [...el.querySelectorAll('.chips, .table-cadre')].map((e) => [Object.keys(e.querySelector('button')?.dataset ?? {})[0] + e.className, e]);
+// Lignes visibles, pour garder celle qu'on lit sous les yeux si une autre est ajoutée ou retirée au-dessus.
+const LIGNES = '[data-swipe], [data-row], [data-coche], [data-restore], .inv-item [data-id]';
+const cleLigne = (e) => e.dataset.swipe ?? e.dataset.row ?? e.dataset.coche ?? e.dataset.restore ?? e.dataset.id;
+function lignesVisibles(el) {
+  const m = new Map();
+  for (const e of el.querySelectorAll(LIGNES)) {
+    const r = e.getBoundingClientRect();
+    if (r.bottom > 60 && r.top < window.innerHeight && !m.has(cleLigne(e))) m.set(cleLigne(e), r.top);
+  }
+  return m;
+}
+
+/**
+ * Seule façon d'écrire le contenu d'un écran ou de la zone pouce. Renvoie false si rien n'a été touché.
+ * `auto` et même contenu : on ne touche à rien. Sinon la page reste où elle était, et les filtres aussi.
+ */
+function ecrire(el, html, auto = false) {
+  if (auto && el._html === html) return false;
+  const y = window.scrollY;
+  const cle = cleEcran();
+  const reperes = auto && y > 0 && el.id === 'view' && el._cle === cle ? lignesVisibles(el) : null;
+  const cotes = el._vue === ui.view ? new Map(surLeCote(el).filter(([, e]) => e.scrollLeft > 0).map(([k, e]) => [k, e.scrollLeft])) : new Map();
+  const chercher = auto && document.activeElement?.id === 'search' ? document.activeElement.selectionStart : null;
+  el.innerHTML = html;
+  el._html = html;
+  el._cle = cle;
+  el._vue = ui.view;
+  if (cotes.size) for (const [k, e] of surLeCote(el)) if (cotes.has(k)) e.scrollLeft = cotes.get(k);
+  if (chercher !== null && $('#search')) { $('#search').focus({ preventScroll: true }); $('#search').setSelectionRange(chercher, chercher); }
+  if (el.id !== 'view' || !y) return true;
+  let cible = y;
+  if (reperes?.size) {
+    // Décalage du plus grand nombre : une ligne partie ailleurs (cochée, vérifiée) n'entraîne pas la page.
+    const apres = window.scrollY;
+    const ecarts = [];
+    for (const e of el.querySelectorAll(LIGNES)) {
+      const k = cleLigne(e);
+      if (reperes.has(k)) { ecarts.push(e.getBoundingClientRect().top + apres - y - reperes.get(k)); reperes.delete(k); }
+    }
+    ecarts.sort((a, b) => a - b);
+    if (ecarts.length) cible = y + ecarts[Math.floor(ecarts.length / 2)];
+  }
+  if (Math.abs(window.scrollY - cible) > 1) window.scrollTo(0, cible);
+  return true;
+}
+
 // ---------- Zone pouce (smartphone) ----------
 let bannersHtml = ''; // bandeaux du moment : en haut sur PC, dans la zone pouce sur smartphone
-function setDock(html) {
+function setDock(html, auto = false) {
   const d = $('#dock');
-  d.innerHTML = isDesk() ? '' : bannersHtml + html;
-  mesurerDock();
+  if (ecrire(d, isDesk() ? '' : bannersHtml + html, auto)) mesurerDock();
 }
 function mesurerDock() {
   const d = $('#dock');
@@ -302,28 +376,29 @@ function lieuChips(current, attr, { tous = true, label = 'Congélateurs' } = {})
 }
 const lieuTag = (id) => (plusieursLieux() ? ` <span class="lieu">📍 ${esc(lieuNom(id))}</span>` : '');
 
-function render() {
+function render(auto = false) {
   if (!S) return;
-  renderCadre();
-  renderBanners();
-  setDock('');
-  ({ stock: viewStock, courses: viewCourses, historique: viewHistorique, inventaire: viewInventaire, reglages: viewReglages })[ui.view]();
+  renderCadre(auto);
+  renderBanners(auto);
+  // La zone pouce n'est vidée qu'en changeant d'écran : la vider à chaque fois raccourcissait la page, qui remontait.
+  if (isDesk() || $('#dock')._vue !== ui.view) setDock('');
+  ({ stock: viewStock, courses: viewCourses, historique: viewHistorique, inventaire: viewInventaire, reglages: viewReglages })[ui.view](auto);
 }
 
 /** Titre, menus et boutons annuler / rétablir : tout sauf le contenu de l'écran. */
-function renderCadre() {
+function renderCadre(auto = false) {
   const title = VIEWS.find((v) => v.id === ui.view).label;
   $('#view-title').textContent = ui.view === 'stock' ? 'Mon congélateur' : title;
   document.title = `Congélo — ${title}`;
 
   const nbCourses = S.courses?.liste.filter((c) => c.etat === 'a_acheter').length ?? 0;
   const badge = (v) => (v.id === 'courses' && nbCourses ? `<span class="badge" aria-label="${nbCourses} à acheter">${nbCourses}</span>` : '');
-  $('.side-nav').innerHTML = VIEWS.map((v) => `<button data-view="${v.id}" ${ui.view === v.id ? 'aria-current="page"' : ''}><span aria-hidden="true">${v.ico}</span>${v.label}${badge(v)}</button>`).join('');
+  ecrire($('.side-nav'), VIEWS.map((v) => `<button data-view="${v.id}" ${ui.view === v.id ? 'aria-current="page"' : ''}><span aria-hidden="true">${v.ico}</span>${v.label}${badge(v)}</button>`).join(''), auto);
   const mob = VIEWS.filter((v) => !v.pcSeulement).map((v) => `<button data-view="${v.id}" ${ui.view === v.id ? 'aria-current="page"' : ''}><span class="ico" aria-hidden="true">${v.ico}${badge(v)}</span>${v.label}</button>`);
   mob.splice(2, 0, '<span class="spacer"></span>');
   const fab = $('.fab');
   if (fab) fab.setAttribute('aria-label', ui.view === 'courses' ? 'Ajouter aux courses' : 'Ajouter un produit');
-  $('.bottom-nav').innerHTML = mob.join('');
+  ecrire($('.bottom-nav'), mob.join(''), auto);
 
   const fenetre = `Rien à annuler depuis ${S.undo.fenetre_min ?? 10} minutes`;
   document.querySelectorAll('.toolbar [data-action="undo"]').forEach((b) => {
@@ -339,7 +414,7 @@ function renderCadre() {
   });
 }
 
-function renderBanners() {
+function renderBanners(auto = false) {
   const b = [];
   if (S.sauvegarde.alerte) b.push(`<div class="banner err"><span>⚠️ ${esc(S.sauvegarde.message)}</span><button data-view="reglages" data-partie="sauvegardes">Voir</button></div>`);
   if (S.inventaire.enCours && ui.view !== 'inventaire') {
@@ -349,7 +424,7 @@ function renderBanners() {
     b.push(`<div class="banner info"><span>📋 Le congélateur n'a pas été vérifié depuis un moment</span><button data-view="inventaire">Vérifier</button></div>`);
   }
   bannersHtml = b.join('');
-  $('#banners').innerHTML = isDesk() ? bannersHtml : '';
+  ecrire($('#banners'), isDesk() ? bannersHtml : '', auto);
 }
 
 // ---------- Vue Stock ----------
@@ -423,10 +498,10 @@ function resumeHtml() {
     <p class="muted small">${prod(S.stock.length)} · ${paquets(total)} au congélateur${parLieu}</p></div>`;
 }
 
-function viewStock() {
+function viewStock(auto = false) {
   const items = filteredStock();
   const v = $('#view');
-  if (isDesk()) return viewStockDesk(items);
+  if (isDesk()) return viewStockDesk(items, auto);
   let list;
   if (!S.stock.length) {
     list = `<div class="empty"><div class="big">🧊</div><p>Le congélateur est vide.<br>Touchez <b>＋</b> en bas pour ajouter un produit.</p></div>`;
@@ -444,17 +519,17 @@ function viewStock() {
     }).join('');
     list = `<ul class="list">${sections}</ul>`;
   }
-  v.innerHTML = `<div class="list-bottom">${S.stock.length ? resumeHtml() : ''}${list}</div>`;
+  const neuf = ecrire(v, `<div class="list-bottom">${S.stock.length ? resumeHtml() : ''}${list}</div>`, auto);
   // « Vérifier » est une action : à part des filtres, toujours visible.
   // Congélateur vide : rien à filtrer, mais on peut commencer par un inventaire.
   setDock(S.stock.length
     ? `<div class="dock-stock"><div class="filtres">${plusieursLieux() ? lieuChips(ui.lieu, 'lieu') : ''}${catChips(ui.cat, 'cat').replace('<button class="chip"', `${undoChip()}<button class="chip"`)}</div>
       <button class="verif-btn" data-view="inventaire" aria-label="Vérifier le congélateur"><span class="e" aria-hidden="true">📋</span>Vérifier</button></div>`
-    : `<div class="btn-row vide">${undoChip()}<button class="btn" data-view="inventaire" aria-label="Vérifier le congélateur">📋 Vérifier</button></div>`);
-  bindSwipes(v);
+    : `<div class="btn-row vide">${undoChip()}<button class="btn" data-view="inventaire" aria-label="Vérifier le congélateur">📋 Vérifier</button></div>`, auto);
+  if (neuf) bindSwipes(v);
 }
 
-function viewStockDesk(items) {
+function viewStockDesk(items, auto) {
   const { col, dir } = ui.sort;
   const sorted = [...items].sort((a, b) => {
     const cle = (x) => (col === 'categorie' ? catById(x.categorie_id).nom : col === 'lieu' ? lieuNom(x.congelateur_id) : (x[col] ?? 0));
@@ -463,7 +538,7 @@ function viewStockDesk(items) {
     return (typeof va === 'number' ? va - vb : String(va).localeCompare(String(vb), 'fr')) * dir;
   });
   const th = (c, l) => `<th class="c-${c}"><button data-sort="${c}">${l}${col === c ? (dir > 0 ? ' ▲' : ' ▼') : ''}</button></th>`;
-  $('#view').innerHTML = tilesHtml() + `
+  ecrire($('#view'), tilesHtml() + `
     <div class="toolbar-row">
       <input type="text" id="search" placeholder="Rechercher un produit…" value="${esc(ui.search)}" aria-label="Rechercher">
       ${catChips(ui.cat, 'cat').replace('class="chips"', 'class="chips" style="padding:0"')}
@@ -487,7 +562,7 @@ function viewStockDesk(items) {
           <button class="btn good" data-out="${i.id}" title="Sortir 1">Sortir 1</button>
           <button class="btn" data-item="${i.id}" title="Ouvrir la fiche : sortir une partie, déplacer, jeter…">Fiche</button>
         </td></tr>`;
-    }).join('')}</tbody></table></div>` : `<div class="empty"><p>${S.stock.length ? 'Aucun produit pour ce filtre.' : 'Le congélateur est vide. Cliquez sur « Ajouter ».'}</p></div>`}`;
+    }).join('')}</tbody></table></div>` : `<div class="empty"><p>${S.stock.length ? 'Aucun produit pour ce filtre.' : 'Le congélateur est vide. Cliquez sur « Ajouter ».'}</p></div>`}`, auto);
   const s = $('#search');
   s.oninput = () => { ui.search = s.value; const pos = s.selectionStart; viewStock(); const n = $('#search'); n.focus(); n.setSelectionRange(pos, pos); };
 }
@@ -609,6 +684,7 @@ async function ajouterDerniersAuxCourses(articles) {
 }
 
 async function cocherCourse(id, caddie) {
+  etatTour += 1; // une lecture automatique partie avant cette coche ne doit pas la faire clignoter
   vibrate(caddie ? 25 : 10);
   const attente = coursesEnAttente().filter((a) => a.id !== id);
   attente.push({ id, caddie, base: S.base_id });
@@ -659,8 +735,13 @@ function retirerCourse(id, row) {
 let dernierCourses = '';
 async function syncCourses(force = false) {
   if (coursesEnAttente().length && !force) await envoyerAttente();
+  const tour = etatTour;
   let r;
   try { r = await api('GET', '/api/courses'); } catch { return; }
+  if (!force) {
+    await listeCalme();
+    if (tour !== etatTour) return; // une action est passée devant : la prochaine lecture sera à jour
+  }
   const sig = JSON.stringify([r.liste, r.suggestions]);
   S.courses = { liste: r.liste, suggestions: r.suggestions, caddie: r.caddie };
   S.base_id = r.base_id;
@@ -670,9 +751,8 @@ async function syncCourses(force = false) {
   if (!force && sig === dernierCourses) return;
   // Champ d'ajout PC vide et sélectionné : on peut redessiner, puis on lui rend la main.
   const champPc = document.activeElement?.matches('[data-form="course-pc"] input[name="nom"]') && !document.activeElement.value;
-  const occupe = $('#sheet-root .sheet') || swipeEnCours || (document.activeElement?.matches('input, select, textarea') && !champPc);
-  if (ui.view === 'courses' && !occupe) {
-    render();
+  if (ui.view === 'courses' && (champPc || !occupe())) {
+    render(true);
     if (champPc) $('[data-form="course-pc"] input[name="nom"]')?.focus();
   }
 }
@@ -714,14 +794,14 @@ function courseRowHtml(c, { avecCat = false } = {}) {
     </div></li>${ui.courseQte === c.id ? `<li class="rub-ligne"><button class="btn" data-classer="${c.id}" aria-label="Rubrique de ${esc(c.produit)} : ${esc(k.nom)}, changer">${k.icone} ${esc(k.nom)} · <u>changer de rubrique</u></button></li>` : ''}`;
 }
 
-function viewCourses() {
+function viewCourses(auto = false) {
   const v = $('#view');
   const liste = listeCourses();
   const aAcheter = liste.filter((c) => c.etat === 'a_acheter');
   const caddie = liste.filter((c) => c.etat === 'caddie');
   const attente = coursesEnAttente().length;
   dernierCourses = JSON.stringify([S.courses?.liste, S.courses?.suggestions]);
-  if (isDesk()) return viewCoursesDesk(v, aAcheter, caddie, attente);
+  if (isDesk()) return viewCoursesDesk(v, aAcheter, caddie, attente, auto);
   const sugg = suggestionsVisibles();
   const total = liste.length;
   let html;
@@ -743,15 +823,15 @@ function viewCourses() {
         ${caddie.length ? `<li class="section-title caddie-titre"><span>🛒 <b>Dans le caddie</b> <span class="muted">· ${caddie.length}</span></span></li>${caddie.map((c) => courseRowHtml(c, { avecCat: true })).join('')}` : ''}
       </ul>`;
   }
-  v.innerHTML = `<div class="list-bottom">${html}</div>`;
+  const neuf = ecrire(v, `<div class="list-bottom">${html}</div>`, auto);
   const suggHtml = sugg.length ? `<div class="chips sugg" role="group" aria-label="Suggestions">${sugg.map((x, k) => `<button class="chip sugg-chip" data-sugg="${k}" title="${x.raison === 'fini' ? 'Plus au congélateur' : "Plus qu'un paquet"}">＋ ${esc(x.produit)} <span class="muted">· ${x.raison === 'fini' ? 'fini' : 'presque'}</span></button>`).join('')}</div>` : '';
-  if (!total) { setDock(suggHtml + undoChip()); return; }
+  if (!total) { setDock(suggHtml + undoChip(), auto); return; }
   setDock(`${suggHtml}<div class="courses-dock">${undoChip()}<button class="btn primary wide" data-action="courses-fin" ${caddie.length ? '' : 'disabled'}>${caddie.length ? `✓ Terminer les courses (${caddie.length})` : 'Cochez ce qui est dans le caddie'}</button></div>`);
-  bindSwipes(v, retirerCourse);
+  if (neuf) bindSwipes(v, retirerCourse);
 }
 
 /** PC : liste à cocher, quantités modifiables, ajout au clavier, suggestions, impression. */
-function viewCoursesDesk(v, aAcheter, caddie, attente) {
+function viewCoursesDesk(v, aAcheter, caddie, attente, auto) {
   const sugg = suggestionsVisibles();
   const ligne = (c) => {
     const k = catCourse(c);
@@ -762,7 +842,7 @@ function viewCoursesDesk(v, aAcheter, caddie, attente) {
       <td><select data-crayon="${c.id}" aria-label="Rubrique de ${esc(c.produit)}">${(k === A_CLASSER ? [A_CLASSER, ...RAYONS_COURSES] : RAYONS_COURSES).map((r) => `<option value="${r.id}" ${r.id === k.id ? 'selected' : ''}>${r.icone} ${esc(r.nom)}</option>`).join('')}</select></td>
       <td><button class="btn" data-cretirer="${c.id}" aria-label="Retirer ${esc(c.produit)}">Retirer</button></td></tr>`;
   };
-  v.innerHTML = `<div class="courses-desk">
+  ecrire(v, `<div class="courses-desk">
     <div class="card">
       <form class="other-form" data-form="course-pc">
         <input type="text" name="nom" maxlength="60" placeholder="Ajouter un article… (Entrée)" aria-label="Article à ajouter" autocomplete="off" list="articles-connus">
@@ -779,7 +859,7 @@ function viewCoursesDesk(v, aAcheter, caddie, attente) {
       ${attente ? `<p class="small attente">⏳ ${attente} coche(s) en attente de réseau</p>` : ''}
       ${aAcheter.length ? `<table class="table courses-table"><tbody>${aAcheter.map(ligne).join('')}</tbody></table>` : '<p class="muted">Rien à acheter.</p>'}
       ${caddie.length ? `<h3>🛒 Dans le caddie (${caddie.length})</h3><table class="table courses-table"><tbody>${caddie.map(ligne).join('')}</tbody></table>` : ''}
-    </div></div>`;
+    </div></div>`, auto);
 }
 
 function printCourses() {
@@ -1487,9 +1567,11 @@ const histOnglets = () => `<div class="chips reg-tabs" role="tablist" aria-label
 
 const HIST_PAGE = 300;
 
-async function viewHistorique() {
-  if (ui.histTab === 'bilan') return viewBilan();
+let histTour = 0; // seule la dernière demande de l'utilisateur s'affiche, même si une plus ancienne répond après
+async function viewHistorique(auto = false) {
+  if (ui.histTab === 'bilan') return viewBilan(auto);
   const v = $('#view');
+  const tour = auto ? histTour : ++histTour;
   // Par pages de 300 : une de plus est demandée pour savoir s'il en reste (« Voir les sorties plus anciennes »).
   const page = ui.histPage ?? 0;
   const q = new URLSearchParams({ limit: HIST_PAGE + 1, offset: page * HIST_PAGE });
@@ -1497,8 +1579,12 @@ async function viewHistorique() {
   if (ui.histMotif) q.set('motif', ui.histMotif);
   if (ui.histDepuis) q.set('depuis', ui.histDepuis);
   let rows;
-  try { rows = await api('GET', `/api/archives?${q}`); } catch (e) { v.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
-  if (ui.view !== 'historique') return;
+  try { rows = await api('GET', `/api/archives?${q}`); } catch (e) {
+    if (!auto && tour === histTour && ui.view === 'historique') ecrire(v, `<div class="empty">${esc(e.message)}</div>`);
+    return; // réseau perdu pendant la lecture : la liste reste affichée, « Hors ligne » le signale en haut
+  }
+  if (auto) await listeCalme();
+  if (ui.view !== 'historique' || tour !== histTour) return;
   const encore = rows.length > HIST_PAGE;
   if (encore) rows = rows.slice(0, HIST_PAGE);
   const plus = (encore ? `<button class="btn wide hist-plus" data-histpage="${page + 1}">Voir les sorties plus anciennes</button>` : '')
@@ -1506,25 +1592,25 @@ async function viewHistorique() {
   const motifs = `<div class="chips">${[['', 'Tout'], ['consommé', 'Sortis'], ['jeté', 'Jetés'], ['écart inventaire', 'Absents (vérification)']].map(([k, l]) => `<button class="chip" data-hmotif="${k}" aria-pressed="${(ui.histMotif || '') === k}">${l}</button>`).join('')}</div>`;
   const vide = !rows.length && !page && !ui.histCat && !ui.histMotif && !ui.histDepuis; // rien à filtrer : pas de filtres
   if (vide) {
-    setDock(histOnglets());
-    v.innerHTML = `${isDesk() ? histOnglets() : ''}<div class="empty"><div class="big">🕘</div><p>Rien n'est encore sorti du congélateur.</p></div>`;
+    setDock(histOnglets(), auto);
+    ecrire(v, `${isDesk() ? histOnglets() : ''}<div class="empty"><div class="big">🕘</div><p>Rien n'est encore sorti du congélateur.</p></div>`, auto);
     return;
   }
   if (isDesk()) {
-    v.innerHTML = `${histOnglets()}<div class="toolbar-row">${catChips(ui.histCat, 'hcat', catsVisibles(S.historique_a_classer)).replace('class="chips"', 'class="chips" style="padding:0"')}
+    ecrire(v, `${histOnglets()}<div class="toolbar-row">${catChips(ui.histCat, 'hcat', catsVisibles(S.historique_a_classer)).replace('class="chips"', 'class="chips" style="padding:0"')}
       <label class="small muted">Depuis <input type="date" id="h-depuis" value="${ui.histDepuis || ''}" style="width:auto;min-height:40px"></label>
       <span style="flex:1"></span><a class="btn" href="/api/export/archives.csv">Export CSV</a></div>${motifs}
       ${rows.length ? `<div class="table-cadre"><table class="data historique"><thead><tr><th>Sorti le</th>${plusieursLieux() ? '<th>Congélateur</th>' : ''}<th class="c-categorie"><span>Catégorie</span></th><th>Produit</th><th>Poids</th><th>Paquets</th><th>Comment</th><th class="c-congele_le">Congelé le</th><th>Resté au congélateur</th><th class="actions"></th></tr></thead><tbody>
       ${rows.map((a) => `<tr><td>${fmtDateTime(a.sorti_le)}</td>${plusieursLieux() ? `<td>${esc(a.congelateur ?? '')}</td>` : ''}<td title="${esc(a.categorie)}">${a.icone}<span class="cat-nom"> ${esc(a.categorie)}</span></td><td class="nom">${esc(a.produit)}</td><td>${poidsTexte(a.poids_g)}</td><td>${a.partie ? 'une partie' : a.quantite}</td><td>${motifCellule(a)}</td><td class="c-congele_le">${fmtDate(a.congele_le)}</td><td>${dureeTexte(a.jours_au_congelateur)}</td>
         <td class="actions"><button class="btn" data-restore="${a.id}" title="Le produit revient au congélateur avec sa date de congélation">Remettre</button>
-          <button class="btn danger" data-hsuppr="${a.id}" data-nom="${esc(a.produit)}" title="Erreur de saisie : la ligne disparaît de l'historique, le produit ne revient pas">Supprimer</button></td></tr>`).join('')}</tbody></table></div>${plus}` : '<div class="empty">Aucune sortie pour ce filtre.</div>'}`;
+          <button class="btn danger" data-hsuppr="${a.id}" data-nom="${esc(a.produit)}" title="Erreur de saisie : la ligne disparaît de l'historique, le produit ne revient pas">Supprimer</button></td></tr>`).join('')}</tbody></table></div>${plus}` : '<div class="empty">Aucune sortie pour ce filtre.</div>'}`, auto);
     $('#h-depuis').onchange = (e) => { ui.histDepuis = e.target.value || null; ui.histPage = 0; viewHistorique(); };
     return;
   }
   const byDay = {};
   for (const a of rows) (byDay[a.sorti_le.slice(0, 10)] ??= []).push(a);
-  setDock(catChips(ui.histCat, 'hcat', catsVisibles(S.historique_a_classer)) + motifs.replace('class="chips"', 'class="chips" style="padding:0"') + histOnglets());
-  v.innerHTML = (rows.length ? `<p class="muted small intro">Tout ce qui est sorti du congélateur. Une erreur ? « Remettre » si le produit est encore au congélateur, « Plutôt jeté » s'il n'a pas été mangé, « Supprimer » pour effacer la ligne.</p>` + Object.entries(byDay).map(([d, list]) => `
+  setDock(catChips(ui.histCat, 'hcat', catsVisibles(S.historique_a_classer)) + motifs.replace('class="chips"', 'class="chips" style="padding:0"') + histOnglets(), auto);
+  ecrire(v, (rows.length ? `<p class="muted small intro">Tout ce qui est sorti du congélateur. Une erreur ? « Remettre » si le produit est encore au congélateur, « Plutôt jeté » s'il n'a pas été mangé, « Supprimer » pour effacer la ligne.</p>` + Object.entries(byDay).map(([d, list]) => `
     <div class="group-title">${fmtDate(d)}</div>
     <ul class="list">${list.map((a) => `<li class="row hist-row" style="cursor:default">
       <span class="cat" aria-hidden="true">${a.icone}</span>
@@ -1534,7 +1620,7 @@ async function viewHistorique() {
         <button class="btn" data-restore="${a.id}" aria-label="Remettre au congélateur : ${esc(a.produit)}">Remettre</button>${motifBouton(a)}
         <button class="btn danger" data-hsuppr="${a.id}" data-nom="${esc(a.produit)}" aria-label="Supprimer de l'historique : ${esc(a.produit)}">Supprimer</button>
       </span></li>`).join('')}</ul>`).join('') + plus
-    : '<div class="empty"><p>Aucune sortie pour ce filtre.</p></div>');
+    : '<div class="empty"><p>Aucune sortie pour ce filtre.</p></div>'), auto);
 }
 
 // ---------- Bilan (D-034) ----------
@@ -1571,12 +1657,17 @@ function colonnesHtml(mois) {
   </div>`;
 }
 
-async function viewBilan() {
+async function viewBilan(auto = false) {
   const v = $('#view');
+  const tour = auto ? histTour : ++histTour;
   const periode = ui.bilanMois ?? 12;
   let b;
-  try { b = await api('GET', `/api/bilan?mois=${periode}`); } catch (e) { v.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
-  if (ui.view !== 'historique' || ui.histTab !== 'bilan') return;
+  try { b = await api('GET', `/api/bilan?mois=${periode}`); } catch (e) {
+    if (!auto && tour === histTour && ui.view === 'historique') ecrire(v, `<div class="empty">${esc(e.message)}</div>`);
+    return;
+  }
+  if (auto) await listeCalme();
+  if (ui.view !== 'historique' || ui.histTab !== 'bilan' || tour !== histTour) return;
   const periodes = `<div class="chips" role="group" aria-label="Période">${[3, 6, 12].map((m) => `<button class="chip" data-bilanmois="${m}" aria-pressed="${periode === m}">${m} mois</button>`).join('')}</div>`;
   const cat = (id) => catById(id) ?? { icone: '🛒', nom: 'À classer' };
   const cm = b.ce_mois;
@@ -1626,12 +1717,11 @@ async function viewBilan() {
         ${barresHtml(c.plus_achetes, { valeur: (x) => x.fois, libelle: (x) => `${rubrique(x.rayon).icone} ${esc(x.produit)}`, serie: 'mange', unite: (x) => `${x.fois} fois` })}` : '<p class="muted small">Aucune course terminée sur la période. Elles apparaîtront ici après « Terminer les courses ».</p>'}
       </div>
     </div>`;
-  if (isDesk()) {
-    v.innerHTML = `${histOnglets()}<div class="toolbar-row">${periodes.replace('class="chips"', 'class="chips" style="padding:0"')}</div>${html}`;
-  } else {
-    v.innerHTML = `<div class="list-bottom bilan">${html}</div>`;
-    setDock(periodes + histOnglets());
-  }
+  const neuf = ecrire(v, isDesk()
+    ? `${histOnglets()}<div class="toolbar-row">${periodes.replace('class="chips"', 'class="chips" style="padding:0"')}</div>${html}`
+    : `<div class="list-bottom bilan">${html}</div>`, auto);
+  if (!isDesk()) setDock(periodes + histOnglets(), auto);
+  if (!neuf) return; // même contenu : les colonnes réagissent déjà au toucher
   // Survol ou toucher d'une colonne : le détail du mois s'affiche (aussi au clavier).
   const tip = v.querySelector('.bilan-tip');
   v.querySelectorAll('.col').forEach((col) => {
@@ -1649,7 +1739,7 @@ async function viewBilan() {
 }
 
 // ---------- Vue Inventaire ----------
-function viewInventaire() {
+function viewInventaire(auto = false) {
   const v = $('#view');
   const inv = S.inventaire;
   if (!inv.enCours) {
@@ -1657,7 +1747,7 @@ function viewInventaire() {
       const items = S.stock.filter((i) => i.categorie_id === c.id);
       return { c, n: items.length, q: items.reduce((s, i) => s + i.quantite, 0), alert: items.filter((i) => i.statut !== 'ok').length };
     });
-    v.innerHTML = `
+    ecrire(v, `
       <div class="card explain"><h2>Vérifier le congélateur</h2>
         <p><b>À quoi ça sert ?</b> À remettre l'appli d'accord avec ce qu'il y a vraiment dans le congélateur, par exemple quand quelqu'un a pris un produit sans le noter.</p>
         <p><b>Comment ?</b> Ouvrez le congélateur. L'appli montre les produits d'une catégorie ; pour chacun, touchez :</p>
@@ -1674,8 +1764,8 @@ function viewInventaire() {
         ${per.map((p) => `<div class="cat-summary"><span class="e">${p.c.icone}</span><span class="main"><b>${esc(p.c.nom)}</b><br><span class="muted small">${p.n} produit${p.n > 1 ? 's' : ''} · ${p.q} paquet${p.q > 1 ? 's' : ''}</span></span>${p.alert ? `<span class="rest bientot" style="font-size:.78rem;font-weight:700;padding:3px 8px;border-radius:999px">${p.alert} à manger bientôt</span>` : ''}</div>`).join('')}
         <p class="small" style="margin-bottom:0"><b>Total : ${S.stock.length} produits, ${S.stock.reduce((s, i) => s + i.quantite, 0)} paquets</b>
         ${plusieursLieux() ? `<br><span class="muted">${S.congelateurs.map((f) => `📍 ${esc(f.nom)} : ${f.produits}`).join(' · ')}</span>` : ''}</p></div>
-      <div class="desk-only btn-row"><button class="btn" data-action="print">🖨 Imprimer la feuille de vérification</button><a class="btn" href="/api/export/stock.csv">Export CSV</a></div>`;
-    setDock(`<button class="btn primary wide" data-action="inv-start">📋 Commencer la vérification</button>`);
+      <div class="desk-only btn-row"><button class="btn" data-action="print">🖨 Imprimer la feuille de vérification</button><a class="btn" href="/api/export/stock.csv">Export CSV</a></div>`, auto);
+    setDock(`<button class="btn primary wide" data-action="inv-start">📋 Commencer la vérification</button>`, auto);
     return;
   }
   const debut = inv.enCours.debut;
@@ -1714,15 +1804,15 @@ function viewInventaire() {
       <button class="btn" data-action="inv-oublie">＋ Pas dans la liste</button>
       <button class="btn primary" data-action="inv-finish">Terminer</button>
     </div>`;
-  v.innerHTML = `
+  ecrire(v, `
     <div class="card"><b>Vérification en cours</b> <span class="muted small">depuis ${fmtDateTime(debut)}</span>
       <div class="progress" aria-label="Progression"><div style="width:${pct}%"></div></div>
       <span class="small">${p.faits} / ${p.total} vérifiés</span></div>
     <div class="list-bottom verif">
     <p class="muted small">Regardez dans le congélateur. Pour chaque produit : <b>Il y est</b>, <b>−1 / +1</b> autant de fois qu'il faut si le nombre de paquets a changé, ou <b>Absent</b> s'il n'est plus là. Un produit trouvé mais absent de la liste : « ＋ Pas dans la liste ».</p>
     <div class="list">${itemsHtml}</div></div>
-    <div class="desk-block">${multi ? lieuChips(lieu, 'invlieu', { tous: false, label: 'Congélateur vérifié' }) : ''}${tabsHtml}${actionsHtml}</div>`;
-  setDock((multi ? lieuChips(lieu, 'invlieu', { tous: false, label: 'Congélateur vérifié' }) : '') + tabsHtml + actionsHtml);
+    <div class="desk-block">${multi ? lieuChips(lieu, 'invlieu', { tous: false, label: 'Congélateur vérifié' }) : ''}${tabsHtml}${actionsHtml}</div>`, auto);
+  setDock((multi ? lieuChips(lieu, 'invlieu', { tous: false, label: 'Congélateur vérifié' }) : '') + tabsHtml + actionsHtml, auto);
   return;
 }
 
@@ -1970,19 +2060,19 @@ function sauvegardesHtml({ r, b, keep }) {
 }
 
 let regTour = 0; // seule la dernière demande s'affiche, même si une plus ancienne répond après (Nextcloud lent)
-async function viewReglages() {
+async function viewReglages(auto = false) {
   const v = $('#view');
   const partie = partieReglages();
-  const tour = ++regTour;
+  const tour = auto ? regTour : ++regTour;
   const actuel = () => tour === regTour && ui.view === 'reglages';
   const version = `<p class="muted small" style="text-align:center">Congélo v${esc(S.version)}</p>`;
-  const poser = (html) => { v.innerHTML = isDesk() ? `<div class="reg-pc">${sommaireHtml(partie)}<div class="reg-partie">${html}${version}</div></div>` : html; };
+  const poser = (html) => ecrire(v, isDesk() ? `<div class="reg-pc">${sommaireHtml(partie)}<div class="reg-partie">${html}${version}</div></div>` : html, auto);
   const lireSauvegardes = () => api('GET', '/api/sauvegardes', undefined, { timeout: TIMEOUT_LONG_MS });
 
   if (!partie) { // sommaire : tout de suite, puis le voyant des sauvegardes vérifié en direct
-    v.innerHTML = `<div class="list-bottom reg-sommaire">${version}${sommaireHtml()}</div>`;
+    ecrire(v, `<div class="list-bottom reg-sommaire">${version}${sommaireHtml()}</div>`, auto);
     v.dataset.partie = '';
-    setDock('');
+    setDock('', auto);
     try {
       const etat = etatSauvegardes(await lireSauvegardes());
       const bouton = actuel() && !partieReglages() && v.querySelector('[data-reglage="sauvegardes"]');
@@ -1990,25 +2080,27 @@ async function viewReglages() {
     } catch { /* l'état connu reste affiché */ }
     return;
   }
-  setDock('<button class="btn wide" data-reglage="">‹ Tous les réglages</button>');
+  setDock('<button class="btn wide" data-reglage="">‹ Tous les réglages</button>', auto);
   if (v.dataset.partie !== partie || !v.querySelector('.card')) poser('<p class="empty muted">Chargement…</p>');
   let r;
   let b;
-  try { [r, b] = await Promise.all([api('GET', '/api/reglages'), partie === 'sauvegardes' ? lireSauvegardes() : null]); } catch (e) { if (actuel()) poser(`<div class="empty">${esc(e.message)}</div>`); return; }
+  try { [r, b] = await Promise.all([api('GET', '/api/reglages'), partie === 'sauvegardes' ? lireSauvegardes() : null]); } catch (e) { if (actuel() && !auto) poser(`<div class="empty">${esc(e.message)}</div>`); return; }
+  if (auto) await listeCalme();
   if (!actuel()) return;
   const y = window.scrollY;
   const focus = v.contains(document.activeElement) ? document.activeElement.dataset.reg : null;
   // Connexion Nextcloud en cours de saisie : gardée telle quelle (on part souvent copier le mot de passe dans Nextcloud).
   const saisie = $('#nc')?.dataset.saisie ? [...$('#nc').querySelectorAll('input')].map((i) => [i.id, i.value]) : null;
-  poser(PARTIES[partie]({ r, b, keep: (k) => `data-keep="${k}" ${ui.ouverts.has(k) ? 'open' : ''}` }));
+  const neuf = poser(PARTIES[partie]({ r, b, keep: (k) => `data-keep="${k}" ${ui.ouverts.has(k) ? 'open' : ''}` }));
   v.dataset.partie = partie;
+  if (!neuf) return; // rien de nouveau : l'écran et la saisie en cours restent tels quels
   if (saisie && $('#nc')) {
     $('#nc').hidden = false;
     $('#nc').dataset.saisie = '1';
     v.querySelector('[data-reg="nextcloud_actif"]').checked = true;
     for (const [id, valeur] of saisie) $(`#${id}`).value = valeur;
   }
-  window.scrollTo(0, y); // le rafraîchissement ne fait pas remonter la page
+  window.scrollTo(0, y); // la connexion Nextcloud en cours de saisie vient de se rouvrir : la page a retrouvé sa longueur
   if (focus) v.querySelector(`[data-reg="${focus}"]`)?.focus({ preventScroll: true });
 }
 
@@ -2300,7 +2392,7 @@ document.addEventListener('keydown', (e) => {
 });
 
 // Rafraîchissement : retour sur l'appli, et toutes les 30 s.
-document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('#sheet-root .sheet')) refresh(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !occupe()) refresh({ auto: true }); });
 // Mémorise les sections ouvertes (l'événement toggle ne remonte pas : capture).
 document.addEventListener('toggle', (e) => {
   const k = e.target.dataset?.keep;
@@ -2310,8 +2402,8 @@ document.addEventListener('toggle', (e) => {
 // Pendant les courses, la liste se synchronise toutes les 5 s (deux personnes dans le magasin) ; sinon toutes les 30 s.
 setInterval(() => { if (!document.hidden && ui.view === 'courses') syncCourses(); }, 5000);
 window.addEventListener('online', () => { if (coursesEnAttente().length) envoyerAttente(); });
-setInterval(() => { if (!document.hidden && ui.view !== 'reglages' && ui.view !== 'courses' && !$('#sheet-root .sheet') && !document.activeElement?.matches('input, select')) refresh(); }, 30000);
-PC.addEventListener('change', render);
+setInterval(() => { if (!document.hidden && ui.view !== 'reglages' && ui.view !== 'courses' && !occupe()) refresh({ auto: true }); }, 30000);
+PC.addEventListener('change', () => render());
 // Téléphone ou tablette qu'on tourne : la zone pouce change de hauteur, la liste lui laisse la bonne place.
 new ResizeObserver(mesurerDock).observe($('#dock'));
 

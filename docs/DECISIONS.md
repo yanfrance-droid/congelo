@@ -6,6 +6,16 @@ Statuts : Proposée · Acceptée · Remplacée.
 
 ---
 
+## D-048 — L'écran ne bouge jamais tout seul
+- **Date** : 2026-12-28 · **Statut** : Acceptée
+- **Contexte** : le rafraîchissement automatique (30 s, 5 s aux courses, retour dans l'appli) réécrivait tout l'écran, même sans nouveauté. La page remontait pendant la lecture d'une liste. Une coupure de réseau remplaçait l'Historique et le Bilan par un message d'erreur, puis la liste revenait tout en haut.
+- **Décision** : tout l'affichage d'un écran passe par une seule fonction, `ecrire()` (`web/app.js`).
+  - Rafraîchissement automatique et contenu identique : rien n'est touché.
+  - Contenu nouveau : la ligne lue reste à la même hauteur, les filtres gardent leur position. L'affichage attend que la liste soit immobile.
+  - Erreur pendant un rafraîchissement automatique : ce qui est affiché reste affiché.
+  - Remontée en haut seulement quand l'utilisateur change d'écran, d'onglet, de page ou de partie des réglages.
+- **Alternatives écartées** : supprimer le rafraîchissement automatique (les téléphones ne verraient plus la même chose) ; seulement remettre la position après coup (saut visible, et un défilement en cours serait interrompu).
+
 ## D-047 — Nextcloud : avec ou sans double authentification, au choix
 - **Date** : 2026-12-26 · **Statut** : Acceptée · **Précise** : D-030, D-046
 - **Contexte** : la connexion marchait déjà dans les deux cas, mais l'écran ne parlait que du mot de passe d'application, et l'explication était repliée dans une longue aide.

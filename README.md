@@ -12,7 +12,7 @@
   <img alt="Node.js 24" src="https://img.shields.io/badge/Node.js-24-3c873a">
   <img alt="SQLite" src="https://img.shields.io/badge/base-SQLite-044a64">
   <img alt="Docker" src="https://img.shields.io/badge/Docker-Compose-1d63ed">
-  <img alt="tests" src="https://img.shields.io/badge/tests-70%20%2B%2090%20e2e-1e7d34">
+  <img alt="tests" src="https://img.shields.io/badge/tests-70%20%2B%20107%20e2e-1e7d34">
 </p>
 
 <p align="center">
@@ -216,7 +216,7 @@ npm install
 npm run dev          # http://localhost:3002, base dans ./data (réglages dans .env.dev)
 npm test             # 70 tests : logique, API, annuler / rétablir, courses, bilan, sauvegardes
 npm run e2e:install  # une fois : navigateurs de Playwright (Chromium, WebKit)
-npm run e2e          # 90 parcours : Android, iPhone, PC et petit PC, plus tablettes et téléphone couché
+npm run e2e          # 107 parcours : Android, iPhone, PC et petit PC, plus tablettes et téléphone couché
 ```
 
 <details>
@@ -237,4 +237,4 @@ npm run e2e          # 90 parcours : Android, iPhone, PC et petit PC, plus table
 | [AGENTS.md](AGENTS.md) | Développeurs, agents IA | Règles d'or du projet, conventions |
 | [docs/CONNAISSANCES.md](docs/CONNAISSANCES.md) | Développeurs | Règles métier, durées, alertes, modèle de données |
 | [docs/API.md](docs/API.md) | Développeurs | Contrat de l'API REST |
-| [docs/DECISIONS.md](docs/DECISIONS.md) | Développeurs | Journal des décisions (D-001 à D-047) |
+| [docs/DECISIONS.md](docs/DECISIONS.md) | Développeurs | Journal des décisions (D-001 à D-048) |

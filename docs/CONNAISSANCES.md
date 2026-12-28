@@ -30,6 +30,13 @@ Référence des règles métier. En cas de doute, ce fichier fait foi ; s'il est
 - **PC bureau** : toutes les fonctions aussi (ajout, sortie, modification, restauration, réglages), dans une mise en page large : tableau du stock modifiable, historique filtrable, raccourcis Ctrl+Z / Ctrl+Y, impression et export CSV.
 - À la maison : `http://192.168.0.59:3002` ; à l'extérieur : via Tailscale, même port. Pas de HTTPS. L'interface s'adapte à l'appareil ; les deux restent synchronisés.
 
+### Rafraîchissement automatique (D-048)
+
+- Quand : toutes les 30 s, toutes les 5 s sur l'écran Courses, et au retour dans l'appli. Dans les Réglages, seulement au retour dans l'appli.
+- **L'écran ne bouge jamais tout seul** : sans nouveauté, rien n'est redessiné. Avec une nouveauté, la ligne lue reste à la même hauteur.
+- Il attend : la fin d'un défilement, d'un balayage, d'une saisie, ou la fermeture d'un panneau.
+- Réseau perdu : la liste déjà affichée reste visible, avec « Hors ligne » en haut.
+
 ## 2. Catégories et durées préconisées
 
 | Code | Catégorie | Icône | Durée par défaut | Fourchette indicative |

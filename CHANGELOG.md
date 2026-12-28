@@ -7,6 +7,12 @@ Rubriques : Ajouté · Modifié · Déprécié · Supprimé · Corrigé · Sécu
 
 ## [Non publié]
 
+### Corrigé
+- **La liste ne remonte plus toute seule** pendant qu'on la lit, sur tous les écrans, téléphone, tablette et PC (D-048). Le rafraîchissement automatique réécrivait tout l'écran ; il ne touche plus à rien quand il n'y a rien de nouveau.
+- Un changement fait sur un autre téléphone s'affiche sans déplacer la ligne qu'on est en train de lire, et jamais pendant qu'on fait défiler.
+- Historique et Bilan : une coupure de réseau d'un instant ne remplace plus la liste par un message d'erreur. La liste reste affichée, « Hors ligne » apparaît en haut.
+- Les rangées de filtres ne reviennent plus au début à chaque mise à jour de l'écran.
+
 ## [0.5.0] — 2026-12-26
 
 Vérification du congélateur plus fiable (D-039), urgence et durées plus justes (D-040), courses qui retiennent vos articles (D-041), gestes quotidiens plus courts (D-042), congélateur en panne (D-043), rubriques précises (D-044), tablette et petits écrans (D-045), réglages simplifiés (D-046), Nextcloud avec ou sans double authentification (D-047). Migrations de base 007 (« Acheté surgelé »), 008 (paquet entamé) et 009 (rubriques et catégories), appliquées automatiquement au démarrage, après une sauvegarde.

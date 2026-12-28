@@ -7,6 +7,8 @@ Rubriques : Ajouté · Modifié · Déprécié · Supprimé · Corrigé · Sécu
 
 ## [Non publié]
 
+## [0.5.1] — 2026-12-28
+
 ### Corrigé
 - **La liste ne remonte plus toute seule** pendant qu'on la lit, sur tous les écrans, téléphone, tablette et PC (D-048). Le rafraîchissement automatique réécrivait tout l'écran ; il ne touche plus à rien quand il n'y a rien de nouveau.
 - Un changement fait sur un autre téléphone s'affiche sans déplacer la ligne qu'on est en train de lire, et jamais pendant qu'on fait défiler.
